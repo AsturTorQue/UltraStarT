@@ -57,7 +57,7 @@ fn main() -> eframe::Result<()> {
         }
     }
     #[allow(unused_mut)]
-    let mut options = eframe::NativeOptions { viewport, ..Default::default() };
+    let mut options = eframe::NativeOptions { viewport, renderer: pick_renderer(), ..Default::default() };
     #[cfg(target_os = "macos")]
     if screenshot.is_some() {
         options.event_loop_builder = Some(Box::new(|b| {
@@ -70,4 +70,16 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(move |cc| Ok(Box::new(app::App::new(cc, screenshot, open_file)))),
     )
+}
+
+/// Windows and macOS draw with wgpu (DirectX 12 / Vulkan / Metal, falling back to OpenGL by
+/// itself): plain OpenGL fails on some PCs, virtual machines and Wine. Linux keeps OpenGL.
+/// ULTRASTART_RENDERER=glow or =wgpu overrides it.
+fn pick_renderer() -> eframe::Renderer {
+    match std::env::var("ULTRASTART_RENDERER").unwrap_or_default().to_lowercase().as_str() {
+        "glow" | "opengl" | "gl" => eframe::Renderer::Glow,
+        "wgpu" => eframe::Renderer::Wgpu,
+        _ if cfg!(any(target_os = "windows", target_os = "macos")) => eframe::Renderer::Wgpu,
+        _ => eframe::Renderer::Glow,
+    }
 }

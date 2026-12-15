@@ -26,7 +26,14 @@ pub fn icon() -> Option<egui::IconData> {
 pub fn install_desktop_entry() {
     let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return };
     let data = std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
-    let Ok(exe) = std::env::current_exe() else { return };
+    // inside an AppImage the binary lives in a temporary mount: point the menu at the AppImage itself
+    let exe = match std::env::var_os("APPIMAGE").map(std::path::PathBuf::from).filter(|p| p.is_file()) {
+        Some(p) => p,
+        None => match std::env::current_exe() {
+            Ok(p) => p,
+            Err(_) => return,
+        },
+    };
     let write_if_changed = |path: &std::path::Path, bytes: &[u8]| {
         if std::fs::read(path).map(|old| old == bytes).unwrap_or(false) {
             return;

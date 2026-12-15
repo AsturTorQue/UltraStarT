@@ -11,7 +11,15 @@ Crea canciones de karaoke **UltraStar** (.txt) a partir de cualquier audio: saca
 ## Descargas
 
 Cada cambio se compila solo para **Linux, Windows y macOS** (pestaña *Actions*).
-Las versiones publicadas (etiquetas `v…`) aparecen en *Releases*.
+Las versiones publicadas (etiquetas `v…`) aparecen en *Releases*:
+
+- **Linux:** `UltraStarT-…-x86_64.AppImage`. Dale permiso de ejecución y ábrelo.
+- **Windows:** `UltraStarT-…-Windows-x64.zip`. Descomprime y abre `UltraStarT.exe`.
+- **macOS:** `UltraStarT-…-macOS.dmg` (Apple Silicon e Intel). Arrastra la app a Aplicaciones.
+  Como no está firmada por Apple, la primera vez ábrela con clic derecho → *Abrir*.
+
+Si la ventana no se abre (algunas máquinas virtuales o Wine), prueba a arrancar con
+`ULTRASTART_RENDERER=glow` o `ULTRASTART_RENDERER=wgpu` para cambiar la forma de dibujar.
 
 ## Compilar a mano
 
