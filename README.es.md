@@ -93,7 +93,7 @@ En Linux el sonido sale por PipeWire, PulseAudio o ALSA (`pw-play`, `paplay`, `a
 - **Todas las notas están desplazadas:** revisa el GAP, o el BPM si se van separando poco a poco.
 - **El tempo sale al doble o a la mitad:** usa *Tocar el ritmo* o pon un tempo fijo y vuelve a analizar.
 - **Notas una octava arriba o abajo:** selecciónalas y usa *+1 octava* / *−1 octava*.
-- **YouTube no descarga:** pulsa *Instalar yt-dlp* otra vez para tener la última versión.
+- **YouTube no descarga:** en *Herramientas → Herramientas de IA* pulsa *Actualizar yt-dlp*. En esa ventana también se actualizan ffmpeg, Demucs y Whisper.
 
 ## Compilar a mano
 

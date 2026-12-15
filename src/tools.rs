@@ -193,7 +193,7 @@ fn pip_install(pkgs: &[&str], log: &Log, progress: &Progress) -> Result<(), Stri
         progress.set(0.15);
         push_log(log, t("Descargando e instalando Demucs, Whisper y PyTorch (varios GB, puede tardar)…"));
         let mut c = Command::new(&uv);
-        c.args(["pip", "install", "--python"]).arg(&dir).args(pkgs);
+        c.args(["pip", "install", "--upgrade", "--python"]).arg(&dir).args(pkgs);
         run_streaming(c, log, Some((progress, 0.15, 0.95))).map_err(|e| tf("La instalación falló: {}", &[e]))?;
     } else {
         let py = find_python().ok_or_else(|| t("No se encontró Python. Instala Python 3.10–3.12 desde python.org y vuelve a intentarlo.").to_string())?;
@@ -211,7 +211,7 @@ fn pip_install(pkgs: &[&str], log: &Log, progress: &Progress) -> Result<(), Stri
         let _ = run_streaming(c, log, None);
         push_log(log, t("Descargando e instalando Demucs, Whisper y PyTorch (varios GB, puede tardar)…"));
         let mut c = Command::new(&vpy);
-        c.args(["-m", "pip", "install"]).args(pkgs);
+        c.args(["-m", "pip", "install", "--upgrade"]).args(pkgs);
         run_streaming(c, log, Some((progress, 0.15, 0.95))).map_err(|e| tf("La instalación falló: {}", &[e]))?;
     }
     progress.set(1.0);
@@ -637,7 +637,7 @@ impl VCodec {
     }
     pub fn label(self) -> &'static str {
         match self {
-            VCodec::H264 => "AVC · H.264 (x264)",
+            VCodec::H264 => "AVC (x264)",
             VCodec::Hevc => "HEVC (x265)",
             VCodec::Vp9 => "VP9",
             VCodec::Av1 => "AV1",
@@ -725,9 +725,9 @@ impl ACodec {
     }
     pub fn label(self) -> &'static str {
         match self {
-            ACodec::Mp3 => "MP3 · .mp3",
-            ACodec::Aac => "AAC · .m4a",
-            ACodec::Opus => "Opus · .opus",
+            ACodec::Mp3 => "MP3 (.mp3)",
+            ACodec::Aac => "AAC (.m4a)",
+            ACodec::Opus => "Opus (.opus)",
         }
     }
     pub fn hint(self) -> &'static str {
@@ -1074,7 +1074,11 @@ mod media_tests {
             .arg(&src)
             .status()
             .unwrap();
-        assert!(st.success());
+        if !st.success() {
+            // this ffmpeg can't make the VP9/Opus sample (a reduced build): nothing to test
+            eprintln!("ffmpeg sin VP9/Opus: prueba omitida");
+            return;
+        }
         let enc = ffmpeg_encoders(&ff);
         for vc in [VCodec::Vp9, VCodec::H264, VCodec::Hevc, VCodec::Av1] {
             if vc.encoder_args(&enc).is_none() {

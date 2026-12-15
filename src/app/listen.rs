@@ -214,6 +214,40 @@ impl App {
         }
     }
 
+    /// Playback speed: slower to hear the pitch better, faster to go through the song.
+    pub(super) fn speed_box(&mut self, ui: &mut egui::Ui) {
+        const SPEEDS: [f64; 14] = [0.125, 0.25, 0.5, 0.6, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0];
+        let cur = self.player.speed;
+        let label = |v: f64| format!("{}×", format!("{:.3}", v).trim_end_matches('0').trim_end_matches('.').replace('.', ","));
+        let mut chosen = cur;
+        egui::ComboBox::from_id_salt("play_speed")
+            .selected_text(RichText::new(label(cur)).color(if (cur - 1.0).abs() > 0.01 { GOLD } else { self.th.text }))
+            .width(72.0)
+            .show_ui(ui, |ui| {
+                for v in SPEEDS {
+                    ui.selectable_value(&mut chosen, v, label(v));
+                }
+            })
+            .response
+            .on_hover_text(t("Velocidad de reproducción. Más lenta para oír mejor el tono de cada nota; más rápida para repasar. El tono no cambia."));
+        if (chosen - cur).abs() > 0.001 {
+            self.set_speed(chosen);
+        }
+    }
+
+    pub(super) fn set_speed(&mut self, v: f64) {
+        self.player.speed = v.clamp(0.125, 8.0);
+        self.status = tf("Velocidad: {}", &[format!("{}%", (self.player.speed * 1000.0).round() / 10.0)]);
+        if self.player.playing {
+            if self.audition.is_some() {
+                self.play_audition();
+            } else {
+                let pos = self.player.position();
+                self.play_song(pos);
+            }
+        }
+    }
+
     /// After changing a volume or sound: keep playing from the same place with the new mix.
     pub(super) fn mix_changed(&mut self) {
         self.save_config();
@@ -325,7 +359,9 @@ impl App {
         // an empty "audition" so the playhead returns where it was
         self.audition = Some(Audition { notes: vec![], mode: Listen::ToneOnly, return_to });
         let pos = self.player.position();
+        let speed = std::mem::replace(&mut self.player.speed, 1.0);
         self.player.play_buf(buf, sr, ch as u16, 0.0, pos);
+        self.player.speed = speed;
         self.status = tf("Tono de referencia: {}", &[song::midi_name(midi)]);
     }
 

@@ -123,6 +123,8 @@ Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
 - Beginnt der Text zu früh, wähle die Note und drücke „Später ⏵“ (Alt+→): Diese und die folgenden Silben rücken eine Note weiter. „⏴ Früher“ (Alt+←) macht das Gegenteil.
 - „✂ Hier teilen“ (K) teilt die Note an der Wiedergabelinie; „Verbinden“ (M) mit nur einer Note verbindet sie mit der nächsten.
 - „🔁 Zeile wiederholen“ (Taste O) spielt die Zeile der ausgewählten Note immer wieder ab: ideal zum Feinabstimmen oder Üben.
+- Tempo (neben „Zeile wiederholen“): 0,5× oder 0,75× zum langsamen Anhören der Tonhöhe jeder Note, 1,5×–2× zum schnellen Durchgehen. Nur das Tempo ändert sich, nicht die Tonhöhe.
+- Kartenhöhe (oben rechts in der Notenkarte): „↕ Benutzte Noten“ vergrößert die Karte auf die Tonhöhen des Lieds, „↕ Ganze Karte“ zeigt C2 bis C7. Der Regler „Höhe“ (oder Strg + Umschalt + Mausrad) stellt sie von Hand ein, Alt + Mausrad verschiebt nach oben oder unten.
 - Jede Minute wird eine Sicherungskopie ungespeicherter Änderungen angelegt. Schließt sich die App unerwartet, bietet sie beim nächsten Start an, das Lied wiederherzustellen.
 - Schließt du das Fenster mit ungespeicherten Änderungen, fragt sie, ob gespeichert werden soll.
 
@@ -160,7 +162,8 @@ Alles wird im Ordner der App installiert, ohne Administratorrechte.
 - Tempo doppelt oder halb: nutze «👏 Takt klopfen» oder ein «Festes Tempo».
 - Zusätzliche Noten bei Chören: Chöre trennen (Schritt 1) und neu analysieren.
 - Noten eine Oktave zu hoch oder tief: auswählen und «+1 Oktave» oder «−1 Oktave».
-- YouTube lädt nicht: klicke erneut auf «yt-dlp installieren».
+- YouTube lädt nicht: unter Werkzeuge → KI-Werkzeuge auf «yt-dlp aktualisieren» klicken.
+- Aktualisieren: im selben Fenster gibt es «yt-dlp aktualisieren», «ffmpeg aktualisieren» und «Neu installieren / aktualisieren» für Demucs und Whisper. KI-Modelle müssen nicht aktualisiert werden.
 
 # Glossar
 - Normale Note: wird gesungen und bewertet.

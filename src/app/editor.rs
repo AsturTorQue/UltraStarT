@@ -6,6 +6,35 @@ use super::*;
 use egui::{Align2, FontId, Rect, Sense, Stroke, StrokeKind};
 
 impl App {
+    /// Make the notes from `lo` to `hi` (MIDI) fill the height of the roll, with one row to spare.
+    fn fit_pitch_rows(&mut self, lo: f32, hi: f32, height: f32) {
+        let range = (hi - lo + 3.0).max(8.0);
+        self.view.px_per_semi = (height / range).clamp(4.0, 60.0);
+        let rows = height / self.view.px_per_semi;
+        self.view.pitch_top = (hi + lo) / 2.0 + rows / 2.0;
+    }
+
+    /// Buttons and slider for the height of the note map.
+    pub(super) fn pitch_zoom_bar(&mut self, ui: &mut egui::Ui) {
+        ui.label(t("Alto"));
+        let before = self.view.px_per_semi;
+        let mut h = before;
+        ui.add(egui::Slider::new(&mut h, 4.0..=60.0).logarithmic(true).show_value(false))
+            .on_hover_text(t("Altura de cada nota en el mapa (también Ctrl + Mayús + rueda del ratón)"));
+        if (h - before).abs() > 0.01 {
+            // keep the middle row where it is
+            let mid = self.view.pitch_top - self.roll_h / before / 2.0;
+            self.view.px_per_semi = h;
+            self.view.pitch_top = mid + self.roll_h / h / 2.0;
+        }
+        if ui.button(t("↕ Notas usadas")).on_hover_text(t("Agranda el mapa para que ocupe solo los tonos que usa la canción")).clicked() {
+            self.vfit = Some(true);
+        }
+        if ui.button(t("↕ Todo el mapa")).on_hover_text(t("Muestra todos los tonos, de Do2 a Do7")).clicked() {
+            self.vfit = Some(false);
+        }
+    }
+
     pub(super) fn editor(&mut self, ui: &mut egui::Ui) {
         let th = self.th;
         let full = ui.available_rect_before_wrap();
@@ -18,6 +47,7 @@ impl App {
         let wave = Rect::from_min_max(Pos2::new(full.min.x, ruler.max.y), Pos2::new(full.max.x, ruler.max.y + wave_h));
         let roll = Rect::from_min_max(Pos2::new(full.min.x, wave.max.y), full.max);
         let x0 = full.min.x + keys_w;
+        self.roll_h = roll.height();
 
         if self.fit_pending && roll.height() > 50.0 {
             self.fit_pending = false;
@@ -26,14 +56,26 @@ impl App {
                 let hi = self.song.notes.iter().map(|n| n.pitch + 60).max().unwrap() as f32;
                 let first = self.song.notes.iter().map(|n| n.start).min().unwrap() as f64;
                 let last = self.song.notes.iter().map(|n| n.end()).max().unwrap() as f64;
-                let range = (hi - lo + 8.0).max(14.0);
-                self.view.px_per_semi = (roll.height() / range).clamp(6.0, 26.0);
-                let rows = roll.height() / self.view.px_per_semi;
-                self.view.pitch_top = (hi + lo) / 2.0 + rows / 2.0;
+                self.fit_pitch_rows(lo, hi, roll.height());
                 let w = (full.max.x - x0) as f64;
                 let span = (last - first + 8.0).max(32.0);
                 self.view.px_per_beat = ((w / span) as f32).clamp(2.0, 30.0);
                 self.view.scroll_beat = first - 4.0;
+            }
+        }
+
+        if let Some(used) = self.vfit.take() {
+            if roll.height() > 50.0 {
+                if used {
+                    match (self.song.notes.iter().map(|n| n.pitch + 60).min(), self.song.notes.iter().map(|n| n.pitch + 60).max()) {
+                        (Some(lo), Some(hi)) => self.fit_pitch_rows(lo as f32, hi as f32, roll.height()),
+                        _ => self.status = t("No hay notas a las que ajustar").into(),
+                    }
+                } else {
+                    // the whole map: C2 to C7, every note a voice can sing
+                    self.view.px_per_semi = roll.height() / 61.0;
+                    self.view.pitch_top = 96.5;
+                }
             }
         }
 
@@ -63,7 +105,7 @@ impl App {
             }
             let kr = Rect::from_min_max(Pos2::new(full.min.x, y0.max(roll.min.y)), Pos2::new(x0 - 1.0, y1.min(roll.max.y)));
             painter.rect_filled(kr, 0.0, if black { th.key_black } else { th.key_white });
-            if v.px_per_semi >= 9.0 && (m.rem_euclid(12) == 0 || v.px_per_semi >= 14.0) {
+            if v.px_per_semi >= 6.0 && (m.rem_euclid(12) == 0 || v.px_per_semi >= 14.0) {
                 painter.text(
                     Pos2::new(full.min.x + 3.0, (y0 + y1) / 2.0),
                     Align2::LEFT_CENTER,
@@ -344,7 +386,13 @@ impl App {
                 );
             }
             let (scroll, zoom, alt) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.modifiers.alt));
-            if zoom != 1.0 {
+            let shift = ui.input(|i| i.modifiers.shift);
+            if zoom != 1.0 && shift {
+                // vertical zoom around the pointer
+                let anchor = ym(h.y);
+                self.view.px_per_semi = (self.view.px_per_semi * zoom).clamp(4.0, 60.0);
+                self.view.pitch_top = anchor + (h.y - roll.min.y) / self.view.px_per_semi;
+            } else if zoom != 1.0 {
                 let anchor = xb(h.x);
                 self.view.px_per_beat = (self.view.px_per_beat * zoom).clamp(1.0, 120.0);
                 self.view.scroll_beat = anchor - ((h.x - x0) / self.view.px_per_beat) as f64;
@@ -557,7 +605,26 @@ impl App {
                         self.toggle_play();
                     }
                 }
+                ui.separator();
+                if ui.button(t("↕ Notas usadas")).clicked() {
+                    self.vfit = Some(true);
+                    ui.close_menu();
+                }
+                if ui.button(t("↕ Todo el mapa")).clicked() {
+                    self.vfit = Some(false);
+                    ui.close_menu();
+                }
             }
         });
+
+        // height of the note map: floating buttons in the top right corner of the roll
+        let bar = Rect::from_min_size(Pos2::new(roll.max.x - 372.0, roll.min.y + 4.0), Vec2::new(366.0, 24.0));
+        if bar.min.x > x0 + 40.0 {
+            painter.rect_filled(bar.expand(2.0), 6.0, th.panel.gamma_multiply(0.92));
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            child.spacing_mut().item_spacing.x = 4.0;
+            child.spacing_mut().slider_width = 70.0;
+            self.pitch_zoom_bar(&mut child);
+        }
     }
 }

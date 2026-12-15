@@ -226,6 +226,10 @@ pub struct App {
     follow: bool,
     view: View,
     fit_pending: bool,
+    /// Vertical fit waiting for the editor's size: Some(true) = only the notes used, Some(false) = every note.
+    vfit: Option<bool>,
+    /// Height of the note map in pixels (last frame).
+    roll_h: f32,
     drag: Option<Drag>,
     job: Option<Job>,
     status: String,
@@ -377,6 +381,8 @@ impl App {
             follow: true,
             view: View { scroll_beat: -8.0, px_per_beat: 14.0, pitch_top: 80.0, px_per_semi: 14.0 },
             fit_pending: true,
+            vfit: None,
+            roll_h: 400.0,
             drag: None,
             job: None,
             status: t("Listo").into(),

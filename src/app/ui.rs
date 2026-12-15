@@ -301,6 +301,7 @@ impl App {
                     self.player.stop();
                 }
                 self.loop_button(ui);
+                self.speed_box(ui);
                 let pos = self.player.position();
                 ui.label(RichText::new(format!("{} / {}", fmt_time(pos), fmt_time(self.duration()))).monospace().size(15.0));
                 ui.label(RichText::new(tf("pulso {}", &[format!("{:.0}", self.song.sec_to_beat(pos).floor())])).monospace().color(self.th.dim));
@@ -1147,6 +1148,31 @@ impl App {
                 }
                 if ui.button(t("Ver registro")).clicked() {
                     self.show_log = true;
+                }
+            });
+            ui.label(RichText::new(t("«Reinstalar / actualizar» pone las últimas versiones de Demucs y Whisper. Los modelos ya descargados no cambian y no hace falta actualizarlos.")).small().color(self.th.dim));
+            ui.separator();
+            ui.label(RichText::new(t("Otras herramientas")).strong());
+            ui.label(RichText::new(t("YouTube cambia a menudo: si una descarga falla, actualiza yt-dlp. ffmpeg solo hace falta actualizarlo si un formato no se convierte.")).color(self.th.dim));
+            egui::Grid::new("tools_grid2").num_columns(3).show(ui, |ui| {
+                let busy = self.busy();
+                for (name, ok, yt) in [("yt-dlp", self.has_ytdlp, true), ("ffmpeg", self.has_ffmpeg, false)] {
+                    ui.label(RichText::new(name).strong());
+                    if ok {
+                        ui.colored_label(RAP, t("✔ instalado"));
+                    } else {
+                        ui.colored_label(GOLD, t("no instalado"));
+                    }
+                    let label = if ok { tf("Actualizar {}", &[name.to_string()]) } else { tf("Instalar {}", &[name.to_string()]) };
+                    if ui.add_enabled(!busy, egui::Button::new(label)).clicked() {
+                        self.show_log = true;
+                        if yt {
+                            self.start_install_ytdlp();
+                        } else {
+                            self.start_install_ffmpeg();
+                        }
+                    }
+                    ui.end_row();
                 }
             });
         });

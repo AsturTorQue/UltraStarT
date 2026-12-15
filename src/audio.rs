@@ -171,6 +171,95 @@ pub fn midi_to_hz(m: f64) -> f64 {
     440.0 * 2f64.powf((m - 69.0) / 12.0)
 }
 
+/// Play interleaved audio slower (`speed` < 1) or faster (> 1) without changing its pitch
+/// (WSOLA: overlapping 40 ms pieces, each one placed where it best continues the previous).
+pub fn time_stretch(buf: &[f32], ch: usize, sr: u32, speed: f64) -> Vec<f32> {
+    let ch = ch.max(1);
+    let frames = buf.len() / ch;
+    let speed = speed.clamp(0.1, 8.0);
+    let n = ((0.04 * sr as f64) as usize).max(64) & !1;
+    let hs = n / 2;
+    let ha = hs as f64 * speed;
+    let delta = (0.012 * sr as f64) as isize;
+    if frames < n * 2 {
+        return buf.to_vec();
+    }
+    // mono, averaged over 4 samples, to find the best place quickly
+    const DEC: usize = 4;
+    let mono: Vec<f32> = (0..frames).map(|i| (0..ch).map(|c| buf[i * ch + c]).sum::<f32>() / ch as f32).collect();
+    let dec: Vec<f32> = mono.chunks(DEC).map(|c| c.iter().sum::<f32>() / c.len() as f32).collect();
+    let win: Vec<f32> = (0..n).map(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos()) as f32).collect();
+    let out_frames = (frames as f64 / speed) as usize + n;
+    let mut out = vec![0.0f32; out_frames * ch];
+    let corr = |a: usize, b: usize, len: usize, sig: &[f32], step: usize| -> f32 {
+        let mut s = 0.0;
+        let mut k = 0;
+        while k < len {
+            s += sig[a + k] * sig[b + k];
+            k += step;
+        }
+        s
+    };
+    let mut prev: usize = 0;
+    let mut k = 0usize;
+    loop {
+        let nominal = (k as f64 * ha) as isize;
+        let o = k * hs;
+        if nominal as usize + n >= frames || o + n > out_frames {
+            break;
+        }
+        let pos = if k == 0 {
+            0
+        } else {
+            // the piece that would naturally follow the previous one
+            let natural = prev + hs;
+            let lo = (nominal - delta).max(0) as usize;
+            let hi = ((nominal + delta) as usize).min(frames - n - 1);
+            if natural + hs >= frames || lo > hi {
+                nominal as usize
+            } else {
+                let len = hs / DEC;
+                let (nd, mut best, mut best_v) = (natural / DEC, nominal as usize, f32::MIN);
+                let mut p = lo / DEC;
+                while p <= hi / DEC {
+                    if p + len < dec.len() && nd + len < dec.len() {
+                        let v = corr(nd, p, len, &dec, 2);
+                        if v > best_v {
+                            best_v = v;
+                            best = p * DEC;
+                        }
+                    }
+                    p += 1;
+                }
+                // refine to the exact sample
+                let (a, b) = (best.saturating_sub(DEC).max(lo), (best + DEC).min(hi));
+                let mut fine = best;
+                let mut fine_v = f32::MIN;
+                for q in a..=b {
+                    if q + hs < frames && natural + hs < frames {
+                        let v = corr(natural, q, hs, &mono, 4);
+                        if v > fine_v {
+                            fine_v = v;
+                            fine = q;
+                        }
+                    }
+                }
+                fine
+            }
+        };
+        for i in 0..n {
+            for c in 0..ch {
+                out[(o + i) * ch + c] += buf[(pos + i) * ch + c] * win[i];
+            }
+        }
+        prev = pos;
+        k += 1;
+    }
+    let used = (k * hs + hs).min(out_frames);
+    out.truncate(used * ch);
+    out
+}
+
 /// Demo song: a sung-like melody over a simple drum beat, plus its lyrics.
 pub struct DemoSong {
     pub audio: AudioData,
@@ -298,4 +387,33 @@ pub fn make_demo() -> DemoSong {
         k += 1;
     }
     DemoSong { audio: AudioData::from_channels(sr, vec![out], None), lyrics }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn stretch_keeps_pitch() {
+        let sr = 44100u32;
+        let secs = 180.0;
+        let n = (secs * sr as f64) as usize;
+        // stereo 440 Hz
+        let buf: Vec<f32> = (0..n).flat_map(|i| {
+            let v = (2.0 * std::f64::consts::PI * 440.0 * i as f64 / sr as f64).sin() as f32 * 0.5;
+            [v, v]
+        }).collect();
+        for speed in [0.125, 0.5, 0.75, 1.5, 8.0] {
+            let t0 = std::time::Instant::now();
+            let out = super::time_stretch(&buf, 2, sr, speed);
+            let el = t0.elapsed().as_secs_f64();
+            let frames = out.len() / 2;
+            let want = n as f64 / speed;
+            assert!((frames as f64 - want).abs() < 0.01 * want, "len {frames} want {want}");
+            // frequency from zero crossings in the middle
+            let mid: Vec<f32> = out.iter().step_by(2).skip(frames / 2).take(sr as usize).copied().collect();
+            let zc = mid.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+            println!("speed {speed}: {zc} Hz, {el:.2} s");
+            assert!((zc as i32 - 440).abs() <= 3, "freq {zc}");
+            assert!(el < 15.0, "too slow {el}");
+        }
+    }
 }

@@ -93,7 +93,7 @@ On Linux, sound plays through PipeWire, PulseAudio or ALSA (`pw-play`, `paplay`,
 - **All notes are shifted in time:** check the GAP, or the BPM if they drift apart little by little.
 - **Tempo is double or half:** use *Tap the beat* or set a fixed tempo and analyse again.
 - **Notes an octave too high or low:** select them and use *+1 octave* / *−1 octave*.
-- **YouTube doesn't download:** press *Install yt-dlp* again to get the latest version.
+- **YouTube doesn't download:** in *Tools → AI tools* press *Update yt-dlp*. The same window updates ffmpeg, Demucs and Whisper.
 
 ## Building from source
 

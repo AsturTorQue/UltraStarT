@@ -125,6 +125,8 @@ Título, artista, idioma, género, ano, capa, fundo e vídeo.
 - Se a letra começar antes do tempo, selecione a nota e carregue em «Depois ⏵» (Alt+→): essa sílaba e as seguintes passam para a nota seguinte. «⏴ Antes» (Alt+←) faz o contrário.
 - «✂ Cortar aqui» (K) divide a nota na linha de reprodução; «Unir» (M) com uma só nota junta-a com a seguinte.
 - «🔁 Repetir frase» (tecla O) repete vezes sem conta a frase da nota selecionada: ideal para ajustar notas ou ensaiar.
+- Velocidade (ao lado de «Repetir frase»): põe 0,5× ou 0,75× para ouvir devagar o tom de cada nota, ou 1,5×–2× para rever depressa. Só muda a velocidade, não o tom.
+- Altura do mapa (em cima à direita do mapa de notas): «↕ Notas usadas» aumenta o mapa aos tons que a música usa e «↕ Mapa inteiro» mostra de Dó2 a Dó7. O controlo «Altura» (ou Ctrl + Shift + roda) ajusta à mão e Alt + roda sobe ou desce.
 - A cada minuto guarda-se uma cópia de segurança das alterações por guardar. Se a app fechar de repente, ao voltar a abri-la oferece recuperar a música.
 - Se fechar a janela com alterações por guardar, pergunta se as quer guardar.
 
@@ -162,7 +164,8 @@ Tudo se instala dentro da pasta da app, sem permissões de administrador.
 - O tempo sai a dobrar ou a metade: use «👏 Tocar o ritmo» ou defina um «Tempo fixo».
 - Aparecem notas a mais em partes com coros: separe os coros (passo 1) e analise de novo.
 - Notas uma oitava acima ou abaixo: selecione-as e use «+1 oitava» ou «−1 oitava».
-- O YouTube não descarrega: clique em «Instalar yt-dlp» de novo.
+- O YouTube não descarrega: em Ferramentas → Ferramentas de IA clique em «Atualizar yt-dlp».
+- Atualizar: na mesma janela há «Atualizar yt-dlp», «Atualizar ffmpeg» e «Reinstalar / atualizar» para o Demucs e o Whisper. Os modelos de IA não precisam de ser atualizados.
 
 # Glossário
 - Nota normal: canta-se e pontua.

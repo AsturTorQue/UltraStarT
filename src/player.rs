@@ -13,6 +13,12 @@ pub struct Player {
     /// Time (s) of the first sample of the buffer being played.
     offset: f64,
     pub last_error: Option<String>,
+    /// Playback speed (1 = normal); the pitch doesn't change.
+    pub speed: f64,
+    /// Speed of what is sounding now.
+    cur_speed: f64,
+    /// Buffer time (s) where playback started (native output).
+    buf_start: f64,
     #[cfg(target_os = "linux")]
     child: Option<std::process::Child>,
     #[cfg(not(target_os = "linux"))]
@@ -28,6 +34,9 @@ impl Default for Player {
             paused_pos: 0.0,
             offset: 0.0,
             last_error: None,
+            speed: 1.0,
+            cur_speed: 1.0,
+            buf_start: 0.0,
             #[cfg(target_os = "linux")]
             child: None,
             #[cfg(not(target_os = "linux"))]
@@ -41,9 +50,9 @@ impl Player {
         if self.playing {
             #[cfg(not(target_os = "linux"))]
             if let Some(n) = &self.native {
-                return self.offset + n.position();
+                return self.offset + self.buf_start + (n.position() - self.buf_start) * self.cur_speed;
             }
-            self.start_pos + self.start_instant.elapsed().as_secs_f64()
+            self.start_pos + self.start_instant.elapsed().as_secs_f64() * self.cur_speed
         } else {
             self.paused_pos
         }
@@ -66,12 +75,26 @@ impl Player {
         self.last_error = None;
         let ch = ch.max(1);
         let frames = samples.len() / ch as usize;
-        let start = ((from.max(0.0)) * sr as f64) as usize;
+        let mut start = ((from.max(0.0)) * sr as f64) as usize;
         if start >= frames {
             return;
         }
         let from = from + offset;
         self.offset = offset;
+        self.cur_speed = 1.0;
+        self.buf_start = start as f64 / sr as f64;
+        let mut samples = samples;
+        if (self.speed - 1.0).abs() > 0.01 {
+            // stretch a piece of the song from here: up to 6 minutes of listening when slow,
+            // more song when fast (enough to practise, and quick to prepare)
+            let secs = (360.0 * self.speed).min(90.0 * self.speed.max(1.0));
+            let end = (start + (secs * sr as f64) as usize).min(frames);
+            samples = crate::audio::time_stretch(&samples[start * ch as usize..end * ch as usize], ch as usize, sr, self.speed);
+            start = 0;
+            self.offset = from;
+            self.buf_start = 0.0;
+            self.cur_speed = self.speed;
+        }
         #[cfg(target_os = "linux")]
         {
             let path = std::env::temp_dir().join("ultrastar_creador_play.wav");

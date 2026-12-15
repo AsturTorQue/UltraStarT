@@ -132,6 +132,8 @@ Título, artista, idioma, género, año, portada, fondo y vídeo.
 - Si la letra empieza antes de tiempo, selecciona la nota y pulsa «Después ⏵» (Alt+→): esa sílaba y las siguientes pasan a la nota siguiente. «⏴ Antes» (Alt+←) hace lo contrario.
 - «✂ Cortar aquí» (K) parte la nota en la línea de reproducción; «Unir» (M) con una sola nota la junta con la siguiente.
 - «🔁 Repetir frase» (tecla O) repite una y otra vez la frase de la nota seleccionada: ideal para ajustar notas o ensayar.
+- Velocidad (junto a «Repetir frase»): pon de 0,125× a 0,75× para oír despacio el tono de cada nota, o de 1,5× a 8× para repasar rápido. El tono no cambia, solo la velocidad.
+- Alto del mapa (arriba a la derecha del mapa de notas): «↕ Notas usadas» agranda el mapa a los tonos que usa la canción y «↕ Todo el mapa» muestra de Do2 a Do7. El deslizador «Alto» (o Ctrl + Mayús + rueda) ajusta a mano y Alt + rueda sube o baja.
 - Cada minuto se guarda una copia de seguridad de los cambios sin guardar. Si la app se cierra de golpe, al volver a abrirla te ofrece recuperar la canción.
 - Si cierras la ventana con cambios sin guardar, te pregunta si quieres guardarlos.
 
@@ -170,7 +172,8 @@ Todo se instala dentro de la carpeta de la app, sin permisos de administrador.
 - El tempo sale al doble o a la mitad: usa «👏 Tocar el ritmo» o pon un «Tempo fijo» y vuelve a analizar.
 - Salen notas de más en partes con coros: separa los coros (paso 1) y vuelve a analizar.
 - Notas una octava arriba o abajo: selecciónalas y usa «+1 octava» o «−1 octava».
-- YouTube no descarga: pulsa «Instalar yt-dlp» otra vez para tener la última versión.
+- YouTube no descarga: en Herramientas → Herramientas de IA pulsa «Actualizar yt-dlp».
+- Actualizar: en esa misma ventana están «Actualizar yt-dlp», «Actualizar ffmpeg» y «Reinstalar / actualizar» para Demucs y Whisper. Los modelos de IA no hace falta actualizarlos.
 - Un vídeo no se convierte a un formato: pulsa «Instalar ffmpeg completo».
 
 # Glosario

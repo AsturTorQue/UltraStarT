@@ -123,6 +123,8 @@ Titre, artiste, langue, genre, année, pochette, fond et vidéo.
 - Si les paroles commencent trop tôt, sélectionnez la note et appuyez sur « Après ⏵ » (Alt+→) : cette syllabe et les suivantes passent à la note suivante. « ⏴ Avant » (Alt+←) fait l'inverse.
 - « ✂ Couper ici » (K) coupe la note sur la ligne de lecture ; « Fusionner » (M) avec une seule note la joint à la suivante.
 - « 🔁 Répéter la phrase » (touche O) rejoue en boucle la phrase de la note sélectionnée : idéal pour ajuster les notes ou répéter.
+- Vitesse (à côté de « Répéter la phrase ») : choisissez 0,5× ou 0,75× pour entendre lentement la hauteur de chaque note, ou 1,5×–2× pour survoler. Seule la vitesse change, pas la hauteur.
+- Hauteur de la carte (en haut à droite de la carte des notes) : « ↕ Notes utilisées » agrandit la carte aux hauteurs de la chanson et « ↕ Toute la carte » montre de Do2 à Do7. Le curseur « Hauteur » (ou Ctrl + Maj + molette) règle à la main et Alt + molette monte ou descend.
 - Chaque minute, une copie de sécurité des modifications non enregistrées est conservée. Si l'appli se ferme brutalement, elle propose de récupérer la chanson à la réouverture.
 - Si vous fermez la fenêtre avec des modifications non enregistrées, elle demande s'il faut les enregistrer.
 
@@ -160,7 +162,8 @@ Tout s'installe dans le dossier de l'application, sans droits administrateur.
 - Tempo doublé ou divisé : utilisez «👏 Taper le rythme» ou un «Tempo fixe».
 - Notes en trop là où il y a des chœurs : séparez les chœurs (étape 1) et réanalysez.
 - Notes une octave trop haut ou trop bas : sélectionnez-les et utilisez «+1 octave» ou «−1 octave».
-- YouTube ne télécharge pas : cliquez à nouveau sur «Installer yt-dlp».
+- YouTube ne télécharge pas : dans Outils → Outils d'IA, cliquez sur «Mettre à jour yt-dlp».
+- Mettre à jour : la même fenêtre propose «Mettre à jour yt-dlp», «Mettre à jour ffmpeg» et «Réinstaller / mettre à jour» pour Demucs et Whisper. Les modèles d'IA n'ont pas besoin de mise à jour.
 
 # Glossaire
 - Note normale : chantée et notée.

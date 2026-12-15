@@ -132,6 +132,8 @@ Title, artist, language, genre, year, cover, background and video.
 - If the lyrics start too early, select the note and press “Later ⏵” (Alt+→): that syllable and the following ones move to the next note. “⏴ Earlier” (Alt+←) does the opposite.
 - “✂ Cut here” (K) splits the note at the playback line; “Join” (M) with a single note joins it with the next one.
 - “🔁 Repeat phrase” (key O) plays the phrase of the selected note over and over: ideal for fine-tuning notes or practising.
+- Speed (next to “Repeat phrase”): choose 0.5× or 0.75× to hear each note's pitch slowly, or 1.5×–2× to go through quickly. Only the speed changes, not the pitch.
+- Map height (top right of the note map): “↕ Notes used” enlarges the map to the pitches the song uses and “↕ Whole map” shows C2 to C7. The “Height” slider (or Ctrl + Shift + wheel) sets it by hand and Alt + wheel moves up or down.
 - Every minute a backup of the unsaved changes is kept. If the app closes unexpectedly, it offers to recover the song the next time you open it.
 - If you close the window with unsaved changes, it asks whether to save them.
 
@@ -170,7 +172,8 @@ Everything is installed inside the app's folder, without admin rights.
 - The tempo comes out double or half: use «👏 Tap the beat» or set a «Fixed tempo» and analyse again.
 - Extra notes where there are choirs: separate the backing vocals (step 1) and analyse again.
 - Notes an octave too high or low: select them and use «+1 octave» or «−1 octave».
-- YouTube won't download: press «Install yt-dlp» again to get the latest version.
+- YouTube won't download: in Tools → AI tools press «Update yt-dlp».
+- Updating: that same window has «Update yt-dlp», «Update ffmpeg» and «Reinstall / update» for Demucs and Whisper. AI models don't need updating.
 - A video won't convert to a format: press «Install full ffmpeg».
 
 # Glossary
