@@ -134,6 +134,12 @@ Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
 - Whisper-Wörter: Die von Whisper erkannten Wörter erscheinen über der Wellenform, damit man sieht, ob eine Silbe verschoben ist (im Menü Ansicht abschaltbar).
 - Zeile +8va / Zeile −8va: hebt oder senkt die ganze Zeile der ausgewählten Note um eine Oktave.
 
+## Text aus dem Internet, Dateien ablegen, Video und neue Versionen
+- 🌐 Synchronisierten Text suchen (Schritt 3): sucht in LRCLIB, einer öffentlichen Textdatenbank. Hat der Text Zeiten, legt sich jede Zeile von selbst auf die Noten, die in diesem Moment gesungen werden. „An den Stimmeinsatz anpassen“ korrigiert Audio, das früher oder später beginnt; „Verschieben“ verschiebt alle Zeiten von Hand. Gesucht wird nach Künstler und Titel (sonst wird nichts gesendet).
+- Lege eine Audio- oder Videodatei auf das Fenster, um ein Projekt anzulegen, eine .txt, um ein Lied zu öffnen, oder eine MIDI, um sie zu importieren.
+- Die Vollbild-Vorschau zeigt das Video des Liedes (braucht ffmpeg). Unten stellst du den Video-Versatz (#VIDEOGAP) beim Zuschauen ein, oder mit den Tasten , und . (±0,05 s).
+- Beim Start prüft die App auf GitHub, ob es eine neuere Version gibt, und zeigt es auf dem Startbildschirm. Abschaltbar im Menü Ansicht.
+
 # Installierte Werkzeuge
 Alles wird im Ordner der App installiert, ohne Administratorrechte.
 - KI-Werkzeuge (Demucs, Whisper und der Chor-Trenner): mehrere GB.

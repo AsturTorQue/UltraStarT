@@ -22,6 +22,7 @@ mod quality;
 mod syllables;
 mod safety;
 mod fixes;
+mod online;
 pub(crate) use extras::MidiImport;
 mod home;
 mod listen;
@@ -86,6 +87,7 @@ enum JobMsg {
     GapTrack(analysis::PitchTrack),
     Duet(Result<(Vec<Note>, Vec<Note>), String>),
     LibScan(Vec<quality::LibRow>),
+    Lrc(Result<Vec<crate::net::LrcResult>, String>),
 }
 
 struct Job {
@@ -242,11 +244,22 @@ pub struct App {
     show_help: bool,
     bpm_edit: f64,
     inspector_undo_for: Option<usize>,
+    lrc: online::LrcState,
+    update: online::UpdateState,
+    pv: online::PreviewVideo,
 }
 
 impl App {
     pub fn new(cc: &eframe::CreationContext, screenshot: Option<PathBuf>, open: Option<PathBuf>) -> App {
-        let config = Config::load();
+        let mut config = Config::load();
+        // new defaults for downloads: MP3 audio, AVC (x264) video in MP4 (applied once over older choices)
+        if config.get("formatos_v2") != Some("1") {
+            config.set("formato_video", "h264");
+            config.set("contenedor_video", "mp4");
+            config.set("formato_audio", "mp3");
+            config.set("formatos_v2", "1");
+            config.save();
+        }
         crate::i18n::set_lang(config.get("idioma").and_then(crate::i18n::lang_from_code).unwrap_or_else(crate::i18n::system_lang));
         let theme_id = ThemeId::from_key(config.get("tema").unwrap_or("dark"));
         let th = crate::theme::theme(theme_id);
@@ -302,7 +315,7 @@ impl App {
             ff_missing: tools::missing_encoders(),
             media: tools::MediaOpts {
                 vcodec: tools::VCodec::from_key(config.get("formato_video").unwrap_or("h264")),
-                container: tools::Container::from_key(config.get("contenedor_video").unwrap_or("auto")),
+                container: tools::Container::from_key(config.get("contenedor_video").unwrap_or("mp4")),
                 acodec: tools::ACodec::from_key(config.get("formato_audio").unwrap_or("mp3")),
                 max_height: config.get("altura_video").and_then(|h| h.parse().ok()).unwrap_or(1080),
             },
@@ -380,8 +393,12 @@ impl App {
             show_help: false,
             bpm_edit: 300.0,
             inspector_undo_for: None,
+            lrc: online::LrcState { align_to_voice: true, ..Default::default() },
+            update: Default::default(),
+            pv: Default::default(),
             config,
         };
+        app.start_update_check(false);
         match open {
             Some(p) if p.extension().map(|e| e.eq_ignore_ascii_case("txt")).unwrap_or(false) => app.open_txt_path(p),
             Some(p) if p.extension().map(|e| ["mid", "midi", "kar"].iter().any(|x| e.eq_ignore_ascii_case(x))).unwrap_or(false) => app.open_midi(p),
@@ -608,6 +625,7 @@ impl App {
             JobMsg::GapTrack(track) => self.gap_from_track(&track),
             JobMsg::Duet(r) => self.duet_done(r),
             JobMsg::LibScan(rows) => self.lib_scan_done(rows),
+            JobMsg::Lrc(r) => self.lrc_done(r),
             JobMsg::Whisper(Err(e)) => {
                 self.status = tf("Error: {}", &[(e).to_string()]);
                 self.show_log = true;
@@ -751,6 +769,10 @@ impl App {
         else {
             return;
         };
+        self.new_project_from_path(src);
+    }
+
+    fn new_project_from_path(&mut self, src: PathBuf) {
         let library = self.library.clone();
         let log = self.tool_log.clone();
         let opts = self.media;
@@ -1743,6 +1765,7 @@ impl eframe::App for App {
         if self.player.playing || self.job.is_some() || self.screenshot.is_some() {
             ctx.request_repaint();
         }
+        self.handle_drops(ctx);
         if self.preview {
             self.preview_ui(ctx);
             self.screenshot_step(ctx);
@@ -1792,6 +1815,9 @@ impl eframe::App for App {
         }
         if self.libcheck.show {
             self.library_window(ctx);
+        }
+        if self.lrc.show {
+            self.lrc_window(ctx);
         }
         self.close_guard(ctx);
         self.history_tick(ctx);

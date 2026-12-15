@@ -143,6 +143,12 @@ Title, artist, language, genre, year, cover, background and video.
 - Whisper words: the words Whisper recognised are shown over the waveform, so you can see if a syllable is shifted (turn off in the View menu).
 - Phrase +8va / Phrase −8va: moves the whole phrase of the selected note up or down one octave.
 
+## Lyrics from the internet, dropping files, video and new versions
+- 🌐 Find synced lyrics (step 3): searches LRCLIB, a public lyrics database. If the lyrics have times, each line places itself on the notes sung at that moment. "Align to where the voice starts" corrects audio that starts earlier or later; "Shift" moves all times by hand. It searches by artist and title (nothing else is sent).
+- Drop an audio or video file on the window to create a project, a .txt to open a song or a MIDI to import it.
+- The full-screen preview shows the song's video (needs ffmpeg). At the bottom you can adjust the video delay (#VIDEOGAP) while watching, or with the , and . keys (±0.05 s).
+- On start the app checks GitHub for a newer published version and tells you on the start screen. Turn it off in the View menu.
+
 # Tools that get installed
 Everything is installed inside the app's folder, without admin rights.
 - AI tools (Demucs, Whisper and the backing-vocals separator): several GB. Tools menu.

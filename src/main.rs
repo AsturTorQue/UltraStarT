@@ -17,6 +17,8 @@ mod desktop;
 mod midi;
 mod mic;
 mod check;
+mod net;
+mod video;
 
 use std::path::PathBuf;
 

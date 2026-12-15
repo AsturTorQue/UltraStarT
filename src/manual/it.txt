@@ -134,6 +134,12 @@ Titolo, artista, lingua, genere, anno, copertina, sfondo e video.
 - Parole di Whisper: sull'onda si vedono le parole riconosciute da Whisper, per capire se una sillaba è spostata (si disattiva nel menu Vista).
 - Frase +8va / Frase −8va: alza o abbassa di un'ottava l'intera frase della nota selezionata.
 
+## Testo da internet, trascinare file, video e nuove versioni
+- 🌐 Cerca testo sincronizzato (passaggio 3): cerca su LRCLIB, un database pubblico di testi. Se il testo ha i tempi, ogni riga si posiziona da sola sulle note cantate in quel momento. «Allinea all'inizio della voce» corregge un audio che inizia prima o dopo; «Sposta» muove tutti i tempi a mano. Cerca per artista e titolo (non invia nient'altro).
+- Trascina un audio o un video sulla finestra per creare un progetto, un .txt per aprire una canzone o un MIDI per importarlo.
+- L'anteprima a schermo intero mostra il video della canzone (serve ffmpeg). In basso puoi regolare il ritardo del video (#VIDEOGAP) mentre lo guardi, o con i tasti , e . (±0,05 s).
+- All'avvio l'app controlla su GitHub se c'è una nuova versione pubblicata e lo segnala nella schermata iniziale. Si disattiva nel menu Vista.
+
 # Strumenti che si installano
 Tutto si installa nella cartella dell'app, senza permessi di amministratore.
 - Strumenti IA (Demucs, Whisper e il separatore di cori): diversi GB.

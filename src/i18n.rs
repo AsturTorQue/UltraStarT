@@ -94,6 +94,7 @@ mod tests {
             include_str!("app/syllables.rs"),
             include_str!("app/safety.rs"),
             include_str!("app/fixes.rs"),
+            include_str!("app/online.rs"),
             include_str!("check.rs"),
             include_str!("mic.rs"),
             include_str!("midi.rs"),

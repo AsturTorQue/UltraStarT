@@ -143,6 +143,12 @@ Título, artista, idioma, género, año, portada, fondo y vídeo.
 - Palabras de Whisper: en la onda se ven las palabras que reconoció Whisper, para ver si una sílaba está desplazada (se quita en el menú Ver).
 - Frase +8va / Frase −8va: sube o baja una octava la frase entera de la nota seleccionada.
 
+## Letra de internet, arrastrar archivos, vídeo y versiones nuevas
+- 🌐 Buscar letra sincronizada (paso 3): busca la letra en LRCLIB, una base de datos pública. Si trae tiempos, cada línea se coloca sola en las notas que suenan en ese momento. «Ajustar al inicio de la voz» corrige si tu audio empieza antes o después; «Desplazar» mueve todos los tiempos a mano. Busca por artista y título (no envía nada más).
+- Arrastra un audio o vídeo a la ventana para crear un proyecto, un .txt para abrir una canción o un MIDI para importarlo.
+- En la vista previa a pantalla completa se ve el vídeo de la canción (hace falta ffmpeg). Abajo puedes ajustar el retraso del vídeo (#VIDEOGAP) mientras lo ves, o con las teclas , y . (±0,05 s).
+- Al abrir, la app mira si hay una versión nueva publicada en GitHub y te avisa en el inicio. Se desactiva en el menú Ver.
+
 # Herramientas que se instalan
 Todo se instala dentro de la carpeta de la app, sin permisos de administrador.
 - Herramientas de IA (Demucs, Whisper y el separador de coros): varios GB. Menú Herramientas.

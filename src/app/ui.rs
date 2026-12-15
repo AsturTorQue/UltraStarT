@@ -202,6 +202,8 @@ impl App {
                         ui.close_menu();
                         self.start_tour();
                     }
+                    ui.separator();
+                    self.update_menu(ui);
                 });
                 if ui.button(t("❓ Ayuda")).clicked() {
                     self.show_help = !self.show_help;
@@ -661,6 +663,12 @@ impl App {
                     self.lyrics = song::lyrics_from_notes(&self.song, self.active_player);
                 }
             });
+            if ui.add_enabled(!self.busy(), egui::Button::new(t("🌐 Buscar letra sincronizada en internet…")))
+                .on_hover_text(t("Busca la letra en LRCLIB; si trae tiempos, se coloca sola en las notas"))
+                .clicked()
+            {
+                self.open_lrc();
+            }
             ui.checkbox(&mut self.auto_assign, t("Poner la letra automáticamente tras analizar"));
             let syl = self.tap_syllables().len();
             let notes = self.player_note_indices().len();

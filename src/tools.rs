@@ -637,7 +637,7 @@ impl VCodec {
     }
     pub fn label(self) -> &'static str {
         match self {
-            VCodec::H264 => "H.264 (x264)",
+            VCodec::H264 => "AVC · H.264 (x264)",
             VCodec::Hevc => "HEVC (x265)",
             VCodec::Vp9 => "VP9",
             VCodec::Av1 => "AV1",

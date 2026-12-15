@@ -402,6 +402,7 @@ impl App {
 
     pub(super) fn exit_preview(&mut self, ctx: &egui::Context) {
         self.preview = false;
+        self.pv.stream = None;
         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
     }
 
@@ -425,8 +426,10 @@ impl App {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::BLACK)).show(ctx, |ui| {
             let full = ui.max_rect();
             let p = ui.painter_at(full);
-            // background
+            // background: the video when there is one, else the picture
+            let video = self.preview_video(ui.ctx(), &p, full);
             match &bg_tex {
+                _ if video => {}
                 Some(tex) => {
                     let sz = tex.size_vec2();
                     let scale = (full.width() / sz.x).max(full.height() / sz.y);
@@ -553,6 +556,7 @@ impl App {
                 FontId::proportional(14.0),
                 Color32::from_white_alpha(120),
             );
+            self.preview_video_bar(ui, full);
         });
     }
 
@@ -575,6 +579,14 @@ impl App {
         }
         if pressed(Key::M) {
             self.toggle_mic();
+        }
+        if self.video_src.is_some() {
+            for (k, d) in [(Key::Comma, -0.05), (Key::Period, 0.05)] {
+                if pressed(k) {
+                    self.song.video_gap = ((self.song.video_gap + d) * 1000.0).round() / 1000.0;
+                    self.dirty = true;
+                }
+            }
         }
     }
 

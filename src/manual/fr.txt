@@ -134,6 +134,12 @@ Titre, artiste, langue, genre, année, pochette, fond et vidéo.
 - Mots de Whisper : les mots reconnus par Whisper s'affichent sur l'onde, pour voir si une syllabe est décalée (se désactive dans le menu Affichage).
 - Phrase +8va / Phrase −8va : monte ou baisse d'une octave toute la phrase de la note sélectionnée.
 
+## Paroles d'internet, glisser des fichiers, vidéo et nouvelles versions
+- 🌐 Chercher des paroles synchronisées (étape 3) : cherche sur LRCLIB, une base de données publique. Si les paroles ont des temps, chaque ligne se place seule sur les notes chantées à ce moment. « Caler sur le début de la voix » corrige un audio qui commence plus tôt ou plus tard ; « Décaler » déplace tous les temps à la main. La recherche se fait par artiste et titre (rien d'autre n'est envoyé).
+- Glissez un audio ou une vidéo sur la fenêtre pour créer un projet, un .txt pour ouvrir une chanson ou un MIDI pour l'importer.
+- L'aperçu plein écran affiche la vidéo de la chanson (ffmpeg nécessaire). En bas, réglez le décalage de la vidéo (#VIDEOGAP) en la regardant, ou avec les touches , et . (±0,05 s).
+- Au démarrage, l'app vérifie sur GitHub s'il existe une nouvelle version publiée et vous prévient sur l'écran d'accueil. Désactivable dans le menu Affichage.
+
 # Outils installés
 Tout s'installe dans le dossier de l'application, sans droits administrateur.
 - Outils d'IA (Demucs, Whisper et le séparateur de chœurs) : plusieurs Go.

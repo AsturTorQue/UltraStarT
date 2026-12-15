@@ -115,6 +115,7 @@ impl App {
                 self.anchor("home_auto", row.response.rect);
                 ui.add_space(8.0);
                 self.recovery_banner(ui);
+                self.update_banner(ui);
                 ui.add_space(18.0);
                 let busy = self.busy();
                 let card_w = ((ui.available_width() - 3.0 * 32.0 - 2.0 * 12.0) / 3.0).clamp(220.0, 420.0);
