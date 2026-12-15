@@ -200,5 +200,9 @@ pub fn apply(ctx: &egui::Context, th: &Theme) {
     v.selection.bg_fill = th.accent.linear_multiply(0.75);
     v.hyperlink_color = th.accent;
     v.override_text_color = Some(th.text);
-    ctx.set_visuals(v);
+    // the app chooses its own theme: don't follow the system's light/dark setting
+    // (on Windows it would mix light widgets into a dark theme)
+    ctx.set_visuals_of(egui::Theme::Dark, v.clone());
+    ctx.set_visuals_of(egui::Theme::Light, v);
+    ctx.set_theme(if th.dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
 }

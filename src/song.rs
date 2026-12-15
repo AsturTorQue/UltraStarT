@@ -753,6 +753,17 @@ pub fn syllables_from_hyphenated(text: &str) -> Vec<Vec<String>> {
                 }
             }
         }
+        // «~» (held note) goes without a space; the space moves to the word before it.
+        for k in 0..syl.len() {
+            if syl[k] == "~ " {
+                syl[k] = "~".into();
+                if let Some(j) = (0..k).rev().find(|&j| syl[j].trim() != "~") {
+                    if !syl[j].ends_with(' ') {
+                        syl[j].push(' ');
+                    }
+                }
+            }
+        }
         if !syl.is_empty() {
             lines.push(syl);
         }

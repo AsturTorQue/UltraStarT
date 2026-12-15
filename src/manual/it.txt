@@ -140,6 +140,14 @@ Titolo, artista, lingua, genere, anno, copertina, sfondo e video.
 - L'anteprima a schermo intero mostra il video della canzone (serve ffmpeg). In basso puoi regolare il ritardo del video (#VIDEOGAP) mentre lo guardi, o con i tasti , e . (±0,05 s).
 - All'avvio l'app controlla su GitHub se c'è una nuova versione pubblicata e lo segnala nella schermata iniziale. Si disattiva nel menu Vista.
 
+## Libreria, ortografia, difficoltà e correzioni automatiche
+- Libreria (schermata iniziale): filtra per genere, lingua, edizione, anno, canzoni con file mancanti o codifica vecchia. Spuntane diverse e premi «🏷 Cambia i dati…» per cambiare genere, lingua, edizione, anno o autore in una volta (resta una copia .txt.bak).
+- «📄 Canzoniere PDF…» salva l'elenco delle canzoni visibili, ordinato per artista, da stampare o condividere.
+- I vecchi .txt in Windows-1252/Latin-1 o con accenti rovinati («canciÃ³n») si leggono bene e si salvano in UTF-8.
+- 🔤 Controlla ortografia (passaggio 3 o menu Modifica): sottolinea in rosso le parole che non sono nel dizionario della lingua della canzone. Il dizionario si scarica la prima volta. «➕ È corretta» la aggiunge alle tue parole.
+- 🔎 Controlla mostra la difficoltà (sillabe al secondo, estensione e salti) e avvisa di frasi quasi impossibili da cantare, spazi messi male, pause lunghe dentro una frase e troppe note dorate; quasi tutto si sistema con un clic.
+- Menu Modifica: «Metti i salti di frase nelle pause della voce» e «⭐ Segna note dorate automaticamente».
+
 # Strumenti che si installano
 Tutto si installa nella cartella dell'app, senza permessi di amministratore.
 - Strumenti IA (Demucs, Whisper e il separatore di cori): diversi GB.

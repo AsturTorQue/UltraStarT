@@ -140,6 +140,14 @@ Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
 - Die Vollbild-Vorschau zeigt das Video des Liedes (braucht ffmpeg). Unten stellst du den Video-Versatz (#VIDEOGAP) beim Zuschauen ein, oder mit den Tasten , und . (±0,05 s).
 - Beim Start prüft die App auf GitHub, ob es eine neuere Version gibt, und zeigt es auf dem Startbildschirm. Abschaltbar im Menü Ansicht.
 
+## Bibliothek, Rechtschreibung, Schwierigkeit und automatische Korrekturen
+- Bibliothek (Startseite): nach Genre, Sprache, Edition, Jahr, Liedern mit fehlenden Dateien oder alter Kodierung filtern. Mehrere anhaken und „🏷 Daten ändern…“ drücken, um Genre, Sprache, Edition, Jahr oder Autor auf einmal zu ändern (eine .txt.bak-Kopie bleibt erhalten).
+- „📄 Liederbuch als PDF…“ speichert die angezeigten Lieder nach Künstler sortiert zum Drucken oder Teilen.
+- Alte .txt in Windows-1252/Latin-1 oder mit kaputten Umlauten („canciÃ³n“) werden richtig gelesen und in UTF-8 gespeichert.
+- 🔤 Rechtschreibung prüfen (Schritt 3 oder Menü Bearbeiten): unterstreicht rot die Wörter, die nicht im Wörterbuch der Liedsprache stehen. Das Wörterbuch wird beim ersten Mal heruntergeladen. „➕ Ist richtig“ fügt es deinen Wörtern hinzu.
+- 🔎 Prüfen zeigt die Schwierigkeit (Silben pro Sekunde, Umfang und Sprünge) und warnt vor fast unsingbaren Zeilen, falsch gesetzten Leerzeichen, langen Pausen in einer Zeile und zu vielen goldenen Noten; fast alles lässt sich mit einem Klick beheben.
+- Menü Bearbeiten: „Zeilenumbrüche an die Pausen der Stimme setzen“ und „⭐ Goldene Noten automatisch markieren“.
+
 # Installierte Werkzeuge
 Alles wird im Ordner der App installiert, ohne Administratorrechte.
 - KI-Werkzeuge (Demucs, Whisper und der Chor-Trenner): mehrere GB.

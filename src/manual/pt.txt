@@ -142,6 +142,14 @@ Título, artista, idioma, género, ano, capa, fundo e vídeo.
 - Na pré-visualização em ecrã inteiro vê-se o vídeo da música (precisa do ffmpeg). Em baixo pode ajustar o atraso do vídeo (#VIDEOGAP) enquanto o vê, ou com as teclas , e . (±0,05 s).
 - Ao abrir, a app verifica se há uma versão nova publicada no GitHub e avisa no início. Desliga-se no menu Ver.
 
+## Biblioteca, ortografia, dificuldade e correções automáticas
+- Biblioteca (início): filtre por género, idioma, edição, ano, músicas a que faltam ficheiros ou com codificação antiga. Marque várias e carregue em «🏷 Alterar dados…» para mudar o género, idioma, edição, ano ou autor de uma vez (fica uma cópia .txt.bak).
+- «📄 Cancioneiro PDF…» guarda a lista das músicas visíveis, ordenada por artista, para imprimir ou partilhar.
+- Os .txt antigos em Windows-1252/Latin-1 ou com acentos estragados («canciÃ³n») leem-se bem e guardam-se em UTF-8.
+- 🔤 Rever ortografia (passo 3 ou menu Editar): marca a vermelho as palavras que não estão no dicionário do idioma da música. O dicionário descarrega-se na primeira vez. «➕ Está correta» junta-a às suas palavras.
+- 🔎 Comprovar mostra a dificuldade (sílabas por segundo, registo e saltos) e avisa de frases quase impossíveis de cantar, espaços mal postos, pausas longas dentro de uma frase e demasiadas notas douradas; quase tudo se arranja com um clique.
+- Menu Editar: «Pôr os saltos de frase nas pausas da voz» e «⭐ Marcar notas douradas automaticamente».
+
 # Ferramentas que se instalam
 Tudo se instala dentro da pasta da app, sem permissões de administrador.
 - Ferramentas de IA (Demucs, Whisper e o separador de coros): vários GB.

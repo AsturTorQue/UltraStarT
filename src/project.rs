@@ -73,17 +73,27 @@ pub struct SongEntry {
     pub has_audio: bool,
     pub has_video: bool,
     pub notes: usize,
+    pub genre: String,
+    pub language: String,
+    pub edition: String,
+    pub year: String,
+    pub creator: String,
+    /// files named in the .txt that aren't in the folder (or no audio at all)
+    pub missing: Vec<String>,
+    /// text encoding of the file when it isn't plain UTF-8
+    pub old_encoding: bool,
 }
 
 /// Read just enough of a .txt to list it.
 pub fn read_entry(txt: &Path) -> Option<SongEntry> {
-    let bytes = std::fs::read(txt).ok()?;
-    let text = String::from_utf8(bytes.clone()).unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect());
+    let (text, enc) = crate::textenc::read(txt).ok()?;
     if !text.contains("#BPM") && !text.contains("#bpm") {
         return None;
     }
     let dir = txt.parent()?;
     let (mut artist, mut title, mut audio, mut video) = (String::new(), String::new(), String::new(), String::new());
+    let (mut genre, mut language, mut edition, mut year, mut creator) = (String::new(), String::new(), String::new(), String::new(), String::new());
+    let mut others: Vec<String> = vec![];
     let mut notes = 0;
     for l in text.lines() {
         if let Some(r) = l.strip_prefix('#') {
@@ -93,6 +103,12 @@ pub fn read_entry(txt: &Path) -> Option<SongEntry> {
                     "TITLE" => title = v.trim().into(),
                     "MP3" | "AUDIO" => audio = v.trim().into(),
                     "VIDEO" => video = v.trim().into(),
+                    "GENRE" => genre = v.trim().into(),
+                    "LANGUAGE" => language = v.trim().into(),
+                    "EDITION" => edition = v.trim().into(),
+                    "YEAR" => year = v.trim().into(),
+                    "CREATOR" | "AUTHOR" => creator = v.trim().into(),
+                    "COVER" | "BACKGROUND" | "VOCALS" | "INSTRUMENTAL" => others.push(v.trim().into()),
                     _ => {}
                 }
             }
@@ -100,13 +116,31 @@ pub fn read_entry(txt: &Path) -> Option<SongEntry> {
             notes += 1;
         }
     }
+    let has_audio = !audio.is_empty() && dir.join(&audio).exists();
+    let has_video = !video.is_empty() && dir.join(&video).exists();
+    let mut missing = vec![];
+    if audio.is_empty() {
+        missing.push("#MP3".to_string());
+    }
+    for f in [audio.clone(), video.clone()].into_iter().chain(others) {
+        if !f.is_empty() && !dir.join(&f).exists() {
+            missing.push(f);
+        }
+    }
     Some(SongEntry {
         txt: txt.to_path_buf(),
         artist,
         title,
-        has_audio: !audio.is_empty() && dir.join(&audio).exists(),
-        has_video: !video.is_empty() && dir.join(&video).exists(),
+        has_audio,
+        has_video,
         notes,
+        genre,
+        language,
+        edition,
+        year,
+        creator,
+        missing,
+        old_encoding: enc != crate::textenc::Encoding::Utf8,
     })
 }
 

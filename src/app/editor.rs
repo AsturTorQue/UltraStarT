@@ -222,7 +222,10 @@ impl App {
             let t = n.text.trim();
             if !t.is_empty() && r.width() > 8.0 {
                 let (txt, col) = if t == "~" { ("~", th.dim) } else { (t, if other { th.dim } else { th.note_text }) };
-                rp.text(Pos2::new(r.min.x + 1.0, r.min.y - 1.0), Align2::LEFT_BOTTOM, txt, FontId::proportional(12.0), col);
+                let tr = rp.text(Pos2::new(r.min.x + 1.0, r.min.y - 1.0), Align2::LEFT_BOTTOM, txt, FontId::proportional(12.0), col);
+                if self.spell.underline && t != "~" && self.spell.flagged.contains(&i) {
+                    self.spell_underline(&rp, tr.min.x, tr.max.y - 1.0, tr.width());
+                }
             }
             if n.line_break_after {
                 let lx = bx(n.end() as f64) + 2.0;

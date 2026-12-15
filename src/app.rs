@@ -23,6 +23,8 @@ mod syllables;
 mod safety;
 mod fixes;
 mod online;
+mod library;
+mod spelling;
 pub(crate) use extras::MidiImport;
 mod home;
 mod listen;
@@ -88,6 +90,7 @@ enum JobMsg {
     Duet(Result<(Vec<Note>, Vec<Note>), String>),
     LibScan(Vec<quality::LibRow>),
     Lrc(Result<Vec<crate::net::LrcResult>, String>),
+    Dict(Result<(String, Arc<crate::spell::Dictionary>), String>),
 }
 
 struct Job {
@@ -247,6 +250,8 @@ pub struct App {
     lrc: online::LrcState,
     update: online::UpdateState,
     pv: online::PreviewVideo,
+    libview: library::LibraryView,
+    spell: spelling::SpellState,
 }
 
 impl App {
@@ -264,7 +269,7 @@ impl App {
         let theme_id = ThemeId::from_key(config.get("tema").unwrap_or("dark"));
         let th = crate::theme::theme(theme_id);
         crate::theme::apply(&cc.egui_ctx, &th);
-        cc.egui_ctx.style_mut(|s| {
+        cc.egui_ctx.all_styles_mut(|s| {
             s.spacing.item_spacing = Vec2::new(8.0, 6.0);
             s.spacing.button_padding = Vec2::new(8.0, 4.0);
         });
@@ -396,6 +401,8 @@ impl App {
             lrc: online::LrcState { align_to_voice: true, ..Default::default() },
             update: Default::default(),
             pv: Default::default(),
+            libview: library::LibraryView { to_utf8: true, ..Default::default() },
+            spell: Default::default(),
             config,
         };
         app.start_update_check(false);
@@ -449,14 +456,14 @@ impl App {
                 let from_txt = self.skip_analyze_once;
                 if !from_txt {
                     self.song.audio_file = name.clone();
-                    if self.song.title.is_empty() || self.song.title == t("Canción de ejemplo") {
+                    if self.song.title.is_empty() || self.song.title == "Asturias, patria querida" {
                         let stem = name.rsplit_once('.').map(|x| x.0).unwrap_or(&name).to_string();
                         if let Some((ar, ti)) = stem.split_once(" - ") {
                             self.song.artist = ar.trim().into();
                             self.song.title = ti.trim().into();
                         } else {
                             self.song.title = stem;
-                            if self.song.artist == "Craft Anything" {
+                            if self.song.artist == t("Tradicional") {
                                 self.song.artist.clear();
                             }
                         }
@@ -626,6 +633,7 @@ impl App {
             JobMsg::Duet(r) => self.duet_done(r),
             JobMsg::LibScan(rows) => self.lib_scan_done(rows),
             JobMsg::Lrc(r) => self.lrc_done(r),
+            JobMsg::Dict(r) => self.dict_done(r),
             JobMsg::Whisper(Err(e)) => {
                 self.status = tf("Error: {}", &[(e).to_string()]);
                 self.show_log = true;
@@ -641,11 +649,11 @@ impl App {
         let demo = audio::make_demo();
         self.song = Song::default();
         self.reset_history();
-        self.song.title = t("Canción de ejemplo").into();
-        self.song.artist = t("Craft Anything").into();
+        self.song.title = "Asturias, patria querida".into();
+        self.song.artist = t("Tradicional").into();
         self.song.audio_file = "ejemplo.wav".into();
-        self.song.genre = t("Pop").into();
-        self.song.year = "2026".into();
+        self.song.genre = "Folk".into();
+        self.song.language = "Spanish".into();
         self.lyrics = demo.lyrics;
         self.audio = Some(Arc::new(demo.audio));
         self.vocal = None;
@@ -1185,10 +1193,7 @@ impl App {
                 return;
             }
         };
-        let text = match String::from_utf8(bytes.clone()) {
-            Ok(s) => s,
-            Err(_) => bytes.iter().map(|&b| b as char).collect(), // Latin-1 fallback
-        };
+        let (text, enc) = crate::textenc::decode(&bytes);
         match Song::from_txt(&text) {
             Ok(s) => {
                 self.song = s;
@@ -1206,6 +1211,15 @@ impl App {
                 self.dirty = false;
                 self.player.stop();
                 self.status = tf("Canción abierta: {} notas", &[(self.song.notes.len()).to_string()]);
+                match enc {
+                    crate::textenc::Encoding::Cp1252 | crate::textenc::Encoding::Utf16 => {
+                        self.status = tf("Canción abierta: {} notas · estaba en {}, se guardará en UTF-8", &[self.song.notes.len().to_string(), enc.name().to_string()]);
+                    }
+                    crate::textenc::Encoding::Repaired => {
+                        self.status = tf("Canción abierta: {} notas · se han arreglado acentos estropeados (Ã³ → ó)", &[self.song.notes.len().to_string()]);
+                    }
+                    crate::textenc::Encoding::Utf8 => {}
+                }
                 let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
                 let ap = dir.join(&self.song.audio_file);
                 self.audio = None;
@@ -1818,6 +1832,14 @@ impl eframe::App for App {
         }
         if self.lrc.show {
             self.lrc_window(ctx);
+        }
+        if self.libview.show_tags {
+            self.tags_window(ctx);
+        }
+        if self.spell.show {
+            self.spelling_window(ctx);
+        } else {
+            self.spell_tick();
         }
         self.close_guard(ctx);
         self.history_tick(ctx);

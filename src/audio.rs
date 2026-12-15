@@ -177,36 +177,78 @@ pub struct DemoSong {
     pub lyrics: String,
 }
 
+/// The example song: «Asturias, patria querida», a traditional Asturian song (public domain),
+/// sung by a synthetic voice over a simple beat, so the example has no copyrighted recording.
 pub fn make_demo() -> DemoSong {
     let sr = 22050u32;
-    let tempo = 100.0;
+    let tempo = 96.0;
     let q = 60.0 / tempo; // quarter note seconds
-    let start = 2.0 * q * 2.0; // two bars intro (4 quarters)
-    // (midi, quarters)
-    let phrases: Vec<Vec<(i32, f64, &str)>> = vec![
-        vec![(64, 0.5, "Es"), (64, 0.5, "ta "), (67, 1.0, "es "), (69, 0.5, "u"), (67, 0.5, "na "), (64, 1.0, "can"), (62, 2.0, "ción ")],
-        vec![(60, 0.5, "pa"), (62, 0.5, "ra "), (64, 1.0, "can"), (64, 0.5, "tar "), (67, 0.5, "con"), (69, 1.0, "mi"), (67, 2.0, "go ")],
-        vec![(72, 0.5, "ca"), (71, 0.5, "da "), (69, 1.0, "no"), (67, 1.0, "ta "), (69, 0.5, "y "), (67, 0.5, "ca"), (64, 1.0, "da "), (62, 1.0, "voz ")],
-        vec![(60, 0.5, "sue"), (62, 0.5, "na "), (64, 1.0, "en "), (62, 0.5, "el "), (60, 0.5, "co"), (62, 1.0, "ra"), (60, 3.0, "zón ")],
+    let start = 5.0 * q; // two bars of 3/4 before the first beat, minus the pick-up
+    // F major. (midi, quarters, syllable); midi 0 is a rest, "" a note held on the same syllable
+    const C4: i32 = 60;
+    const F4: i32 = 65;
+    const G4: i32 = 67;
+    const A4: i32 = 69;
+    const BB4: i32 = 70;
+    const C5: i32 = 72;
+    const CS5: i32 = 73;
+    const D5: i32 = 74;
+    const E5: i32 = 76;
+    let lines: Vec<Vec<(i32, f64, &str)>> = vec![
+        // Asturias, patria querida,
+        vec![(C4, 1.0, "As"), (A4, 1.0, "tu"), (A4, 1.0, "rias "), (BB4, 0.5, "pa"), (A4, 0.25, "tria "), (BB4, 0.25, "que"), (C5, 0.5, "ri"), (D5, 0.5, "da "), (C5, 1.0, ""), (0, 0.5, "")],
+        // Asturias de mis amores,
+        vec![(C5, 0.5, "As"), (D5, 1.0, "tu"), (BB4, 1.0, "rias "), (D5, 0.5, "de "), (C5, 0.25, "mis "), (BB4, 0.25, "a"), (C5, 0.5, "mo"), (C5, 0.25, "res "), (BB4, 0.25, ""), (A4, 1.0, ""), (0, 0.5, "")],
+        // quién estuviera en Asturias
+        vec![(C4, 0.5, "quién "), (A4, 1.0, "es"), (A4, 1.0, "tu"), (BB4, 0.5, "vie"), (A4, 0.25, "ra "), (BB4, 0.25, "en "), (C5, 0.5, "As"), (D5, 0.5, "tu"), (C5, 1.0, "rias "), (0, 0.5, "")],
+        // en todas las ocasiones.
+        vec![(C5, 0.5, "en "), (D5, 1.0, "to"), (BB4, 1.0, "das "), (D5, 0.5, "las "), (C5, 0.25, "o"), (BB4, 0.25, "ca"), (C5, 0.5, "sio"), (C5, 0.25, "nes "), (BB4, 0.25, ""), (A4, 1.0, "")],
+        // Tengo de subir al árbol,
+        vec![(F4, 0.5, "Ten"), (F4, 0.25, "go "), (F4, 0.25, "de "), (D5, 0.5, "su"), (D5, 0.25, "bir "), (CS5, 0.25, "al "), (D5, 0.5, "ár"), (D5, 0.5, "bol ")],
+        // tengo de coger la flor
+        vec![(E5, 0.5, "ten"), (E5, 0.25, "go "), (D5, 0.25, "de "), (C5, 0.5, "co"), (A4, 0.25, "ger "), (BB4, 0.25, "la "), (C5, 1.0, "flor ")],
+        // y dársela a mi morena,
+        vec![(D5, 0.5, "y "), (D5, 0.25, "dár"), (C5, 0.25, "se"), (BB4, 0.5, "la "), (G4, 0.25, "a "), (A4, 0.25, "mi "), (BB4, 0.5, "mo"), (BB4, 0.25, "re"), (BB4, 0.25, "na ")],
+        // que la ponga en el balcón,
+        vec![(C5, 0.5, "que "), (C5, 0.25, "la "), (C5, 0.25, "pon"), (D5, 0.5, "ga "), (C5, 0.25, "en "), (BB4, 0.25, "el "), (A4, 0.5, "bal"), (A4, 0.5, "cón ")],
+        // que la ponga en el balcón,
+        vec![(F4, 0.5, "que "), (F4, 0.25, "la "), (F4, 0.25, "pon"), (D5, 0.5, "ga "), (D5, 0.25, "en "), (CS5, 0.25, "el "), (D5, 0.5, "bal"), (D5, 0.5, "cón ")],
+        // que la deje de poner,
+        vec![(E5, 0.5, "que "), (E5, 0.25, "la "), (D5, 0.25, "de"), (C5, 0.5, "je "), (A4, 0.25, "de "), (BB4, 0.25, "po"), (C5, 1.0, "ner ")],
+        // tengo de subir al árbol
+        vec![(D5, 0.5, "ten"), (D5, 0.25, "go "), (C5, 0.25, "de "), (BB4, 0.5, "su"), (G4, 0.25, "bir "), (A4, 0.25, "al "), (BB4, 0.5, "ár"), (BB4, 0.5, "bol ")],
+        // y la flor he de coger.
+        vec![(C5, 0.5, "y "), (C5, 0.25, "la "), (C5, 0.25, "flor "), (D5, 0.5, "he "), (C5, 0.25, "de "), (BB4, 0.25, "co"), (A4, 3.0, "ger ")],
     ];
     let mut lyrics = String::new();
     let mut events = vec![];
     let mut t = start;
-    for ph in &phrases {
+    for ln in &lines {
         let mut line = String::new();
-        for &(m, d, syl) in ph {
-            events.push((t, d * q * 0.92, m));
+        for &(m, d, syl) in ln {
+            if m > 0 {
+                events.push((t, d * q * 0.9, m));
+            }
             t += d * q;
-            line.push_str(syl);
-            if !syl.ends_with(' ') {
-                line.push('-');
+            if !syl.is_empty() {
+                line.push_str(syl);
+                if !syl.ends_with(' ') {
+                    line.push('-');
+                }
+            } else if m > 0 {
+                // Held note (melisma): it gets «~» joined to the previous syllable.
+                if line.ends_with(' ') {
+                    line.pop();
+                    line.push_str("-~ ");
+                } else {
+                    line.push_str("~-");
+                }
             }
         }
-        t += 2.0 * q;
         lyrics.push_str(line.trim());
         lyrics.push('\n');
     }
-    let total = t + 2.0 * q;
+    let total = t + 3.0 * q;
     let n = (total * sr as f64) as usize;
     let mut out = vec![0.0f32; n];
     // voice

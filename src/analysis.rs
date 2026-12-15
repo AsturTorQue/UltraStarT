@@ -580,7 +580,14 @@ pub fn filter_false_notes(track: &PitchTrack, segs: Vec<Segment>, strictness: f3
             if db < quiet_limit {
                 return false;
             }
-            let dev = (voiced.iter().map(|&i| (m[i] - sg.midi).powi(2)).sum::<f32>() / voiced.len().max(1) as f32).sqrt();
+            // a few frames that jump far away (a drum hit, an octave error) don't make a held note
+            // «wobbly»: measure the wobble on the frames near the note's pitch, if most of them are
+            let near: Vec<f32> = voiced.iter().map(|&i| m[i] - sg.midi).filter(|d| d.abs() <= 3.0).collect();
+            let dev = if near.len() as f32 >= 0.8 * voiced.len() as f32 {
+                (near.iter().map(|d| d * d).sum::<f32>() / near.len().max(1) as f32).sqrt()
+            } else {
+                (voiced.iter().map(|&i| (m[i] - sg.midi).powi(2)).sum::<f32>() / voiced.len().max(1) as f32).sqrt()
+            };
             if dev > wobble_limit {
                 return false;
             }
@@ -910,8 +917,12 @@ mod tests {
         let p = Progress::new();
         let r = analyze(&d.audio.channels, d.audio.sr, None, &AnalysisSettings::default(), &p);
         println!("tempo {} gap {} notes {}", r.tempo, r.gap_ms, r.notes.len());
-        assert!((r.tempo - 100.0).abs() < 3.0, "tempo {}", r.tempo);
-        assert!(r.notes.len() >= 25);
+        // «Asturias, patria querida» at 96 quarters per minute, 100 sung notes, voice from 3.1 s
+        assert!((r.tempo - 96.0).abs() < 3.0, "tempo {}", r.tempo);
+        assert!(r.notes.len() >= 85, "notes {}", r.notes.len());
+        assert!((r.gap_ms - 3125.0).abs() < 150.0, "gap {}", r.gap_ms);
+        // the melody stays between C4 and E5 (UltraStar 0 = C4)
+        assert!(r.notes.iter().all(|n| (0..=16).contains(&n.pitch)), "{:?}", r.notes.iter().map(|n| n.pitch).collect::<Vec<_>>());
         let mut s = crate::song::Song::default();
         s.bpm = r.bpm;
         s.gap = r.gap_ms;

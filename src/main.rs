@@ -17,6 +17,9 @@ mod desktop;
 mod midi;
 mod mic;
 mod check;
+mod textenc;
+mod spell;
+mod pdf;
 mod net;
 mod video;
 

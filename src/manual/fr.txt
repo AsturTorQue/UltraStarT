@@ -140,6 +140,14 @@ Titre, artiste, langue, genre, année, pochette, fond et vidéo.
 - L'aperçu plein écran affiche la vidéo de la chanson (ffmpeg nécessaire). En bas, réglez le décalage de la vidéo (#VIDEOGAP) en la regardant, ou avec les touches , et . (±0,05 s).
 - Au démarrage, l'app vérifie sur GitHub s'il existe une nouvelle version publiée et vous prévient sur l'écran d'accueil. Désactivable dans le menu Affichage.
 
+## Bibliothèque, orthographe, difficulté et corrections automatiques
+- Bibliothèque (accueil) : filtrez par genre, langue, édition, année, chansons avec des fichiers manquants ou un ancien encodage. Cochez-en plusieurs et appuyez sur « 🏷 Modifier les données… » pour changer genre, langue, édition, année ou auteur d'un coup (une copie .txt.bak est conservée).
+- « 📄 Recueil PDF… » enregistre la liste des chansons affichées, triée par artiste, pour l'imprimer ou la partager.
+- Les anciens .txt en Windows-1252/Latin-1 ou aux accents abîmés (« canciÃ³n ») sont lus correctement et enregistrés en UTF-8.
+- 🔤 Vérifier l'orthographe (étape 3 ou menu Éditer) : souligne en rouge les mots absents du dictionnaire de la langue de la chanson. Le dictionnaire est téléchargé la première fois. « ➕ Il est correct » l'ajoute à vos mots.
+- 🔎 Vérifier affiche la difficulté (syllabes par seconde, tessiture et sauts) et signale les phrases presque impossibles à chanter, les espaces mal placés, les longues pauses dans une phrase et les notes dorées trop nombreuses ; presque tout se corrige en un clic.
+- Menu Éditer : « Placer les sauts de phrase sur les pauses de la voix » et « ⭐ Marquer les notes dorées automatiquement ».
+
 # Outils installés
 Tout s'installe dans le dossier de l'application, sans droits administrateur.
 - Outils d'IA (Demucs, Whisper et le séparateur de chœurs) : plusieurs Go.

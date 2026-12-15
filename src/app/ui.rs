@@ -110,6 +110,19 @@ impl App {
                         self.history.show = true;
                     }
                     ui.separator();
+                    if ui.button(t("Poner los saltos de frase en las pausas de la voz")).on_hover_text(t("Vuelve a colocar todos los finales de frase donde la voz calla, y corta las frases demasiado largas")).clicked() {
+                        ui.close_menu();
+                        self.breaks_at_pauses();
+                    }
+                    if ui.button(t("⭐ Marcar notas doradas automáticamente")).on_hover_text(t("Convierte en doradas las notas largas más destacadas (alrededor del 8% del canto) si la canción no tiene ninguna")).clicked() {
+                        ui.close_menu();
+                        self.auto_golden();
+                    }
+                    if ui.button(t("🔤 Revisar ortografía")).clicked() {
+                        ui.close_menu();
+                        self.open_spelling();
+                    }
+                    ui.separator();
                     if ui.button(t("Juntar notas de vibrato (toda la canción)")).clicked() {
                         ui.close_menu();
                         self.selected.clear();
@@ -668,6 +681,13 @@ impl App {
                 .clicked()
             {
                 self.open_lrc();
+            }
+            if ui
+                .add_enabled(!self.busy() && !self.song.notes.is_empty(), egui::Button::new(t("🔤 Revisar ortografía")))
+                .on_hover_text(t("Marca las palabras de la letra que no están en el diccionario del idioma de la canción"))
+                .clicked()
+            {
+                self.open_spelling();
             }
             ui.checkbox(&mut self.auto_assign, t("Poner la letra automáticamente tras analizar"));
             let syl = self.tap_syllables().len();

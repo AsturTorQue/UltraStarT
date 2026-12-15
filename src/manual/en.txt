@@ -149,6 +149,14 @@ Title, artist, language, genre, year, cover, background and video.
 - The full-screen preview shows the song's video (needs ffmpeg). At the bottom you can adjust the video delay (#VIDEOGAP) while watching, or with the , and . keys (±0.05 s).
 - On start the app checks GitHub for a newer published version and tells you on the start screen. Turn it off in the View menu.
 
+## Library, spelling, difficulty and automatic fixes
+- Library (start screen): filter by genre, language, edition, year, songs with missing files or an old encoding. Tick several and press "🏷 Change data…" to change their genre, language, edition, year or author at once (a .txt.bak copy is kept).
+- "📄 PDF songbook…" saves the list of shown songs, sorted by artist, to print or share.
+- Old .txt files in Windows-1252/Latin-1 or with broken accents ("canciÃ³n") are read correctly and saved in UTF-8.
+- 🔤 Check spelling (step 3 or Edit menu): marks in red the words that aren't in the dictionary of the song's language. The dictionary is downloaded the first time. "➕ It's right" adds the word to your own words.
+- 🔎 Check shows the difficulty (syllables per second, range and jumps) and warns about phrases almost impossible to sing, misplaced spaces, long pauses inside a phrase and too many golden notes; most are fixed with one click.
+- Edit menu: "Put phrase breaks at the voice's pauses" and "⭐ Mark golden notes automatically".
+
 # Tools that get installed
 Everything is installed inside the app's folder, without admin rights.
 - AI tools (Demucs, Whisper and the backing-vocals separator): several GB. Tools menu.

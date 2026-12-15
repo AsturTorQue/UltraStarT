@@ -223,30 +223,7 @@ impl App {
                 if self.library_list.is_none() {
                     self.library_list = Some(crate::project::scan_library(&self.library));
                 }
-                ui.add(egui::TextEdit::singleline(&mut self.library_filter).hint_text(t("🔍 Buscar por artista o título")).desired_width(360.0));
-                let list = self.library_list.clone().unwrap_or_default();
-                let f = self.library_filter.to_lowercase();
-                let shown: Vec<_> = list.iter().filter(|e| f.is_empty() || e.artist.to_lowercase().contains(&f) || e.title.to_lowercase().contains(&f)).collect();
-                if list.is_empty() {
-                    ui.label(RichText::new(t("Todavía no hay canciones aquí. Crea un proyecto nuevo o elige otra carpeta.")).color(self.th.dim));
-                } else {
-                    ui.label(RichText::new(tf("{} canciones", &[shown.len().to_string()])).color(self.th.dim));
-                }
-                let mut open = None;
-                egui::Grid::new("library").striped(true).num_columns(4).spacing([18.0, 6.0]).show(ui, |ui| {
-                    for e in shown.iter().take(400) {
-                        if ui.add_enabled(!busy, egui::Button::new(RichText::new(format!("{} — {}", e.artist, e.title)).strong()).frame(false)).clicked() {
-                            open = Some(e.txt.clone());
-                        }
-                        ui.label(tf("{} notas", &[e.notes.to_string()]));
-                        ui.label(if e.has_audio { RichText::new(t("🎵 audio")).color(RAP) } else { RichText::new(t("sin audio")).color(GOLD) });
-                        ui.label(if e.has_video { RichText::new(t("🎬 vídeo")).color(RAP) } else { RichText::new("") });
-                        ui.end_row();
-                    }
-                });
-                if let Some(p) = open {
-                    self.open_txt_path(p);
-                }
+                self.library_browser(ui, busy);
             });
         });
     }

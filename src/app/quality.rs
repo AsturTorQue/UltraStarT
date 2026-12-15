@@ -66,11 +66,7 @@ impl Default for LibCheck {
 }
 
 fn read_song(p: &Path) -> Result<(Song, bool), String> {
-    let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
-    let text = match String::from_utf8(bytes.clone()) {
-        Ok(s) => s,
-        Err(_) => bytes.iter().map(|&b| b as char).collect(),
-    };
+    let (text, _) = crate::textenc::read(p).map_err(|e| e.to_string())?;
     let v110 = text.lines().any(|l| l.trim_start().to_uppercase().starts_with("#VERSION:1"));
     Song::from_txt(&text).map(|s| (s, v110))
 }
@@ -155,7 +151,7 @@ impl App {
         self.checks.pending_save = None;
     }
 
-    fn focus_note(&mut self, i: usize) {
+    pub(super) fn focus_note(&mut self, i: usize) {
         let Some(n) = self.song.notes.get(i) else { return };
         if self.song.duet {
             self.active_player = n.player;
@@ -164,6 +160,24 @@ impl App {
         self.view.scroll_beat = n.start as f64 - 12.0;
         self.view.pitch_top = n.pitch as f32 + 60.0 + 8.0;
         self.screen = Screen::Editor;
+    }
+
+    pub(super) fn breaks_at_pauses(&mut self) {
+        if self.song.notes.is_empty() {
+            return;
+        }
+        self.history_commit();
+        let n = check::breaks_at_pauses(&mut self.song, 0.6);
+        self.selected.clear();
+        self.dirty = true;
+        self.status = tf("Frases colocadas en las pausas de la voz: {}", &[n.to_string()]);
+    }
+
+    pub(super) fn auto_golden(&mut self) {
+        self.history_commit();
+        let n = check::auto_golden(&mut self.song, 0.08);
+        self.dirty = n > 0 || self.dirty;
+        self.status = if n == 0 { t("La canción ya tiene notas doradas (o no hay notas largas)").into() } else { tf("Marcadas {} notas doradas", &[n.to_string()]) };
     }
 
     fn apply_fixes(&mut self, kinds: &[Kind]) {
@@ -183,6 +197,23 @@ impl App {
         egui::Window::new(t("🔎 Comprobar la canción")).open(&mut open).default_width(430.0).resizable(true).show(ctx, |ui| {
             if self.checks.pending_save.is_some() {
                 ui.label(RichText::new(t("Antes de guardar, he encontrado esto:")).strong());
+            }
+            if let Some(d) = crate::check::difficulty(&self.song) {
+                let col = [RAP, Color32::from_rgb(120, 200, 255), GOLD, Color32::from_rgb(255, 110, 90)][d.level.min(3)];
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(tf("Dificultad: {}", &[d.label().to_string()])).strong().color(col));
+                    ui.label(
+                        RichText::new(tf("{} sílabas/s de media, la frase más rápida {} · {} semitonos de registro · {} saltos grandes", &[
+                            format!("{:.1}", d.syllables_per_sec),
+                            format!("{:.1}", d.fastest),
+                            d.range.to_string(),
+                            d.big_jumps.to_string(),
+                        ]))
+                        .small()
+                        .color(self.th.dim),
+                    );
+                });
+                ui.separator();
             }
             if issues.is_empty() {
                 ui.colored_label(RAP, t("✔ Todo correcto: la canción está lista para UltraStar."));
@@ -678,6 +709,10 @@ fn kind_help(k: Kind) -> &'static str {
         Kind::MissingFile => t("El .txt nombra un archivo que no está en la carpeta."),
         Kind::BadBpm => t("Un BPM tan raro suele ser un error: revisa el paso 2."),
         Kind::NoNotes => t("Analiza el audio o añade notas en el editor."),
+        Kind::FastPhrase => t("Más de 8 sílabas por segundo: casi nadie puede cantarlo. Revisa si sobran notas o si el BPM está bien."),
+        Kind::Spacing => t("Espacios dobles, al principio de una frase o junto a «~». Se deja un solo espacio al final de cada palabra."),
+        Kind::PauseInPhrase => t("La voz calla mucho rato dentro de una frase. Se pone el salto de frase en ese silencio."),
+        Kind::TooMuchGolden => t("Con tantas notas doradas dejan de ser especiales. Se quitan las más cortas."),
     }
 }
 
