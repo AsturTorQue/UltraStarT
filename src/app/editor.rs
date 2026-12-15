@@ -1,0 +1,560 @@
+//! Piano-roll editor: waveform, beat grid, detected pitch curve and editable notes.
+
+use crate::i18n::{t, tf};
+
+use super::*;
+use egui::{Align2, FontId, Rect, Sense, Stroke, StrokeKind};
+
+impl App {
+    pub(super) fn editor(&mut self, ui: &mut egui::Ui) {
+        let th = self.th;
+        let full = ui.available_rect_before_wrap();
+        let resp = ui.allocate_rect(full, Sense::click_and_drag());
+        let painter = ui.painter_at(full);
+        let keys_w = 46.0;
+        let ruler_h = 20.0;
+        let wave_h = 64.0;
+        let ruler = Rect::from_min_max(full.min, Pos2::new(full.max.x, full.min.y + ruler_h));
+        let wave = Rect::from_min_max(Pos2::new(full.min.x, ruler.max.y), Pos2::new(full.max.x, ruler.max.y + wave_h));
+        let roll = Rect::from_min_max(Pos2::new(full.min.x, wave.max.y), full.max);
+        let x0 = full.min.x + keys_w;
+
+        if self.fit_pending && roll.height() > 50.0 {
+            self.fit_pending = false;
+            if !self.song.notes.is_empty() {
+                let lo = self.song.notes.iter().map(|n| n.pitch + 60).min().unwrap() as f32;
+                let hi = self.song.notes.iter().map(|n| n.pitch + 60).max().unwrap() as f32;
+                let first = self.song.notes.iter().map(|n| n.start).min().unwrap() as f64;
+                let last = self.song.notes.iter().map(|n| n.end()).max().unwrap() as f64;
+                let range = (hi - lo + 8.0).max(14.0);
+                self.view.px_per_semi = (roll.height() / range).clamp(6.0, 26.0);
+                let rows = roll.height() / self.view.px_per_semi;
+                self.view.pitch_top = (hi + lo) / 2.0 + rows / 2.0;
+                let w = (full.max.x - x0) as f64;
+                let span = (last - first + 8.0).max(32.0);
+                self.view.px_per_beat = ((w / span) as f32).clamp(2.0, 30.0);
+                self.view.scroll_beat = first - 4.0;
+            }
+        }
+
+        let v = self.view;
+        let bx = |b: f64| x0 + ((b - v.scroll_beat) as f32) * v.px_per_beat;
+        let xb = |x: f32| v.scroll_beat + ((x - x0) / v.px_per_beat) as f64;
+        let my = |m: f32| roll.min.y + (v.pitch_top - m) * v.px_per_semi;
+        let ym = |y: f32| v.pitch_top - (y - roll.min.y) / v.px_per_semi;
+        let vis_b0 = xb(x0);
+        let vis_b1 = xb(full.max.x);
+
+        // ---- rows and piano keys
+        painter.rect_filled(full, 0.0, th.bg);
+        let m_lo = ym(roll.max.y).floor() as i32 - 1;
+        let m_hi = ym(roll.min.y).ceil() as i32 + 1;
+        for m in m_lo..=m_hi {
+            let y0 = my(m as f32 + 0.5);
+            let y1 = my(m as f32 - 0.5);
+            let r = Rect::from_min_max(Pos2::new(x0, y0.max(roll.min.y)), Pos2::new(full.max.x, y1.min(roll.max.y)));
+            if r.height() <= 0.0 {
+                continue;
+            }
+            let black = matches!(m.rem_euclid(12), 1 | 3 | 6 | 8 | 10);
+            painter.rect_filled(r, 0.0, if black { th.roll_black } else { th.roll_white });
+            if m.rem_euclid(12) == 0 {
+                painter.line_segment([Pos2::new(x0, y1), Pos2::new(full.max.x, y1)], Stroke::new(1.0_f32, th.grid[2]));
+            }
+            let kr = Rect::from_min_max(Pos2::new(full.min.x, y0.max(roll.min.y)), Pos2::new(x0 - 1.0, y1.min(roll.max.y)));
+            painter.rect_filled(kr, 0.0, if black { th.key_black } else { th.key_white });
+            if v.px_per_semi >= 9.0 && (m.rem_euclid(12) == 0 || v.px_per_semi >= 14.0) {
+                painter.text(
+                    Pos2::new(full.min.x + 3.0, (y0 + y1) / 2.0),
+                    Align2::LEFT_CENTER,
+                    song::midi_name(m),
+                    FontId::proportional((v.px_per_semi * 0.7).min(11.0)),
+                    if black { Color32::from_gray(200) } else { Color32::from_gray(40) },
+                );
+            }
+        }
+
+        // ---- beat grid
+        let step: i64 = if v.px_per_beat >= 8.0 {
+            1
+        } else if v.px_per_beat >= 2.5 {
+            4
+        } else {
+            16
+        };
+        let label_every: i64 = if v.px_per_beat >= 6.0 {
+            16
+        } else if v.px_per_beat >= 2.0 {
+            64
+        } else {
+            128
+        };
+        let mut b = (vis_b0.floor() as i64).div_euclid(step) * step;
+        while (b as f64) <= vis_b1 {
+            let x = bx(b as f64);
+            if x >= x0 {
+                let c = if b % 16 == 0 {
+                    th.grid[2]
+                } else if b % 4 == 0 {
+                    th.grid[1]
+                } else {
+                    th.grid[0]
+                };
+                painter.line_segment([Pos2::new(x, ruler.max.y), Pos2::new(x, full.max.y)], Stroke::new(1.0_f32, c));
+                if b % label_every == 0 {
+                    painter.text(Pos2::new(x + 2.0, ruler.center().y), Align2::LEFT_CENTER, format!("{b}"), FontId::monospace(10.0), th.dim);
+                }
+            }
+            b += step;
+        }
+        painter.rect_filled(Rect::from_min_max(full.min, Pos2::new(x0, wave.max.y)), 0.0, th.header_bg);
+        painter.text(Pos2::new(full.min.x + 4.0, ruler.center().y), Align2::LEFT_CENTER, t("pulso"), FontId::proportional(10.0), th.dim);
+        painter.text(Pos2::new(full.min.x + 4.0, wave.center().y), Align2::LEFT_CENTER, t("onda"), FontId::proportional(10.0), th.dim);
+
+        // ---- waveform
+        painter.rect_filled(Rect::from_min_max(Pos2::new(x0, wave.min.y), wave.max), 0.0, th.wave_bg);
+        let wave_src = if self.listen_vocal { self.vocal.as_ref().or(self.audio.as_ref()) } else { self.audio.as_ref() };
+        if let Some(a) = wave_src {
+            let cy = wave.center().y;
+            let hh = wave.height() * 0.45;
+            let mut shapes = vec![];
+            let mut x = x0;
+            while x < full.max.x {
+                let t0 = self.song.beat_to_sec(xb(x));
+                let t1 = self.song.beat_to_sec(xb(x + 1.0));
+                if t1 > 0.0 && t0 < a.duration() {
+                    let p0 = ((t0.max(0.0) * a.sr as f64) as usize) / a.peak_block;
+                    let p1 = ((((t1.max(0.0) * a.sr as f64) as usize) / a.peak_block).max(p0 + 1)).min(a.peaks.len());
+                    let mut lo = 0.0f32;
+                    let mut hi = 0.0f32;
+                    for p in p0..p1 {
+                        lo = lo.min(a.peaks[p].0);
+                        hi = hi.max(a.peaks[p].1);
+                    }
+                    shapes.push(egui::Shape::line_segment(
+                        [Pos2::new(x, cy - hi * hh), Pos2::new(x, cy - lo * hh + 0.5)],
+                        Stroke::new(1.0_f32, th.wave),
+                    ));
+                }
+                x += 1.0;
+            }
+            painter.extend(shapes);
+        } else {
+            painter.text(wave.center(), Align2::CENTER_CENTER, t("Sin audio — abre un archivo para ver la onda"), FontId::proportional(12.0), th.dim);
+        }
+        let gx = bx(0.0);
+        if gx >= x0 {
+            let green = Color32::from_rgb(90, 220, 120);
+            painter.line_segment([Pos2::new(gx, ruler.min.y), Pos2::new(gx, full.max.y)], Stroke::new(1.5_f32, green));
+            painter.text(Pos2::new(gx + 3.0, wave.min.y + 8.0), Align2::LEFT_CENTER, "GAP", FontId::proportional(10.0), green);
+        }
+
+        {
+            let song = &self.song;
+            let area = Rect::from_min_max(Pos2::new(x0, ruler.min.y), full.max);
+            self.draw_start_end(&ui.painter_at(area), area, |s| bx(song.sec_to_beat(s)));
+            self.draw_loop(&ui.painter_at(area), area, |s| bx(song.sec_to_beat(s)));
+            let wave_area = Rect::from_min_max(Pos2::new(x0, wave.min.y), wave.max);
+            self.draw_whisper_words(&ui.painter_at(wave_area), wave_area, |s| bx(song.sec_to_beat(s)));
+        }
+        let roll_clip = Rect::from_min_max(Pos2::new(x0, roll.min.y), roll.max);
+        let rp = ui.painter_at(roll_clip);
+
+        // ---- detected pitch curve
+        if let Some(a) = &self.analysis {
+            let t0 = self.song.beat_to_sec(vis_b0);
+            let t1 = self.song.beat_to_sec(vis_b1);
+            let f0 = (((t0 - analysis::FRAME_OFFSET_S) / analysis::HOP_S).max(0.0)) as usize;
+            let f1 = ((((t1 - analysis::FRAME_OFFSET_S) / analysis::HOP_S).max(0.0)) as usize + 1).min(a.track.midi.len());
+            let px_per_frame = analysis::HOP_S as f32 / self.song.beat_secs() as f32 * v.px_per_beat;
+            let stride = ((1.0 / px_per_frame.max(1e-3)) as usize).max(1);
+            let mut prev: Option<Pos2> = None;
+            let mut shapes = vec![];
+            let mut f = f0;
+            while f < f1 {
+                let m = a.track.midi[f];
+                if m.is_nan() {
+                    prev = None;
+                } else {
+                    let t = f as f64 * analysis::HOP_S + analysis::FRAME_OFFSET_S;
+                    let p = Pos2::new(bx(self.song.sec_to_beat(t)), my(m));
+                    if let Some(q) = prev {
+                        if (q.y - p.y).abs() < v.px_per_semi * 3.0 {
+                            shapes.push(egui::Shape::line_segment([q, p], Stroke::new(2.0_f32, PITCH_CURVE.linear_multiply(0.8))));
+                        }
+                    }
+                    prev = Some(p);
+                }
+                f += stride;
+            }
+            rp.extend(shapes);
+        }
+
+        // ---- notes
+        let mut note_rects: Vec<(usize, Rect)> = vec![];
+        let doubts: std::collections::HashSet<usize> = self.doubtful_notes().into_iter().map(|d| d.0).collect();
+        for (i, n) in self.song.notes.iter().enumerate() {
+            if (n.end() as f64) < vis_b0 || (n.start as f64) > vis_b1 {
+                continue;
+            }
+            let other = self.song.duet && n.player != self.active_player;
+            let m = (n.pitch + 60) as f32;
+            let r = Rect::from_min_max(
+                Pos2::new(bx(n.start as f64) + 0.5, my(m + 0.45)),
+                Pos2::new((bx(n.end() as f64) - 0.5).max(bx(n.start as f64) + 2.0), my(m - 0.45)),
+            );
+            let mut c = note_color(n);
+            if other {
+                c = c.linear_multiply(0.3);
+            }
+            let sel = self.selected.contains(&i);
+            let stroke = if sel { Stroke::new(2.0_f32, th.text) } else { Stroke::new(1.0_f32, c.linear_multiply(0.5)) };
+            rp.rect(r, 4.0, c, stroke, StrokeKind::Inside);
+            if !other && !self.sing.is_empty() {
+                if let Some(h) = self.note_hit(i) {
+                    let hr = Rect::from_min_max(Pos2::new(r.min.x, r.max.y - 3.0), Pos2::new(r.min.x + r.width() * h, r.max.y));
+                    rp.rect_filled(hr, 1.0, Color32::from_rgb(70, 230, 110));
+                }
+            }
+            if doubts.contains(&i) && !sel {
+                rp.rect_stroke(r.expand(1.5), 5.0, Stroke::new(2.0_f32, Color32::from_rgb(255, 150, 40)), StrokeKind::Outside);
+            }
+            let t = n.text.trim();
+            if !t.is_empty() && r.width() > 8.0 {
+                let (txt, col) = if t == "~" { ("~", th.dim) } else { (t, if other { th.dim } else { th.note_text }) };
+                rp.text(Pos2::new(r.min.x + 1.0, r.min.y - 1.0), Align2::LEFT_BOTTOM, txt, FontId::proportional(12.0), col);
+            }
+            if n.line_break_after {
+                let lx = bx(n.end() as f64) + 2.0;
+                let mut y = roll.min.y;
+                while y < roll.max.y {
+                    rp.line_segment([Pos2::new(lx, y), Pos2::new(lx, (y + 6.0).min(roll.max.y))], Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 90, 90, 130)));
+                    y += 11.0;
+                }
+            }
+            if !other {
+                note_rects.push((i, r));
+            }
+        }
+
+        // ---- what the singer sang with the microphone
+        if !self.sing.is_empty() {
+            let t0 = self.song.beat_to_sec(vis_b0);
+            let t1 = self.song.beat_to_sec(vis_b1);
+            let a = self.sing.partition_point(|x| x.0 < t0);
+            let b = self.sing.partition_point(|x| x.0 < t1);
+            let mut prev: Option<(Pos2, Color32)> = None;
+            let mut shapes = vec![];
+            for &(t, m) in &self.sing[a..b] {
+                let beat = self.song.sec_to_beat(t);
+                let near = self.song.notes.iter().find(|n| (!self.song.duet || n.player == self.active_player) && (n.start as f64) <= beat && (n.end() as f64) > beat);
+                let (y, col) = match near {
+                    Some(n) => {
+                        let shown = Self::sung_display(m, n.pitch + 60);
+                        let ok = (shown - (n.pitch + 60) as f32).abs() <= self.sing_tolerance;
+                        (my(shown), if ok { Color32::from_rgb(70, 230, 110) } else { Color32::from_rgb(255, 80, 80) })
+                    }
+                    None => (my(m), th.dim),
+                };
+                let p = Pos2::new(bx(beat), y);
+                if let Some((q, _)) = prev {
+                    if (q.y - p.y).abs() < v.px_per_semi * 2.5 && (p.x - q.x).abs() < 12.0 {
+                        shapes.push(egui::Shape::line_segment([q, p], Stroke::new(3.0_f32, col)));
+                    } else {
+                        shapes.push(egui::Shape::circle_filled(p, 2.0, col));
+                    }
+                } else {
+                    shapes.push(egui::Shape::circle_filled(p, 2.0, col));
+                }
+                prev = Some((p, col));
+            }
+            rp.extend(shapes);
+        }
+
+        // ---- playhead
+        let pos = self.player.position();
+        let pb = self.song.sec_to_beat(pos);
+        let px = bx(pb);
+        if px >= x0 && px <= full.max.x {
+            painter.line_segment([Pos2::new(px, ruler.min.y), Pos2::new(px, full.max.y)], Stroke::new(2.0_f32, th.accent));
+        }
+        if self.player.playing && self.follow {
+            let w = ((full.max.x - x0) / v.px_per_beat) as f64;
+            if px > full.max.x - 60.0 || px < x0 {
+                self.view.scroll_beat = pb - w * 0.15;
+            }
+        }
+        if let Some(t0) = self.tap_start {
+            let r = Rect::from_min_max(Pos2::new(bx(self.song.sec_to_beat(t0)), roll.min.y), Pos2::new(px, roll.max.y));
+            rp.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(255, 200, 40, 40));
+        }
+
+        if self.song.notes.is_empty() {
+            painter.text(
+                roll.center(),
+                Align2::CENTER_CENTER,
+                if self.busy() { t("Analizando…") } else { t("Abre un audio y pulsa «Analizar audio» para generar las notas") },
+                FontId::proportional(16.0),
+                th.dim,
+            );
+        }
+
+        // ---- interaction
+        let hover = resp.hover_pos();
+        let hit = |p: Pos2| -> Option<(usize, DragMode)> {
+            if p.y < roll.min.y || p.x < x0 {
+                return None;
+            }
+            for (i, r) in note_rects.iter().rev() {
+                if r.expand2(Vec2::new(3.0, 1.0)).contains(p) {
+                    let edge = 5.0f32.min(r.width() / 3.0);
+                    let mode = if p.x >= r.max.x - edge {
+                        DragMode::ResizeR
+                    } else if p.x <= r.min.x + edge {
+                        DragMode::ResizeL
+                    } else {
+                        DragMode::Move
+                    };
+                    return Some((*i, mode));
+                }
+            }
+            None
+        };
+        if let Some(h) = hover {
+            if let Some((_, mode)) = hit(h) {
+                ui.ctx().set_cursor_icon(match mode {
+                    DragMode::ResizeL | DragMode::ResizeR => egui::CursorIcon::ResizeHorizontal,
+                    _ => egui::CursorIcon::Grab,
+                });
+            } else if h.y < wave.max.y {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if h.y >= roll.min.y && h.x >= x0 {
+                let m = ym(h.y).round() as i32;
+                let b = xb(h.x).floor();
+                painter.text(
+                    Pos2::new(full.max.x - 6.0, roll.min.y + 4.0),
+                    Align2::RIGHT_TOP,
+                    tf("{} · pulso {}", &[(song::midi_name(m)).to_string(), (b).to_string()]),
+                    FontId::monospace(11.0),
+                    th.dim,
+                );
+            }
+            let (scroll, zoom, alt) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.modifiers.alt));
+            if zoom != 1.0 {
+                let anchor = xb(h.x);
+                self.view.px_per_beat = (self.view.px_per_beat * zoom).clamp(1.0, 120.0);
+                self.view.scroll_beat = anchor - ((h.x - x0) / self.view.px_per_beat) as f64;
+            } else if alt {
+                self.view.pitch_top += (scroll.y + scroll.x) / self.view.px_per_semi;
+            } else if scroll != Vec2::ZERO {
+                self.view.scroll_beat -= ((scroll.y + scroll.x) / self.view.px_per_beat) as f64;
+            }
+        }
+        // brush eraser: notes under the pointer disappear while the mouse button is held
+        if self.brush {
+            if let Some(h) = hover.filter(|h| h.y >= roll.min.y && h.x >= x0) {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+                self.brush_cursor(&painter, h);
+            }
+            let held = resp.dragged() || resp.drag_started() || resp.clicked();
+            if let Some(p) = resp.interact_pointer_pos().filter(|p| p.y >= roll.min.y && p.x >= x0) {
+                if held {
+                    self.brush_erase(p, &note_rects);
+                }
+                return;
+            }
+        }
+        // Shift or Ctrl (Cmd on Mac): add notes to the selection / take them out
+        let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command || i.modifiers.ctrl);
+        if resp.drag_started() {
+            if let Some(p) = resp.interact_pointer_pos() {
+                if p.y < wave.max.y {
+                    self.drag = Some(Drag { mode: DragMode::Seek, origin: p, origin_beat: 0.0, origin_midi: 0.0, orig: vec![] });
+                } else if let Some((i, mode)) = hit(p) {
+                    if !self.selected.contains(&i) {
+                        if !shift {
+                            self.selected.clear();
+                        }
+                        self.selected.insert(i);
+                    }
+                    self.push_undo();
+                    let orig = self.sel_vec().into_iter().map(|k| (k, self.song.notes[k].clone())).collect();
+                    self.drag = Some(Drag { mode, origin: p, origin_beat: xb(p.x), origin_midi: ym(p.y), orig });
+                } else {
+                    if !shift {
+                        self.selected.clear();
+                    }
+                    self.drag = Some(Drag { mode: DragMode::Box, origin: p, origin_beat: xb(p.x), origin_midi: ym(p.y), orig: vec![] });
+                }
+            }
+        }
+        if let (Some(d), Some(p)) = (&self.drag, resp.interact_pointer_pos()) {
+            match d.mode {
+                DragMode::Seek => {
+                    let t = self.song.beat_to_sec(xb(p.x));
+                    if !self.player.playing {
+                        self.player.seek_paused(t.max(0.0));
+                    }
+                }
+                DragMode::Box => {
+                    let r = Rect::from_two_pos(d.origin, p);
+                    painter.rect(r, 0.0, Color32::from_rgba_unmultiplied(255, 92, 141, 30), Stroke::new(1.0_f32, th.accent), StrokeKind::Inside);
+                }
+                mode => {
+                    let db = (xb(p.x) - d.origin_beat).round() as i32;
+                    let dp = (ym(p.y) - d.origin_midi).round() as i32;
+                    for (k, o) in &d.orig {
+                        if let Some(n) = self.song.notes.get_mut(*k) {
+                            match mode {
+                                DragMode::Move => {
+                                    n.start = o.start + db;
+                                    n.pitch = o.pitch + dp;
+                                }
+                                DragMode::ResizeR => n.len = (o.len + db).max(1),
+                                DragMode::ResizeL => {
+                                    let ns = (o.start + db).min(o.end() - 1);
+                                    n.start = ns;
+                                    n.len = o.end() - ns;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if resp.drag_stopped() {
+            if let Some(d) = self.drag.take() {
+                match d.mode {
+                    DragMode::Seek => {
+                        if let Some(p) = resp.interact_pointer_pos().or(hover) {
+                            let t = self.song.beat_to_sec(xb(p.x));
+                            self.seek(t.max(0.0));
+                        }
+                    }
+                    DragMode::Box => {
+                        if let Some(p) = resp.interact_pointer_pos().or(hover) {
+                            let r = Rect::from_two_pos(d.origin, p);
+                            for (i, nr) in &note_rects {
+                                if r.intersects(*nr) {
+                                    self.selected.insert(*i);
+                                }
+                            }
+                        }
+                    }
+                    _ => {
+                        let changed = d.orig.iter().any(|(k, o)| self.song.notes.get(*k) != Some(o));
+                        let repitched = d.orig.iter().any(|(k, o)| self.song.notes.get(*k).map(|n| n.pitch != o.pitch).unwrap_or(false));
+                        if changed {
+                            self.resort_keep_selection();
+                            if repitched {
+                                self.after_pitch_change();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if resp.clicked() {
+            if let Some(p) = resp.interact_pointer_pos() {
+                if p.y < wave.max.y {
+                    let t = self.song.beat_to_sec(xb(p.x));
+                    self.seek(t.max(0.0));
+                } else if p.x < x0 {
+                    // piano key: hear that pitch
+                    self.play_reference(ym(p.y).round() as i32);
+                } else if let Some((i, _)) = hit(p) {
+                    if shift {
+                        if !self.selected.remove(&i) {
+                            self.selected.insert(i);
+                        }
+                    } else {
+                        self.selected = [i].into_iter().collect();
+                    }
+                    if !self.player.playing {
+                        let n = &self.song.notes[i];
+                        self.player.seek_paused(self.song.beat_to_sec(n.start as f64).max(0.0));
+                    }
+                } else if !shift {
+                    self.selected.clear();
+                }
+            }
+        }
+        if resp.double_clicked() {
+            if let Some(p) = resp.interact_pointer_pos() {
+                if p.y > roll.min.y && p.x > x0 && hit(p).is_none() {
+                    self.add_note_at(xb(p.x).floor() as i32, ym(p.y).round() as i32);
+                }
+            }
+        }
+        if resp.secondary_clicked() {
+            if let Some(p) = resp.interact_pointer_pos() {
+                if let Some((i, _)) = hit(p) {
+                    if !self.selected.contains(&i) {
+                        self.selected = [i].into_iter().collect();
+                    }
+                    self.ctx_note = Some(i);
+                } else {
+                    self.ctx_note = None;
+                    if p.x > x0 {
+                        let t = self.song.beat_to_sec(xb(p.x));
+                        self.player.seek_paused(t.max(0.0));
+                    }
+                }
+            }
+        }
+        resp.context_menu(|ui| {
+            if self.ctx_note.is_some() && !self.selected.is_empty() {
+                for k in NoteKind::ALL {
+                    if ui.button(k.label()).clicked() {
+                        self.set_kind(k);
+                        ui.close_menu();
+                    }
+                }
+                ui.separator();
+                if ui.button(t("Fin de frase")).clicked() {
+                    self.toggle_break();
+                    ui.close_menu();
+                }
+                if ui.button(t("Dividir")).clicked() {
+                    self.split_selected();
+                    ui.close_menu();
+                }
+                if ui.button(t("Unir seleccionadas")).clicked() {
+                    self.merge_selected();
+                    ui.close_menu();
+                }
+                if ui.button(t("Tono desde el audio")).clicked() {
+                    self.repitch(true);
+                    ui.close_menu();
+                }
+                if self.song.duet && ui.button(t("Pasar al otro cantante")).clicked() {
+                    self.push_undo();
+                    for i in self.sel_vec() {
+                        self.song.notes[i].player = 1 - self.song.notes[i].player;
+                    }
+                    self.song.sort_notes();
+                    self.selected.clear();
+                    ui.close_menu();
+                }
+                ui.separator();
+                if ui.button(t("Borrar")).clicked() {
+                    self.delete_selected();
+                    ui.close_menu();
+                }
+            } else {
+                if ui.button(t("Ajustar vista a la canción")).clicked() {
+                    self.fit_pending = true;
+                    ui.close_menu();
+                }
+                if ui.button(t("Reproducir desde aquí")).clicked() {
+                    ui.close_menu();
+                    if !self.player.playing {
+                        self.toggle_play();
+                    }
+                }
+            }
+        });
+    }
+}

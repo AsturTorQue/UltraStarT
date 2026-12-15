@@ -1,0 +1,602 @@
+//! Listening tools to pick the right note: mixer (song / voice / note tones / click),
+//! tone sound and octave, stereo split, and note-by-note comparison with the audio.
+
+use super::*;
+use egui::RichText;
+
+/// Sound used to play the notes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Timbre {
+    Soft,
+    Piano,
+    Organ,
+    Bright,
+}
+
+impl Timbre {
+    pub const ALL: [Timbre; 4] = [Timbre::Soft, Timbre::Piano, Timbre::Organ, Timbre::Bright];
+    pub fn key(self) -> &'static str {
+        match self {
+            Timbre::Soft => "suave",
+            Timbre::Piano => "piano",
+            Timbre::Organ => "organo",
+            Timbre::Bright => "brillante",
+        }
+    }
+    pub fn from_key(s: &str) -> Timbre {
+        Timbre::ALL.into_iter().find(|v| v.key() == s).unwrap_or(Timbre::Organ)
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Timbre::Soft => t("Suave (sinusoidal)"),
+            Timbre::Piano => t("Piano"),
+            Timbre::Organ => t("Órgano"),
+            Timbre::Bright => t("Brillante (se oye sobre la música)"),
+        }
+    }
+    /// One sample at phase `ph` (radians) and `tt` seconds after the note starts.
+    fn sample(self, ph: f64, tt: f64) -> f64 {
+        let s = |k: f64| (ph * k).sin();
+        match self {
+            Timbre::Soft => s(1.0),
+            Timbre::Piano => (s(1.0) + 0.5 * s(2.0) + 0.3 * s(3.0) + 0.15 * s(4.0)) * 0.65 * (0.35 + 0.65 * (-tt * 3.0).exp()),
+            Timbre::Organ => (s(1.0) + 0.6 * s(2.0) + 0.4 * s(3.0) + 0.25 * s(4.0) + 0.15 * s(6.0)) * 0.5,
+            Timbre::Bright => (1..=10).map(|k| s(k as f64) / k as f64).sum::<f64>() * 0.55,
+        }
+    }
+}
+
+/// What to hear when comparing a note.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Listen {
+    /// Song (with the current mix) and the note tones together.
+    Both,
+    ToneOnly,
+    AudioOnly,
+    /// Audio, then the tone alone, then both together.
+    Alternate,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Audition {
+    pub notes: Vec<usize>,
+    pub mode: Listen,
+    /// Where the playhead goes back to when it ends.
+    pub return_to: f64,
+}
+
+/// Which layers to render.
+#[derive(Clone, Copy)]
+struct Layers {
+    song: bool,
+    tones: bool,
+    click: bool,
+}
+
+const ALL_LAYERS: Layers = Layers { song: true, tones: true, click: true };
+
+impl App {
+    fn mix_sr(&self) -> u32 {
+        self.audio.as_ref().map(|a| a.sr).unwrap_or(22050)
+    }
+
+    fn mix_channels(&self) -> u16 {
+        if self.stereo_split {
+            2
+        } else {
+            1
+        }
+    }
+
+    /// Render `t0..t1` seconds of the chosen layers. `only` limits the tones to some notes.
+    fn render(&self, t0: f64, t1: f64, layers: Layers, only: Option<&[usize]>) -> Vec<f32> {
+        let sr = self.mix_sr();
+        let ch = self.mix_channels() as usize;
+        let frames = ((t1 - t0).max(0.0) * sr as f64) as usize;
+        let mut out = vec![0.0f32; frames * ch];
+        // layer → channel: the song on the left and the tones on the right when split
+        let add = |out: &mut Vec<f32>, f: usize, side: usize, v: f32| {
+            if ch == 1 {
+                out[f] += v;
+            } else {
+                out[f * 2 + side] += v;
+            }
+        };
+        if layers.song {
+            let mut tracks: Vec<(&AudioData, f32)> = vec![];
+            if let Some(a) = &self.audio {
+                if !self.listen_vocal && self.vol_audio > 0.0 {
+                    tracks.push((a, self.vol_audio));
+                }
+            }
+            if let Some(v) = &self.vocal {
+                let g = if self.listen_vocal && self.vol_voice <= 0.0 { self.vol_audio } else { self.vol_voice };
+                if g > 0.0 {
+                    tracks.push((v, g));
+                }
+            }
+            if let Some(b) = &self.backing {
+                if self.vol_backing > 0.0 {
+                    tracks.push((b, self.vol_backing));
+                }
+            }
+            for (a, g) in tracks {
+                let ratio = a.sr as f64 / sr as f64;
+                let base = t0 * a.sr as f64;
+                for f in 0..frames {
+                    let j = (base + f as f64 * ratio) as isize;
+                    if j >= 0 && (j as usize) < a.mono.len() {
+                        let v = a.mono[j as usize] * g;
+                        if ch == 1 {
+                            out[f] += v;
+                        } else {
+                            out[f * 2] += v;
+                            if !self.stereo_split {
+                                out[f * 2 + 1] += v;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if layers.tones && self.vol_notes > 0.0 {
+            let list: Vec<usize> = match only {
+                Some(v) => v.to_vec(),
+                None => (0..self.song.notes.len()).collect(),
+            };
+            for i in list {
+                let Some(note) = self.song.notes.get(i) else { continue };
+                if note.kind == NoteKind::Freestyle && only.is_none() {
+                    continue;
+                }
+                let a = self.song.beat_to_sec(note.start as f64);
+                let b = self.song.beat_to_sec(note.end() as f64);
+                if b <= t0 || a >= t1 {
+                    continue;
+                }
+                let f = audio::midi_to_hz(note.pitch as f64 + 60.0 + 12.0 * self.tone_octave as f64);
+                let rap = matches!(note.kind, NoteKind::Rap | NoteKind::RapGolden);
+                let len = ((b - a) * sr as f64) as usize;
+                let s0 = ((a - t0) * sr as f64).round() as isize;
+                let mut ph = 0.0f64;
+                for k in 0..len {
+                    let fi = s0 + k as isize;
+                    if fi < 0 {
+                        ph += 2.0 * std::f64::consts::PI * f / sr as f64;
+                        continue;
+                    }
+                    if fi as usize >= frames {
+                        break;
+                    }
+                    let tt = k as f64 / sr as f64;
+                    let env = (tt / 0.01).min(1.0) * (((len - k) as f64 / sr as f64) / 0.03).min(1.0);
+                    ph += 2.0 * std::f64::consts::PI * f / sr as f64;
+                    let v = if rap { (ph * 0.5).sin().signum() * 0.3 * (-tt * 20.0).exp() } else { self.timbre.sample(ph, tt) };
+                    add(&mut out, fi as usize, 1, (v * env) as f32 * self.vol_notes * 0.45);
+                }
+            }
+        }
+        if layers.click && self.vol_click > 0.0 {
+            let mut b = (self.song.sec_to_beat(t0) / 4.0).floor() * 4.0;
+            loop {
+                let tb = self.song.beat_to_sec(b);
+                if tb > t1 {
+                    break;
+                }
+                if tb >= t0 {
+                    let s0 = ((tb - t0) * sr as f64) as usize;
+                    let f = if (b / 4.0).round() as i64 % 4 == 0 { 1500.0 } else { 1000.0 };
+                    for k in 0..(0.03 * sr as f64) as usize {
+                        if s0 + k >= frames {
+                            break;
+                        }
+                        let tt = k as f64 / sr as f64;
+                        let v = ((2.0 * std::f64::consts::PI * f * tt).sin() * (-tt * 150.0).exp()) as f32 * self.vol_click * 0.6;
+                        add(&mut out, s0 + k, 0, v);
+                        if ch == 2 {
+                            add(&mut out, s0 + k, 1, v);
+                        }
+                    }
+                }
+                b += 4.0;
+            }
+        }
+        out
+    }
+
+    /// Normal playback of the whole song from the playhead.
+    pub(super) fn play_song(&mut self, from: f64) {
+        self.audition = None;
+        let buf = self.render(0.0, self.duration().max(1.0), ALL_LAYERS, None);
+        self.player.play_buf(buf, self.mix_sr(), self.mix_channels(), from, 0.0);
+        if let Some(e) = &self.player.last_error {
+            self.status = e.clone();
+        }
+    }
+
+    /// After changing a volume or sound: keep playing from the same place with the new mix.
+    pub(super) fn mix_changed(&mut self) {
+        self.save_config();
+        if self.player.playing && self.audition.is_none() {
+            let pos = self.player.position();
+            self.play_song(pos);
+        }
+    }
+
+    /// Time span of some notes.
+    fn notes_span(&self, notes: &[usize]) -> Option<(f64, f64)> {
+        let a = notes.iter().filter_map(|&i| self.song.notes.get(i)).map(|n| n.start).min()?;
+        let b = notes.iter().filter_map(|&i| self.song.notes.get(i)).map(|n| n.end()).max()?;
+        Some((self.song.beat_to_sec(a as f64), self.song.beat_to_sec(b as f64)))
+    }
+
+    /// Listen to the selected notes against the audio.
+    pub(super) fn audition_selected(&mut self, mode: Listen) {
+        let notes = self.sel_vec();
+        if notes.is_empty() {
+            self.status = t("Selecciona una nota para escucharla").into();
+            return;
+        }
+        let return_to = match &self.audition {
+            Some(a) => a.return_to,
+            None => self.player.position(),
+        };
+        self.audition = Some(Audition { notes, mode, return_to });
+        self.last_listen = mode;
+        self.play_audition();
+    }
+
+    fn play_audition(&mut self) {
+        let Some(a) = self.audition.clone() else { return };
+        let Some((n0, n1)) = self.notes_span(&a.notes) else {
+            self.audition = None;
+            return;
+        };
+        let pre = self.pre_roll as f64;
+        let (t0, t1) = ((n0 - pre).max(0.0), n1 + 0.15);
+        let sr = self.mix_sr();
+        let ch = self.mix_channels();
+        let only = Some(a.notes.as_slice());
+        let song = Layers { song: true, tones: false, click: false };
+        let tone = Layers { song: false, tones: true, click: false };
+        let both = Layers { song: true, tones: true, click: false };
+        let buf = match a.mode {
+            Listen::Both => self.render(t0, t1, both, only),
+            Listen::ToneOnly => self.render(n0, t1, tone, only),
+            Listen::AudioOnly => self.render(t0, t1, song, None),
+            Listen::Alternate => {
+                let gap = vec![0.0f32; (0.35 * sr as f64) as usize * ch as usize];
+                let mut v = self.render(t0, t1, song, None);
+                v.extend_from_slice(&gap);
+                v.extend(self.render(n0, t1, tone, only));
+                v.extend_from_slice(&gap);
+                v.extend(self.render(t0, t1, both, only));
+                v
+            }
+        };
+        let offset = if a.mode == Listen::ToneOnly { n0 } else { t0 };
+        self.player.play_buf(buf, sr, ch, 0.0, offset);
+        if let Some(e) = &self.player.last_error {
+            self.status = e.clone();
+            self.audition = None;
+        }
+    }
+
+    /// Called every frame: loop the comparison or put the playhead back when it ends.
+    pub(super) fn audition_tick(&mut self, was_playing: bool) {
+        if !was_playing || self.player.playing {
+            return;
+        }
+        let Some(a) = self.audition.clone() else { return };
+        if self.audition_loop && !a.notes.is_empty() && self.player.last_error.is_none() {
+            self.play_audition();
+        } else {
+            self.audition = None;
+            self.player.seek_paused(a.return_to);
+        }
+    }
+
+    /// Play a reference tone (piano key) for a moment.
+    pub(super) fn play_reference(&mut self, midi: i32) {
+        if self.player.playing && self.audition.is_none() {
+            return; // don't interrupt the song
+        }
+        let sr = self.mix_sr();
+        let dur = 0.9;
+        let f = audio::midi_to_hz(midi as f64 + 12.0 * self.tone_octave as f64);
+        let n = (dur * sr as f64) as usize;
+        let ch = self.mix_channels() as usize;
+        let mut buf = vec![0.0f32; n * ch];
+        let mut ph = 0.0f64;
+        let g = self.vol_notes.max(0.4) * 0.45;
+        for k in 0..n {
+            let tt = k as f64 / sr as f64;
+            ph += 2.0 * std::f64::consts::PI * f / sr as f64;
+            let env = (tt / 0.01).min(1.0) * ((dur - tt) / 0.08).min(1.0);
+            let v = (self.timbre.sample(ph, tt) * env) as f32 * g;
+            for c in 0..ch {
+                buf[k * ch + c] = v;
+            }
+        }
+        let return_to = match &self.audition {
+            Some(a) => a.return_to,
+            None => self.player.position(),
+        };
+        // an empty "audition" so the playhead returns where it was
+        self.audition = Some(Audition { notes: vec![], mode: Listen::ToneOnly, return_to });
+        let pos = self.player.position();
+        self.player.play_buf(buf, sr, ch as u16, 0.0, pos);
+        self.status = tf("Tono de referencia: {}", &[song::midi_name(midi)]);
+    }
+
+    /// Set the pitch of the selected note(s) and, if wanted, listen again.
+    pub(super) fn set_selected_pitch(&mut self, pitch: i32) {
+        let sel = self.sel_vec();
+        if sel.is_empty() {
+            return;
+        }
+        let first = self.song.notes[sel[0]].pitch;
+        if first == pitch {
+            return;
+        }
+        self.push_undo();
+        let d = pitch - first;
+        for i in sel {
+            self.song.notes[i].pitch += d;
+        }
+        self.dirty = true;
+        self.after_pitch_change();
+    }
+
+    pub(super) fn after_pitch_change(&mut self) {
+        if self.audition_on_change {
+            let mode = self.last_listen;
+            self.audition_selected(mode);
+        }
+    }
+
+    // ------------------------------------------------------------ UI
+
+    /// Compact mix controls for the transport bar.
+    pub(super) fn mix_bar(&mut self, ui: &mut egui::Ui) {
+        let mut changed = false;
+        let mut slider = |ui: &mut egui::Ui, v: &mut f32, label: &str, tip: &str| {
+            ui.label(label).on_hover_text(tip);
+            let r = ui.add(egui::Slider::new(v, 0.0..=1.0).show_value(false)).on_hover_text(tip);
+            if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                changed = true;
+            }
+        };
+        slider(ui, &mut self.vol_audio, t("🎵 Canción"), t("Volumen de la canción original"));
+        if self.vocal.is_some() {
+            slider(ui, &mut self.vol_voice, t("🎤 Voz"), t("Volumen de la voz aislada (súbela y baja la canción para oír solo al cantante)"));
+        }
+        slider(ui, &mut self.vol_notes, t("🎹 Tonos"), t("Volumen del tono de las notas: súbelo o bájalo para compararlo con lo que canta la voz"));
+        let b = egui::Button::new(t("🔊 Mezcla")).fill(if self.show_mixer { self.th.accent.linear_multiply(0.5) } else { self.th.panel });
+        if ui.add(b).on_hover_text(t("Muestra u oculta la mezcla en la barra de la derecha")).clicked() {
+            self.show_mixer = !self.show_mixer;
+            self.save_config();
+        }
+        if changed {
+            self.mix_changed();
+        }
+    }
+
+    /// Every listening control, shown as a foldable block at the top of the right-hand bar.
+    pub(super) fn mixer_panel(&mut self, ui: &mut egui::Ui) {
+        let mut changed = false;
+        let head = egui::Button::new(RichText::new(format!("{}  {}", if self.show_mixer { "⏷" } else { "⏵" }, t("🔊 Mezcla y comparación de tono"))).strong()).frame(false);
+        if ui.add(head).on_hover_text(t("Ajusta qué se oye para comparar el tono de cada nota con la voz.")).clicked() {
+            self.show_mixer = !self.show_mixer;
+            self.save_config();
+        }
+        if !self.show_mixer {
+            ui.separator();
+            return;
+        }
+        {
+            ui.spacing_mut().slider_width = (ui.available_width() - 120.0).clamp(70.0, 200.0);
+            egui::Grid::new("mixer").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                let mut row = |ui: &mut egui::Ui, label: &str, v: &mut f32, enabled: bool| {
+                    ui.label(label);
+                    let r = ui.add_enabled(enabled, egui::Slider::new(v, 0.0..=1.0).custom_formatter(|x, _| format!("{:.0} %", x * 100.0)));
+                    if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                        changed = true;
+                    }
+                    ui.end_row();
+                };
+                row(ui, t("🎵 Canción"), &mut self.vol_audio, true);
+                let has_voice = self.vocal.is_some();
+                row(ui, t("🎤 Voz aislada"), &mut self.vol_voice, has_voice);
+                if self.backing.is_some() {
+                    row(ui, t("👥 Coros"), &mut self.vol_backing, true);
+                }
+                row(ui, t("🎹 Tonos de las notas"), &mut self.vol_notes, true);
+                row(ui, t("Clic del ritmo"), &mut self.vol_click, true);
+
+                ui.label(t("Sonido de los tonos"));
+                egui::ComboBox::from_id_salt("timbre").selected_text(self.timbre.label()).show_ui(ui, |ui| {
+                    for tb in Timbre::ALL {
+                        if ui.selectable_value(&mut self.timbre, tb, tb.label()).changed() {
+                            changed = true;
+                        }
+                    }
+                });
+                ui.end_row();
+
+                ui.label(t("Octava de los tonos"));
+                ui.horizontal(|ui| {
+                    for o in -2..=2 {
+                        let txt = if o > 0 { format!("+{o}") } else { o.to_string() };
+                        if ui.selectable_value(&mut self.tone_octave, o, txt).changed() {
+                            changed = true;
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(t("Solo cambia cómo suenan los tonos (no las notas): útil para comparar con voces graves o agudas"));
+                ui.end_row();
+
+                ui.label(t("Antes de la nota"));
+                ui.add(egui::Slider::new(&mut self.pre_roll, 0.0..=2.0).custom_formatter(|x, _| format!("{x:.1} s")))
+                    .on_hover_text(t("Cuánto audio suena antes de la nota al escucharla, para tener contexto"));
+                ui.end_row();
+
+                ui.label(t("🎤 Retardo del micrófono"));
+                if ui
+                    .add(egui::Slider::new(&mut self.mic_latency_ms, 0.0..=500.0).custom_formatter(|x, _| format!("{x:.0} ms")))
+                    .on_hover_text(t("Si tu tono aparece siempre un poco tarde respecto a las notas, sube este valor"))
+                    .changed()
+                {
+                    changed = true;
+                }
+                ui.end_row();
+
+                ui.label(t("Margen al cantar"));
+                ui.horizontal(|ui| {
+                    for (v, l) in [(0.5f32, t("Estricto")), (1.0, t("Normal")), (2.0, t("Fácil"))] {
+                        if ui.selectable_value(&mut self.sing_tolerance, v, l).changed() {
+                            changed = true;
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(t("Cuántos semitonos puedes desviarte para que la nota cuente como acertada"));
+                ui.end_row();
+            });
+            ui.add_space(4.0);
+            if ui
+                .checkbox(&mut self.stereo_split, t("Separar en estéreo: canción a la izquierda, tonos a la derecha"))
+                .on_hover_text(t("Con auriculares oyes cada cosa por un oído y es más fácil notar si el tono coincide"))
+                .changed()
+            {
+                changed = true;
+            }
+            if self.vocal.is_some() && ui.checkbox(&mut self.listen_vocal, t("Silenciar la canción y oír solo la voz")).changed() {
+                changed = true;
+            }
+            ui.label(RichText::new(t("E: escuchar la nota con el audio · B: audio, tono y juntos · flechas arriba y abajo: subir o bajar un semitono · clic en el teclado: tono de referencia")).small().color(self.th.dim));
+            ui.separator();
+        }
+        if changed {
+            self.mix_changed();
+        }
+    }
+
+    /// "Compare with the audio" block in the note inspector.
+    pub(super) fn compare_panel(&mut self, ui: &mut egui::Ui) {
+        let sel = self.sel_vec();
+        if sel.is_empty() {
+            return;
+        }
+        ui.add_space(6.0);
+        ui.label(RichText::new(t("Comparar con el audio")).strong());
+        ui.horizontal_wrapped(|ui| {
+            let active = |m: Listen, s: &Self| s.audition.as_ref().map(|a| a.mode == m && !a.notes.is_empty()).unwrap_or(false);
+            for (m, label, tip) in [
+                (Listen::Both, t("▶ Nota + audio"), t("La nota suena sobre la canción (tecla E)")),
+                (Listen::ToneOnly, t("🎹 Solo tono"), t("Solo el tono de la nota")),
+                (Listen::AudioOnly, t("🎤 Solo audio"), t("Solo la canción en ese momento")),
+                (Listen::Alternate, t("A/B Comparar"), t("Primero el audio, después el tono y luego los dos juntos (tecla B)")),
+            ] {
+                let mut b = egui::Button::new(label);
+                if active(m, self) {
+                    b = b.fill(self.th.accent.linear_multiply(0.5));
+                }
+                if ui.add(b).on_hover_text(tip).clicked() {
+                    self.audition_selected(m);
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            if ui.checkbox(&mut self.audition_loop, t("Repetir")).on_hover_text(t("Escucha en bucle mientras cambias el tono")).changed() && !self.audition_loop {
+                self.audition = None;
+            }
+            ui.checkbox(&mut self.audition_on_change, t("Sonar al cambiar el tono"));
+        });
+        let i = sel[0];
+        let pitch = self.song.notes[i].pitch;
+        // what the audio really sings there
+        let detected = self.analysis.as_ref().and_then(|a| {
+            let n = &self.song.notes[i];
+            analysis::pitch_between(&a.track, self.song.beat_to_sec(n.start as f64), self.song.beat_to_sec(n.end() as f64))
+        });
+        egui::Grid::new("cmp").num_columns(2).show(ui, |ui| {
+            ui.label(t("Nota"));
+            ui.label(RichText::new(song::midi_name(pitch + 60)).strong());
+            ui.end_row();
+            ui.label(t("En el audio"));
+            match detected {
+                Some(m) => {
+                    let near = m.round() as i32;
+                    let cents = ((m - near as f32) * 100.0).round() as i32;
+                    let diff = near - 60 - pitch;
+                    let color = if diff == 0 { RAP } else { GOLD };
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("{} ({:+} ct)", song::midi_name(near), cents)).color(color).strong());
+                        if diff != 0 {
+                            ui.label(RichText::new(tf("{} semitonos", &[format!("{diff:+}")])).color(color));
+                        } else {
+                            ui.label(RichText::new("✔").color(color));
+                        }
+                    });
+                }
+                None => {
+                    ui.label(RichText::new(t("sin voz clara (analiza el audio)")).color(self.th.dim));
+                }
+            }
+            ui.end_row();
+        });
+        if let Some(m) = detected {
+            let want = m.round() as i32 - 60;
+            if want != pitch && ui.button(t("Usar el tono detectado")).clicked() {
+                self.set_selected_pitch(want);
+            }
+        }
+        ui.label(RichText::new(t("Prueba otros tonos (clic para elegir):")).color(self.th.dim));
+        let mut pick = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            for d in -4..=4 {
+                let p = pitch + d;
+                let mut text = RichText::new(song::midi_name(p + 60));
+                if d == 0 {
+                    text = text.strong();
+                }
+                let is_detected = detected.map(|m| m.round() as i32 - 60 == p).unwrap_or(false);
+                let mut b = egui::Button::new(text).min_size(Vec2::new(40.0, 22.0));
+                if d == 0 {
+                    b = b.fill(self.th.accent.linear_multiply(0.5));
+                } else if is_detected {
+                    b = b.stroke(egui::Stroke::new(1.5_f32, RAP));
+                }
+                let tip = if is_detected { t("Este es el tono detectado en el audio") } else { t("Poner la nota en este tono y escucharla") };
+                if ui.add(b).on_hover_text(tip).clicked() {
+                    pick = Some(p);
+                }
+            }
+        });
+        if let Some(p) = pick {
+            if p == pitch {
+                let mode = self.last_listen;
+                self.audition_selected(mode);
+            } else {
+                self.set_selected_pitch(p);
+            }
+        }
+        ui.horizontal(|ui| {
+            if ui.button(t("−1 semitono")).clicked() {
+                self.set_selected_pitch(pitch - 1);
+            }
+            if ui.button(t("+1 semitono")).clicked() {
+                self.set_selected_pitch(pitch + 1);
+            }
+            if ui.button(t("−1 octava")).clicked() {
+                self.set_selected_pitch(pitch - 12);
+            }
+            if ui.button(t("+1 octava")).clicked() {
+                self.set_selected_pitch(pitch + 12);
+            }
+        });
+    }
+}

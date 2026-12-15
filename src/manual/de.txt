@@ -1,0 +1,158 @@
+# Willkommen
+UltraStarT macht aus einem Lied (Audio oder Video) ein Karaoke-Lied für UltraStar, Vocaluxe, Performous und ähnliche Programme.
+Ein UltraStar-Lied ist ein Ordner mit einer Textdatei (.txt), die angibt, welche Note wann und mit welcher Silbe gesungen wird – dazu Audio, Cover und auf Wunsch das Video.
+Musikkenntnisse sind nicht nötig: Die App hört die Stimme, findet Noten und Rhythmus, erkennt den Text und zeigt dir, was du prüfen solltest.
+
+# In 3 Schritten loslegen
+- 1. Erstelle auf dem Startbildschirm ein Projekt: «Neu aus einer Datei» oder «Neu von YouTube».
+- 2. Lass «Beim Erstellen eines Projekts automatisch vorbereiten» angehakt. Die App isoliert die Stimme, entfernt Chöre und findet Noten und Text selbst. Sonst klicke in Schritt 1 auf «✨ Starten».
+- 3. Prüfe die orange markierten Noten mit «Weiter »» im rechten Bereich und klicke auf «💾 .txt speichern».
+Dann kopiere den Projektordner in den Liederordner von UltraStar – und los geht's!
+
+# Projekte und Bibliothek
+Jedes Lied hat einen eigenen Ordner in der Bibliothek (standardmäßig «UltraStar Creador» in deinem Benutzerordner). Dort liegen .txt, Audio, isolierte Stimme, Cover und Video.
+- Neu aus einer Datei: wähle MP3, OGG, WAV, FLAC, M4A, Opus oder ein Video (MP4, MKV, WebM…). Bei einem Video wird das Video behalten und das Audio getrennt gespeichert.
+- Neu von YouTube: Link einfügen. Audio, Video (ohne Ton) und Cover werden getrennt im gewählten Format geladen.
+- Vorhandenes Lied öffnen: jede UltraStar-.txt zum Korrigieren öffnen.
+- Bibliothek: Wählst du den UltraStar-Liederordner, siehst du alle Lieder und öffnest sie mit einem Klick.
+
+## Download-Formate
+- Video: H.264 (am kompatibelsten), HEVC (kleiner), VP9 oder AV1 (am modernsten). «Ohne Umwandlung» lässt es, wie es ist.
+- Container: Automatisch, MP4, MKV (nimmt alles auf) oder WebM.
+- Audio: MP3 (am kompatibelsten), AAC oder Opus (beste Qualität).
+- Zum Umwandeln braucht es ffmpeg; die App installiert es per Knopfdruck.
+
+# Schritt 1: Audio und Stimme
+Die Erkennung klappt viel besser mit der Stimme allein, ohne Instrumente.
+- Stimme isolieren — Schnell (eingebaut): dauert Sekunden, nichts zu installieren.
+- Stimme isolieren — KI (Demucs): viel bessere Qualität. Einmal über Werkzeuge installieren.
+- Gesangsspur laden: falls du die Stimme schon aus einem anderen Programm hast.
+
+## Chöre und Hintergrundstimmen
+Bei Chören, Harmonien oder einer zweiten Stimme kann die App Noten daraus machen. Klicke auf «👥 Hauptstimme und Chöre trennen».
+- Schnell (eingebaut): folgt der Hauptmelodie und trennt ab, was in anderen Tonhöhen singt. Arbeitet auf der isolierten Stimme.
+- KI (Karaoke-Modell): Modelle, die Hauptstimme und Chöre trennen. «Schnell» oder «Beste Qualität».
+- «▶ Chöre anhören» zeigt, was entfernt wurde. «Zurück zur vollen Stimme» macht es rückgängig.
+- Im Mischfenster stellst du die Lautstärke der Chöre getrennt ein.
+
+# Schritt 2: Analyse und Noteneditor
+Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Noten werden erkannt.
+- BPM: das Tempo des Liedes. Ist es doppelt oder halb so schnell, nutze «👏 Takt klopfen» oder «Festes Tempo».
+- GAP: der Zeitpunkt im Audio (in Millisekunden), an dem Schlag 0 beginnt.
+- «↻ Noten neu erzeugen» baut die Noten mit anderen Einstellungen neu, ohne neu zu analysieren.
+
+## Den Editor benutzen
+- Klick auf eine Note: auswählen. Ziehen: verschieben (Zeit und Ton). Rand ziehen: verlängern oder kürzen.
+- Doppelklick auf eine Lücke: Note erstellen. In leerem Bereich ziehen: mehrere auswählen. Strg+Klick (oder Umschalt+Klick) auf eine Note: zur Auswahl hinzufügen oder daraus entfernen.
+- Rechtsklick: Menü mit Notentyp, teilen, verbinden, löschen…
+- Die dünne orange Linie ist der wirklich gesungene Ton: die Noten sollten darauf liegen.
+- Mausrad: blättern. Strg + Mausrad: Zoom. Alt + Mausrad: hoch oder runter.
+
+# Die richtige Note finden
+- Zweifelhafte Noten haben einen orangen Rand. Rechts springt «Weiter »» zur nächsten und spielt sie ab.
+- «Mit dem Audio vergleichen»: «▶ Note + Audio», «🎹 Nur Ton», «🎤 Nur Audio» und «A/B Vergleichen» (Audio, dann Ton, dann beides).
+- Hake «Wiederholen» an, um in Schleife zu hören, während du Töne ausprobierst.
+- «Probiere andere Töne»: Klick auf einen Notennamen setzt die Note dorthin und spielt sie. Der im Audio erkannte Ton hat einen grünen Rand.
+- «Erkannten Ton verwenden» setzt die Note auf den gesungenen Ton.
+- Klick auf eine Klaviertaste links: der Referenzton erklingt.
+- «🔊 Mischung» in der rechten Leiste: Lautstärke von Lied, isolierter Stimme, Chören, Tönen und Klick; Klang der Töne; Oktave der Töne; und «Stereo trennen», um das Lied auf einem Ohr und die Töne auf dem anderen zu hören (mit Kopfhörern).
+- Tipp: Klingt die Note «gleich, aber höher oder tiefer», ist sie eine Oktave verschoben: nutze «+1 Oktave» oder «−1 Oktave».
+- Tasten: E spielt die Note mit dem Audio, B macht den A/B-Vergleich, Pfeil hoch/runter verschiebt um einen Halbton.
+
+# Schritt 3: Text
+- Text einfügen: eine Zeile pro Phrase.
+- «✂ Silben trennen» teilt ihn auf. Prüfe die Bindestriche bei Bedarf.
+- «Text auf die Noten legen» verteilt die Silben der Reihe nach.
+- Text erkennen (Whisper): schreibt den Text aus der Stimme, mit dem Zeitpunkt jedes Wortes. Dann «Text nach Zeit platzieren».
+- Klopfmodus: Während das Lied läuft, halte die Taste T bei jeder Silbe gedrückt.
+- Eine Note mit «~» setzt die vorherige Silbe fort.
+
+# Schritt 4: Liedinfos
+Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
+- Video-Versatz: wenn das Video dem Audio vorauseilt oder hinterherhinkt.
+- Duett: für Lieder mit zwei Sängern.
+- ⏱ Zeiten des Lieds: Lege fest, wo das Audio beginnt (#START), wo es endet (#END), wo die Noten beginnen (#GAP), sowie Vorschau und Medley. Setze die Wiedergabe an die richtige Stelle und drücke „📍 Hier“. „Alle Noten verschieben“ korrigiert, wenn alles zu früh oder zu spät ist.
+
+# Schritt 5: Speichern und singen
+- «💾 .txt speichern» speichert im Projektordner.
+- «Ordner exportieren» erstellt «Interpret - Titel» mit allem Nötigen.
+- Zum Singen kopiere den Ordner in den Ordner «songs» von UltraStar Deluxe (oder Vocaluxe / Performous).
+
+# MIDI, Mikrofon, Vorschau und an UltraStar senden
+## Mit einer MIDI-Datei beginnen
+- Datei → „🎹 MIDI importieren…“ (oder die Schaltfläche auf dem Startbildschirm und in Schritt 2). .mid, .midi und .kar-Karaokedateien funktionieren.
+- Wähle die Spur mit der gesungenen Melodie: Die App markiert die, die nach Stimme aussieht. Bei Akkorden bleibt die höchste Note.
+- „MIDI-Tempo verwenden“ platziert die Noten mit dem Tempo der Datei. Sonst werden BPM und GAP des Audios genutzt; stelle den „Versatz“ ein oder drücke „An der Stimme im Audio ausrichten“.
+- „Transponieren“ verschiebt alles in Halbtönen. Bei einer .kar kannst du auch den Text verwenden.
+- Danach wie gewohnt bearbeiten. Datei → „Noten als MIDI exportieren…“ speichert deine Noten als MIDI.
+## Mit dem Mikrofon singen
+- Drücke unten „🎤 Singen“ und spiele das Lied ab. Deine Tonhöhe erscheint als grüne (getroffen) oder rote (daneben) Linie über den Noten.
+- Der grüne Balken unter jeder Note zeigt, wie gut du sie getroffen hast, dazu eine Punktzahl von 10000.
+- Die Oktave ist egal: Ein Mann kann ein Frauenlied singen.
+- Unter „🔊 Mischung“ stellst du die „Mikrofonverzögerung“ ein, falls deine Linie immer zu spät ist, und die „Toleranz beim Singen“ (Streng, Normal, Leicht).
+## Vollbildvorschau
+- „⛶ Vorschau“ zeigt das Lied wie ein Karaoke: Hintergrund, Noten, Text, der sich einfärbt, und deine Tonhöhe, wenn du singst.
+- Leertaste: Wiedergabe oder Pause. Pfeile: 5 Sekunden zurück oder vor. M: Mikrofon. Esc: beenden.
+## An UltraStar senden
+- In Schritt 5 speichert „🎤 An UltraStar senden“ das Lied und kopiert es (txt, Audio, Video und Bilder) in den UltraStar-Liederordner.
+- Der Ordner wird automatisch gesucht; falls nicht gefunden oder du einen anderen nutzt, drücke „Ändern…“.
+- Öffne danach UltraStar und aktualisiere die Liederliste.
+## Geführter Rundgang
+- Beim ersten Start erscheint ein kurzer Rundgang. Unter Hilfe → „🧭 Rundgang ansehen“ kannst du ihn wiederholen.
+
+# Rückgängig, Prüfen, automatischer GAP, Duette und Bibliothek
+## Rückgängig und Wiederholen
+- Strg+Z macht jede Änderung rückgängig, Strg+Y stellt sie wieder her: Noten, Text, BPM, GAP, Zeiten und Liedangaben.
+- Bearbeiten → „📜 Änderungsverlauf“ zeigt jeden Schritt; klicke einen an, um dorthin zurückzukehren. Du kannst hin und her wechseln, ohne etwas zu verlieren.
+## Prüfen vor dem Speichern
+- Beim Speichern öffnet sich „🔎 Lied prüfen“, wenn etwas nicht stimmt: überlappende Noten, leere Silben, zu lange Zeilen, fehlende Angaben oder Dateien.
+- Klicke auf ein Problem, um zur Note zu springen. „🔧 Beheben“ korrigiert es automatisch (rückgängig machbar). Du kannst auch „Trotzdem speichern“.
+## Automatischer GAP
+- „🎯 Per Stimme“ (Schritt 2, Zeiten oder Menü Bearbeiten) hört, wo die Stimme singt, und verschiebt alle Noten genau dorthin.
+- Gibt es noch keine Noten, wird der GAP dort gesetzt, wo die Stimme zu singen beginnt.
+## Duett aus zwei Stimmspuren
+- Schritt 4 → „👥 Aus zwei Spuren…“. Wähle, woher jeder Sänger kommt: Hauptstimme und getrennter Chor, Original-Audio oder eine andere Datei.
+- Die Noten jedes Sängers werden mit den aktuellen BPM und GAP aus seiner Spur gewonnen.
+## Die ganze Bibliothek prüfen
+- Werkzeuge → „🔧 Bibliothek prüfen und reparieren…“ prüft alle Lieder im Ordner.
+- Wähle die gewünschten aus und drücke „Reparieren“: Eine Kopie des Originals (.txt.bak) bleibt erhalten und lässt sich wiederherstellen.
+## Bequemeres Bearbeiten
+- Die Mischung (Lautstärken, Klang der Töne, Stereo, Mikrofon) ist in der rechten Leiste: Die Schaltfläche „🔊 Mischung“ blendet sie ein oder aus.
+- Auf dem Startbildschirm wählst du, was beim Öffnen eines Audios passiert: „Nichts, ich mache es selbst“, „Nur Noten erkennen“ oder „Alles automatisch“.
+- Erscheinen Noten, wo nicht gesungen wird, erhöhe in Schritt 2 den „Filter für falsche Noten“; fehlen Noten, senke ihn. Wirkt sofort.
+- Beginnt der Text zu früh, wähle die Note und drücke „Später ⏵“ (Alt+→): Diese und die folgenden Silben rücken eine Note weiter. „⏴ Früher“ (Alt+←) macht das Gegenteil.
+- „✂ Hier teilen“ (K) teilt die Note an der Wiedergabelinie; „Verbinden“ (M) mit nur einer Note verbindet sie mit der nächsten.
+- „🔁 Zeile wiederholen“ (Taste O) spielt die Zeile der ausgewählten Note immer wieder ab: ideal zum Feinabstimmen oder Üben.
+- Jede Minute wird eine Sicherungskopie ungespeicherter Änderungen angelegt. Schließt sich die App unerwartet, bietet sie beim nächsten Start an, das Lied wiederherzustellen.
+- Schließt du das Fenster mit ungespeicherten Änderungen, fragt sie, ob gespeichert werden soll.
+
+## Korrigieren, was der Automatikmodus ergeben hat
+- 🎯 An Stimme anpassen (Taste A): verlängert, kürzt oder verschiebt die ausgewählten Noten, damit sie genau das abdecken, was die Stimme singt.
+- ✖ Radierpinsel (Taste X, unten): Maustaste gedrückt halten und über überflüssige Noten fahren, um sie auf einmal zu löschen.
+- Vibrato verbinden: verbindet kurze aufeinanderfolgende Noten gleicher Tonhöhe, die beim Vibrato entstehen, zu einer (mit mehreren ausgewählten Noten oder für das ganze Lied im Menü Bearbeiten).
+- 🔍 Zeile für Zeile prüfen (rechte Leiste): jede Zeile anhören und „Annehmen und weiter“ oder „Zeile neu erstellen“ mit anderer Empfindlichkeit drücken; die Silben bleiben erhalten.
+- Whisper-Wörter: Die von Whisper erkannten Wörter erscheinen über der Wellenform, damit man sieht, ob eine Silbe verschoben ist (im Menü Ansicht abschaltbar).
+- Zeile +8va / Zeile −8va: hebt oder senkt die ganze Zeile der ausgewählten Note um eine Oktave.
+
+# Installierte Werkzeuge
+Alles wird im Ordner der App installiert, ohne Administratorrechte.
+- KI-Werkzeuge (Demucs, Whisper und der Chor-Trenner): mehrere GB.
+- yt-dlp: zum Herunterladen von YouTube (etwa 35 MB).
+- ffmpeg: zum Umwandeln von Video und Audio (etwa 80 MB).
+
+# Häufige Probleme
+- Kein Ton: prüfe die Lautstärke «Lied» unten oder im Mischfenster.
+- Alle Noten sind zeitlich verschoben: prüfe den GAP, oder das BPM, wenn sie langsam auseinanderlaufen.
+- Tempo doppelt oder halb: nutze «👏 Takt klopfen» oder ein «Festes Tempo».
+- Zusätzliche Noten bei Chören: Chöre trennen (Schritt 1) und neu analysieren.
+- Noten eine Oktave zu hoch oder tief: auswählen und «+1 Oktave» oder «−1 Oktave».
+- YouTube lädt nicht: klicke erneut auf «yt-dlp installieren».
+
+# Glossar
+- Normale Note: wird gesungen und bewertet.
+- Goldene Note: gibt mehr Punkte.
+- Freie Note (Freestyle): wird nicht bewertet.
+- Rap: wird nach Rhythmus bewertet, nicht nach Tonhöhe.
+- Phrase: eine Gruppe von Noten, die zusammen angezeigt wird.
+- Schlag (Beat): die Zeiteinheit der .txt.
+- Halbton: der kleinste Schritt zwischen zwei Noten. Eine Oktave hat 12 Halbtöne.

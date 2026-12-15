@@ -1,0 +1,10 @@
+/target
+/shots
+*.mp3
+*.wav
+*.ogg
+*.flac
+*.m4a
+*.mkv
+*.mp4
+*.webm

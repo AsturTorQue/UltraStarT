@@ -1,0 +1,1127 @@
+//! AI helpers: Whisper (lyrics transcription) and Demucs (vocal separation).
+//! They can be installed by the app itself into a private folder (no admin rights).
+
+use crate::analysis::Progress;
+use crate::i18n::{t, tf};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Debug)]
+pub struct Word {
+    pub text: String,
+    pub start: f64,
+    pub end: f64,
+    pub line_end: bool,
+}
+
+pub type Log = Arc<Mutex<Vec<String>>>;
+
+pub fn push_log(log: &Log, s: &str) {
+    if let Ok(mut l) = log.lock() {
+        l.push(s.to_string());
+        let n = l.len();
+        if n > 400 {
+            l.drain(0..n - 400);
+        }
+    }
+}
+
+pub fn data_dir() -> PathBuf {
+    crate::config::data_dir()
+}
+
+pub fn venv_dir() -> PathBuf {
+    data_dir().join("ai-tools")
+}
+
+fn venv_bin(name: &str) -> PathBuf {
+    if cfg!(windows) {
+        venv_dir().join("Scripts").join(format!("{name}.exe"))
+    } else {
+        venv_dir().join("bin").join(name)
+    }
+}
+
+fn in_path(cmd: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    for dir in std::env::split_paths(&path) {
+        for cand in [dir.join(cmd), dir.join(format!("{cmd}.exe")), dir.join(format!("{cmd}.cmd"))] {
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+    }
+    None
+}
+
+/// The app's own installation first, then anything on the PATH.
+pub fn find_tool(name: &str) -> Option<PathBuf> {
+    let v = venv_bin(name);
+    if v.is_file() {
+        return Some(v);
+    }
+    in_path(name)
+}
+
+fn home() -> PathBuf {
+    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default()
+}
+
+fn find_uv() -> Option<PathBuf> {
+    in_path("uv").or_else(|| {
+        [home().join(".local/bin/uv"), home().join(".cargo/bin/uv"), home().join(".local/bin/uv.exe"), home().join(".cargo/bin/uv.exe")]
+            .into_iter()
+            .find(|p| p.is_file())
+    })
+}
+
+fn find_python() -> Option<PathBuf> {
+    for c in ["python3.12", "python3.11", "python3", "python", "py"] {
+        if let Some(p) = in_path(c) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+/// Run a command, streaming its output into the log and turning "NN%" into progress.
+fn run_streaming(cmd: Command, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<(), String> {
+    run_streaming_with(cmd, log, progress, &parse_percent, true)
+}
+
+/// Run a program, showing its output in the log and moving the progress bar with `parse`.
+fn run_streaming_with(mut cmd: Command, log: &Log, progress: Option<(&Progress, f32, f32)>, parse: &dyn Fn(&str) -> Option<f32>, log_progress: bool) -> Result<(), String> {
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.env("PYTHONUNBUFFERED", "1");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // no console window
+    }
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let (tx, rx) = std::sync::mpsc::channel::<(String, bool)>();
+    let mut readers = vec![];
+    let streams: Vec<Box<dyn Read + Send>> = vec![Box::new(child.stdout.take().unwrap()), Box::new(child.stderr.take().unwrap())];
+    for mut src in streams {
+        let tx = tx.clone();
+        readers.push(std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            let mut line = String::new();
+            loop {
+                let n = match src.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => n,
+                };
+                for ch in String::from_utf8_lossy(&buf[..n]).chars() {
+                    if ch == '\r' || ch == '\n' {
+                        if !line.trim().is_empty() {
+                            let _ = tx.send((std::mem::take(&mut line), ch == '\n'));
+                        }
+                        line.clear();
+                    } else {
+                        line.push(ch);
+                    }
+                }
+            }
+            if !line.trim().is_empty() {
+                let _ = tx.send((line, true));
+            }
+        }));
+    }
+    drop(tx);
+    for (line, newline) in rx {
+        let pct = parse(&line);
+        if let (Some((p, a, b)), Some(v)) = (progress, pct) {
+            p.set(a + (b - a) * v / 100.0);
+        }
+        let progress_kv = !log_progress && line.contains('=') && !line.contains(' ');
+        if (newline && log_progress) || (pct.is_none() && !progress_kv) {
+            push_log(log, line.trim_end());
+        }
+    }
+    for r in readers {
+        let _ = r.join();
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        let last = log.lock().ok().and_then(|l| l.iter().rev().find(|x| !x.trim().is_empty()).cloned()).unwrap_or_default();
+        Err(last)
+    }
+}
+
+fn parse_percent(s: &str) -> Option<f32> {
+    let idx = s.find('%')?;
+    let digits: String = s[..idx].chars().rev().take_while(|c| c.is_ascii_digit() || *c == '.').collect::<Vec<_>>().into_iter().rev().collect();
+    digits.parse::<f32>().ok().filter(|v| *v <= 100.0)
+}
+
+pub const PACKAGES: [&str; 7] = ["openai-whisper", "demucs", "torch<2.9", "torchaudio<2.9", "soundfile", "audio-separator[cpu]", "audioread"];
+/// Just what's needed to tell the lead voice from backing vocals.
+pub const KARAOKE_PACKAGES: [&str; 3] = ["audio-separator[cpu]", "audioread", "soundfile"];
+
+/// Install Demucs + Whisper (+ the backing-vocals separator) into the app's own folder.
+pub fn install_ai_tools(log: &Log, progress: &Progress) -> Result<(), String> {
+    pip_install(&PACKAGES, log, progress)?;
+    if find_tool("demucs").is_some() && find_tool("whisper").is_some() {
+        push_log(log, t("✔ Listo: Demucs y Whisper instalados"));
+        Ok(())
+    } else {
+        Err(t("La instalación terminó pero no se encuentran los programas").to_string())
+    }
+}
+
+/// Install only the lead / backing vocals separator.
+pub fn install_karaoke(log: &Log, progress: &Progress) -> Result<(), String> {
+    pip_install(&KARAOKE_PACKAGES, log, progress)?;
+    find_tool("audio-separator").map(|_| ()).ok_or_else(|| t("La instalación terminó pero no se encuentran los programas").to_string())
+}
+
+fn pip_install(pkgs: &[&str], log: &Log, progress: &Progress) -> Result<(), String> {
+    let dir = venv_dir();
+    let _ = std::fs::create_dir_all(data_dir());
+    push_log(log, &tf("Carpeta de instalación: {}", &[dir.display().to_string()]));
+    progress.set(0.03);
+    if let Some(uv) = find_uv() {
+        push_log(log, t("Usando uv para crear un entorno de Python 3.12…"));
+        let mut c = Command::new(&uv);
+        c.args(["venv", "--allow-existing", "--python", "3.12"]).arg(&dir);
+        run_streaming(c, log, None).map_err(|e| tf("No se pudo crear el entorno: {}", &[e]))?;
+        progress.set(0.15);
+        push_log(log, t("Descargando e instalando Demucs, Whisper y PyTorch (varios GB, puede tardar)…"));
+        let mut c = Command::new(&uv);
+        c.args(["pip", "install", "--python"]).arg(&dir).args(pkgs);
+        run_streaming(c, log, Some((progress, 0.15, 0.95))).map_err(|e| tf("La instalación falló: {}", &[e]))?;
+    } else {
+        let py = find_python().ok_or_else(|| t("No se encontró Python. Instala Python 3.10–3.12 desde python.org y vuelve a intentarlo.").to_string())?;
+        push_log(log, &tf("Usando {}", &[py.display().to_string()]));
+        let mut c = Command::new(&py);
+        if py.file_stem().map(|s| s == "py").unwrap_or(false) {
+            c.arg("-3.12");
+        }
+        c.args(["-m", "venv"]).arg(&dir);
+        run_streaming(c, log, None).map_err(|e| tf("No se pudo crear el entorno: {}", &[e]))?;
+        progress.set(0.15);
+        let vpy = if cfg!(windows) { dir.join("Scripts").join("python.exe") } else { dir.join("bin").join("python") };
+        let mut c = Command::new(&vpy);
+        c.args(["-m", "pip", "install", "--upgrade", "pip"]);
+        let _ = run_streaming(c, log, None);
+        push_log(log, t("Descargando e instalando Demucs, Whisper y PyTorch (varios GB, puede tardar)…"));
+        let mut c = Command::new(&vpy);
+        c.args(["-m", "pip", "install"]).args(pkgs);
+        run_streaming(c, log, Some((progress, 0.15, 0.95))).map_err(|e| tf("La instalación falló: {}", &[e]))?;
+    }
+    progress.set(1.0);
+    Ok(())
+}
+
+/// AI models that separate the lead voice from backing vocals / choirs.
+pub const KARAOKE_MODELS: [(&str, &str); 2] = [
+    ("UVR_MDXNET_KARA_2.onnx", "Rápido"),
+    ("mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt", "Mejor calidad (más lento)"),
+];
+
+/// Separate the lead voice from the rest with an AI karaoke model.
+/// Returns (lead, rest): if `audio` is an isolated vocal, the rest is the backing vocals.
+pub fn karaoke(audio: &Path, model: &str, log: &Log, progress: &Progress) -> Result<(PathBuf, Option<PathBuf>), String> {
+    let exe = find_tool("audio-separator").ok_or_else(|| t("El separador de coros no está instalado").to_string())?;
+    let out = work_dir("coros");
+    let _ = std::fs::remove_dir_all(&out);
+    let _ = std::fs::create_dir_all(&out);
+    let models = data_dir().join("separator-models");
+    let mut cmd = Command::new(exe);
+    cmd.arg(audio).args(["-m", model, "--output_format", "WAV", "--model_file_dir"]).arg(&models).arg("--output_dir").arg(&out);
+    push_log(log, &tf("Separando la voz principal de los coros con {} (la primera vez se descarga el modelo)…", &[model.to_string()]));
+    run_streaming(cmd, log, Some((progress, 0.05, 0.97))).map_err(|e| tf("El separador de coros falló: {}", &[e]))?;
+    let find = |tag: &str| {
+        std::fs::read_dir(&out).ok()?.flatten().map(|e| e.path()).find(|p| p.file_name().map(|n| n.to_string_lossy().contains(tag)).unwrap_or(false))
+    };
+    let lead = find("(Vocals)").ok_or_else(|| t("El separador no produjo la voz principal").to_string())?;
+    Ok((lead, find("(Instrumental)")))
+}
+
+fn work_dir(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("ultrastar_creador_{name}_{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+pub fn language_code(lang: &str) -> Option<&'static str> {
+    Some(match lang.to_lowercase().as_str() {
+        "spanish" => "es",
+        "english" => "en",
+        "portuguese" => "pt",
+        "french" => "fr",
+        "german" => "de",
+        "italian" => "it",
+        "catalan" => "ca",
+        "japanese" => "ja",
+        "korean" => "ko",
+        _ => return None,
+    })
+}
+
+/// Run Whisper on the audio; returns (lyrics lines, timed words).
+/// Lines Whisper is known to make up when there's no clear speech.
+fn is_whisper_hallucination(text: &str) -> bool {
+    let l = text.to_lowercase();
+    [
+        "amara.org", "subtítulos realizados", "subtitulado por", "subtítulos por", "gracias por ver", "suscríbete", "subscribe", "thanks for watching",
+        "thank you for watching", "subtitles by", "sous-titres", "untertitel", "sottotitoli", "legendas pela", "www.", "http",
+    ]
+    .iter()
+    .any(|k| l.contains(k))
+}
+
+pub fn whisper(audio: &Path, model: &str, lang: &str, log: &Log, progress: &Progress) -> Result<(Vec<String>, Vec<Word>), String> {
+    let exe = find_tool("whisper").ok_or_else(|| t("Whisper no está instalado. Usa «Instalar herramientas de IA».").to_string())?;
+    let out = work_dir("whisper");
+    let mut cmd = Command::new(exe);
+    cmd.arg(audio)
+        .args(["--model", model, "--word_timestamps", "True", "--output_format", "json", "--verbose", "False", "--output_dir"])
+        .arg(&out);
+    if let Some(code) = language_code(lang) {
+        cmd.args(["--language", code]);
+    }
+    push_log(log, &tf("Transcribiendo con el modelo {} (la primera vez se descarga)…", &[model.to_string()]));
+    run_streaming(cmd, log, Some((progress, 0.05, 0.98))).map_err(|e| tf("Whisper falló: {}", &[e]))?;
+    let stem = audio.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let json_path = out.join(format!("{stem}.json"));
+    let txt = std::fs::read_to_string(&json_path).map_err(|e| tf("No se encontró el resultado de Whisper: {}", &[e.to_string()]))?;
+    let v: serde_json::Value = serde_json::from_str(&txt).map_err(|e| e.to_string())?;
+    let mut lines = vec![];
+    let mut words = vec![];
+    if let Some(segs) = v["segments"].as_array() {
+        for s in segs {
+            let tx = s["text"].as_str().unwrap_or("").trim().to_string();
+            // Whisper invents these on music or silence
+            let no_speech = s["no_speech_prob"].as_f64().unwrap_or(0.0);
+            if is_whisper_hallucination(&tx) || (no_speech > 0.8 && s["avg_logprob"].as_f64().unwrap_or(0.0) < -1.0) {
+                push_log(log, &tf("Descartado (Whisper lo inventa a veces): {}", &[tx.clone()]));
+                continue;
+            }
+            if !tx.is_empty() {
+                lines.push(tx);
+            }
+            if let Some(ws) = s["words"].as_array() {
+                for w in ws {
+                    words.push(Word {
+                        text: w["word"].as_str().unwrap_or("").trim().to_string(),
+                        start: w["start"].as_f64().unwrap_or(0.0),
+                        end: w["end"].as_f64().unwrap_or(0.0),
+                        line_end: false,
+                    });
+                }
+                if let Some(l) = words.last_mut() {
+                    l.line_end = true;
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&out);
+    Ok((lines, words))
+}
+
+/// Run Demucs to isolate the vocals; returns (vocals.wav, no_vocals.wav).
+pub fn demucs(audio: &Path, model: &str, log: &Log, progress: &Progress) -> Result<(PathBuf, Option<PathBuf>), String> {
+    let exe = find_tool("demucs").ok_or_else(|| t("Demucs no está instalado. Usa «Instalar herramientas de IA».").to_string())?;
+    let out = work_dir("demucs");
+    let mut cmd = Command::new(exe);
+    cmd.args(["-n", model, "--two-stems=vocals", "-o"]).arg(&out).arg(audio);
+    push_log(log, &tf("Separando la voz con el modelo {} (la primera vez se descarga)…", &[model.to_string()]));
+    run_streaming(cmd, log, Some((progress, 0.05, 0.97))).map_err(|e| tf("Demucs falló: {}", &[e]))?;
+    let v = find_file(&out, "vocals.wav").ok_or_else(|| t("Demucs no produjo vocals.wav").to_string())?;
+    let i = find_file(&out, "no_vocals.wav");
+    Ok((v, i))
+}
+
+// ---------------------------------------------------------------- YouTube (yt-dlp)
+
+fn ytdlp_local() -> PathBuf {
+    data_dir().join("bin").join(if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" })
+}
+
+pub fn find_ytdlp() -> Option<PathBuf> {
+    let l = ytdlp_local();
+    if l.is_file() {
+        return Some(l);
+    }
+    let v = venv_bin("yt-dlp");
+    if v.is_file() {
+        return Some(v);
+    }
+    in_path("yt-dlp")
+}
+
+/// Download the official stand-alone yt-dlp program into the app's folder.
+pub fn install_ytdlp(log: &Log, progress: &Progress) -> Result<(), String> {
+    let dest = ytdlp_local();
+    let _ = std::fs::create_dir_all(dest.parent().unwrap());
+    let asset = if cfg!(windows) {
+        "yt-dlp.exe"
+    } else if cfg!(target_os = "macos") {
+        "yt-dlp_macos"
+    } else if cfg!(target_arch = "aarch64") {
+        "yt-dlp_linux_aarch64"
+    } else {
+        "yt-dlp_linux"
+    };
+    let url = format!("https://github.com/yt-dlp/yt-dlp/releases/latest/download/{asset}");
+    push_log(log, &tf("Descargando yt-dlp desde {}", &[url.clone()]));
+    progress.set(0.1);
+    let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    c.args(["-L", "--fail", "-o"]).arg(&dest).arg(&url);
+    if run_streaming(c, log, Some((progress, 0.1, 0.95))).is_err() {
+        // fall back to Python packages
+        if let Some(uv) = find_uv() {
+            let mut c = Command::new(&uv);
+            c.args(["venv", "--allow-existing", "--python", "3.12"]).arg(venv_dir());
+            run_streaming(c, log, None)?;
+            let mut c = Command::new(&uv);
+            c.args(["pip", "install", "--python"]).arg(venv_dir()).arg("yt-dlp[default]");
+            run_streaming(c, log, None).map_err(|e| tf("La instalación falló: {}", &[e]))?;
+        } else {
+            return Err(t("No se pudo descargar yt-dlp. Comprueba la conexión a internet.").to_string());
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if dest.is_file() {
+            let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+    progress.set(1.0);
+    find_ytdlp().map(|_| ()).ok_or_else(|| t("yt-dlp no quedó instalado").to_string())
+}
+
+/// YouTube needs a JavaScript runtime; pass whichever is installed.
+fn js_runtime_args() -> Vec<String> {
+    let mut v = vec![];
+    for rt in ["deno", "node", "bun"] {
+        if let Some(p) = in_path(rt) {
+            v.push("--js-runtimes".to_string());
+            v.push(format!("{rt}:{}", p.display()));
+        }
+    }
+    v
+}
+
+fn ytdlp_cmd() -> Result<Command, String> {
+    let exe = find_ytdlp().ok_or_else(|| t("yt-dlp no está instalado. Pulsa «Instalar yt-dlp».").to_string())?;
+    let mut c = Command::new(exe);
+    c.args(["--no-playlist", "--newline", "--no-mtime"]).args(js_runtime_args());
+    if let Some(f) = find_ffmpeg() {
+        c.arg("--ffmpeg-location").arg(f);
+    }
+    Ok(c)
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct YtInfo {
+    pub title: String,
+    pub artist: String,
+    pub year: String,
+}
+
+pub fn yt_info(url: &str) -> Result<YtInfo, String> {
+    let mut c = ytdlp_cmd()?;
+    c.arg("-J").arg(url).stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    let out = c.output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(err.lines().filter(|l| l.contains("ERROR")).last().unwrap_or("yt-dlp").to_string());
+    }
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
+    let s = |k: &str| v[k].as_str().unwrap_or("").trim().to_string();
+    let mut title = s("track");
+    let mut artist = s("artist");
+    if artist.is_empty() {
+        artist = s("creator");
+    }
+    let raw = s("title");
+    if title.is_empty() {
+        // "Artist - Title (Official Video)" is the usual pattern
+        let clean = clean_title(&raw);
+        if let Some((a, t2)) = clean.split_once(" - ") {
+            if artist.is_empty() {
+                artist = a.trim().to_string();
+            }
+            title = t2.trim().to_string();
+        } else {
+            title = clean;
+        }
+    }
+    if artist.is_empty() {
+        artist = s("uploader").trim_end_matches(" - Topic").trim_end_matches("VEVO").trim().to_string();
+    }
+    let year = v["release_year"].as_i64().map(|y| y.to_string()).unwrap_or_else(|| s("upload_date").chars().take(4).collect());
+    Ok(YtInfo { title, artist, year })
+}
+
+fn clean_title(t0: &str) -> String {
+    let mut s = t0.to_string();
+    for (open, close) in [('(', ')'), ('[', ']')] {
+        while let (Some(a), Some(b)) = (s.find(open), s.find(close)) {
+            if b > a {
+                let inner = s[a + 1..b].to_lowercase();
+                if ["official", "video", "audio", "lyric", "letra", "oficial", "hd", "4k", "remaster", "visualizer"].iter().any(|k| inner.contains(k)) {
+                    s.replace_range(a..=b, "");
+                    continue;
+                }
+            }
+            break;
+        }
+    }
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct YtFiles {
+    pub audio: Option<PathBuf>,
+    pub video: Option<PathBuf>,
+    pub cover: Option<PathBuf>,
+}
+
+fn find_with_prefix(dir: &Path, prefix: &str, exts: &[&str]) -> Option<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+            name.starts_with(prefix) && exts.contains(&ext.as_str())
+        })
+        .collect();
+    found.sort();
+    found.pop()
+}
+
+/// Download audio and (optionally) video and cover as separate files into `dir`, named `base`,
+/// and convert them to the chosen formats.
+pub fn yt_download(url: &str, dir: &Path, base: &str, video: bool, cover: bool, opts: MediaOpts, log: &Log, progress: &Progress) -> Result<YtFiles, String> {
+    let _ = std::fs::create_dir_all(dir);
+    let mut files = YtFiles::default();
+    let tpl = |suffix: &str| dir.join(format!("{base}{suffix}.%(ext)s")).to_string_lossy().to_string();
+    let weights = [1.0f32, if video { 2.5 } else { 0.0 }, if cover { 0.2 } else { 0.0 }];
+    let total: f32 = weights.iter().sum();
+    let span = |i: usize| -> (f32, f32) {
+        let a: f32 = 0.02 + 0.96 * weights[..i].iter().sum::<f32>() / total;
+        (a, a + 0.96 * weights[i] / total)
+    };
+    let ff = has_ffmpeg();
+    if !ff {
+        push_log(log, t("Sin ffmpeg no se puede convertir: se guardan los archivos tal como vienen de YouTube."));
+    }
+
+    push_log(log, t("Descargando el audio…"));
+    let (a0, a1) = span(0);
+    let mut c = ytdlp_cmd()?;
+    if ff {
+        c.args(["-f", "bestaudio/best", "-x", "--audio-format", opts.acodec.ytdlp_format()]);
+        if opts.acodec == ACodec::Mp3 {
+            c.args(["--audio-quality", "0"]);
+        }
+    } else {
+        // without ffmpeg keep a format the app can read directly
+        c.args(["-f", "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio"]);
+    }
+    c.args(["-o", &tpl("")]).arg(url);
+    run_streaming(c, log, Some((progress, a0, a1))).map_err(|e| tf("No se pudo descargar el audio: {}", &[e]))?;
+    files.audio = find_with_prefix(dir, base, &["mp3", "m4a", "ogg", "opus", "webm", "aac", "wav", "flac"]);
+
+    if video {
+        push_log(log, t("Descargando el vídeo (sin sonido)…"));
+        let (v0, v1) = span(1);
+        let mid = if ff && (opts.vcodec != VCodec::Original || opts.container != Container::Auto) { v0 + (v1 - v0) * 0.35 } else { v1 };
+        let h = opts.max_height;
+        let f = format!("bestvideo{pref}[height<={h}]/bestvideo[height<={h}]/bestvideo/best", pref = opts.vcodec.ytdlp_filter());
+        let mut c = ytdlp_cmd()?;
+        c.args(["-f", &f, "-o", &tpl(" [VIDEO-src]")]).arg(url);
+        match run_streaming(c, log, Some((progress, v0, mid))) {
+            Ok(()) => {
+                if let Some(src) = find_with_prefix(dir, &format!("{base} [VIDEO-src]"), &["mp4", "webm", "mkv", "mov"]) {
+                    match convert_video(&src, opts.vcodec, opts.container, dir, base, log, Some((progress, mid, v1))) {
+                        Ok(v) => files.video = Some(v),
+                        Err(e) => {
+                            push_log(log, &tf("No se pudo convertir el vídeo: {}", &[e]));
+                            // keep the original so the song still has a video
+                            files.video = convert_video(&src, VCodec::Original, Container::Auto, dir, base, log, None).ok();
+                        }
+                    }
+                }
+            }
+            Err(e) => push_log(log, &tf("No se pudo descargar el vídeo: {}", &[e])),
+        }
+    }
+    if cover {
+        push_log(log, t("Descargando la portada…"));
+        let (c0, c1) = span(2);
+        let mut c = ytdlp_cmd()?;
+        c.args(["--skip-download", "--write-thumbnail"]);
+        if ff {
+            c.args(["--convert-thumbnails", "jpg"]);
+        }
+        c.args(["-o", &tpl(" [CO]")]).arg(url);
+        if run_streaming(c, log, Some((progress, c0, c1))).is_ok() {
+            files.cover = find_with_prefix(dir, &format!("{base} [CO]"), &["jpg", "jpeg", "png", "webp"]);
+        }
+    }
+    progress.set(1.0);
+    if files.audio.is_none() {
+        return Err(t("yt-dlp terminó pero no se encontró el audio descargado").to_string());
+    }
+    Ok(files)
+}
+
+/// Open a folder in the system file manager.
+pub fn open_folder(p: &Path) {
+    let cmd = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let _ = Command::new(cmd).arg(p).spawn();
+}
+
+fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
+    for e in std::fs::read_dir(dir).ok()?.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            if let Some(f) = find_file(&p, name) {
+                return Some(f);
+            }
+        } else if p.file_name().map(|n| n == name).unwrap_or(false) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+// ---------------------------------------------------------------- formats and conversion (ffmpeg)
+
+/// Video format to keep for the song (UltraStar plays all of them through ffmpeg).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum VCodec {
+    H264,
+    Hevc,
+    Vp9,
+    Av1,
+    Original,
+}
+
+impl VCodec {
+    pub const ALL: [VCodec; 5] = [VCodec::H264, VCodec::Hevc, VCodec::Vp9, VCodec::Av1, VCodec::Original];
+    pub fn key(self) -> &'static str {
+        match self {
+            VCodec::H264 => "h264",
+            VCodec::Hevc => "hevc",
+            VCodec::Vp9 => "vp9",
+            VCodec::Av1 => "av1",
+            VCodec::Original => "original",
+        }
+    }
+    pub fn from_key(s: &str) -> VCodec {
+        VCodec::ALL.into_iter().find(|v| v.key() == s).unwrap_or(VCodec::H264)
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            VCodec::H264 => "H.264 (x264)",
+            VCodec::Hevc => "HEVC (x265)",
+            VCodec::Vp9 => "VP9",
+            VCodec::Av1 => "AV1",
+            VCodec::Original => t("Sin convertir"),
+        }
+    }
+    pub fn hint(self) -> &'static str {
+        match self {
+            VCodec::H264 => t("El más compatible: funciona en cualquier equipo y versión de UltraStar."),
+            VCodec::Hevc => t("Archivos más pequeños con la misma calidad; algunos equipos antiguos no lo reproducen."),
+            VCodec::Vp9 => t("Formato abierto que usa YouTube; buena calidad y tamaño."),
+            VCodec::Av1 => t("El más moderno y pequeño; necesita un equipo reciente para verlo con fluidez."),
+            VCodec::Original => t("Guarda el vídeo tal como lo da YouTube, sin tocarlo."),
+        }
+    }
+    fn default_ext(self) -> &'static str {
+        match self {
+            VCodec::Vp9 => "webm",
+            _ => "mp4",
+        }
+    }
+    /// File extension for this codec in the chosen container (WebM only holds VP9/AV1).
+    pub fn ext_in(self, c: Container) -> &'static str {
+        match c {
+            Container::Auto => self.default_ext(),
+            Container::Mp4 => "mp4",
+            Container::Mkv => "mkv",
+            Container::Webm if matches!(self, VCodec::Vp9 | VCodec::Av1) => "webm",
+            Container::Webm => "mkv",
+        }
+    }
+    /// yt-dlp filter that prefers streams already in this codec (no re-encoding needed).
+    fn ytdlp_filter(self) -> &'static str {
+        match self {
+            VCodec::H264 => "[vcodec^=avc1]",
+            VCodec::Hevc => "[vcodec~='^(hev1|hvc1|hevc)']",
+            VCodec::Vp9 => "[vcodec~='^(vp9|vp09)']",
+            VCodec::Av1 => "[vcodec^=av01]",
+            VCodec::Original => "",
+        }
+    }
+    fn ffmpeg_name(self) -> &'static str {
+        match self {
+            VCodec::H264 => "h264",
+            VCodec::Hevc => "hevc",
+            VCodec::Vp9 => "vp9",
+            VCodec::Av1 => "av1",
+            VCodec::Original => "",
+        }
+    }
+    /// Encoder arguments for the ffmpeg that is installed (None if it can't make this format).
+    fn encoder_args(self, encoders: &str) -> Option<Vec<&'static str>> {
+        let has = |e: &str| encoders.lines().any(|l| l.split_whitespace().nth(1) == Some(e));
+        let v: &[&str] = match self {
+            VCodec::H264 if has("libx264") => &["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p"],
+            VCodec::Hevc if has("libx265") => &["-c:v", "libx265", "-preset", "medium", "-crf", "23", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
+            VCodec::Vp9 if has("libvpx-vp9") => &["-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", "-pix_fmt", "yuv420p"],
+            VCodec::Av1 if has("libsvtav1") => &["-c:v", "libsvtav1", "-crf", "34", "-preset", "8", "-pix_fmt", "yuv420p"],
+            VCodec::Av1 if has("libaom-av1") => &["-c:v", "libaom-av1", "-crf", "32", "-b:v", "0", "-cpu-used", "6", "-row-mt", "1", "-pix_fmt", "yuv420p"],
+            _ => return None,
+        };
+        Some(v.to_vec())
+    }
+}
+
+/// Audio format to keep for the song.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ACodec {
+    Mp3,
+    Aac,
+    Opus,
+}
+
+impl ACodec {
+    pub const ALL: [ACodec; 3] = [ACodec::Mp3, ACodec::Aac, ACodec::Opus];
+    pub fn key(self) -> &'static str {
+        match self {
+            ACodec::Mp3 => "mp3",
+            ACodec::Aac => "aac",
+            ACodec::Opus => "opus",
+        }
+    }
+    pub fn from_key(s: &str) -> ACodec {
+        ACodec::ALL.into_iter().find(|v| v.key() == s).unwrap_or(ACodec::Mp3)
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            ACodec::Mp3 => "MP3 · .mp3",
+            ACodec::Aac => "AAC · .m4a",
+            ACodec::Opus => "Opus · .opus",
+        }
+    }
+    pub fn hint(self) -> &'static str {
+        match self {
+            ACodec::Mp3 => t("El más compatible con todas las versiones de UltraStar."),
+            ACodec::Aac => t("Mejor calidad que MP3 con el mismo tamaño; muy compatible."),
+            ACodec::Opus => t("La mejor calidad por tamaño; YouTube ya lo usa, así que no pierde calidad. Necesita una versión reciente de UltraStar."),
+        }
+    }
+    pub fn ext(self) -> &'static str {
+        match self {
+            ACodec::Mp3 => "mp3",
+            ACodec::Aac => "m4a",
+            ACodec::Opus => "opus",
+        }
+    }
+    fn ytdlp_format(self) -> &'static str {
+        match self {
+            ACodec::Mp3 => "mp3",
+            ACodec::Aac => "m4a",
+            ACodec::Opus => "opus",
+        }
+    }
+    fn encoder_args(self, encoders: &str) -> Vec<&'static str> {
+        let has = |e: &str| encoders.lines().any(|l| l.split_whitespace().nth(1) == Some(e));
+        match self {
+            ACodec::Mp3 => vec!["-c:a", "libmp3lame", "-q:a", "0"],
+            ACodec::Aac if has("libfdk_aac") => vec!["-c:a", "libfdk_aac", "-vbr", "5"],
+            ACodec::Aac => vec!["-c:a", "aac", "-b:a", "256k"],
+            ACodec::Opus if has("libopus") => vec!["-c:a", "libopus", "-b:a", "160k"],
+            ACodec::Opus => vec!["-c:a", "opus", "-strict", "-2", "-b:a", "160k"],
+        }
+    }
+}
+
+/// File type that holds the video.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Container {
+    Auto,
+    Mp4,
+    Mkv,
+    Webm,
+}
+
+impl Container {
+    pub const ALL: [Container; 4] = [Container::Auto, Container::Mp4, Container::Mkv, Container::Webm];
+    pub fn key(self) -> &'static str {
+        match self {
+            Container::Auto => "auto",
+            Container::Mp4 => "mp4",
+            Container::Mkv => "mkv",
+            Container::Webm => "webm",
+        }
+    }
+    pub fn from_key(s: &str) -> Container {
+        Container::ALL.into_iter().find(|v| v.key() == s).unwrap_or(Container::Auto)
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Container::Auto => t("Automático"),
+            Container::Mp4 => "MP4 (.mp4)",
+            Container::Mkv => "MKV (.mkv)",
+            Container::Webm => "WebM (.webm)",
+        }
+    }
+    pub fn hint(self) -> &'static str {
+        match self {
+            Container::Auto => t("MP4 para H.264, HEVC y AV1; WebM para VP9."),
+            Container::Mp4 => t("El más compatible con reproductores y televisores."),
+            Container::Mkv => t("Admite cualquier formato de vídeo; ideal para guardar sin perder nada."),
+            Container::Webm => t("Solo admite VP9 y AV1; con otros formatos se usa MKV."),
+        }
+    }
+}
+
+/// What the person chose for downloaded songs.
+#[derive(Clone, Copy, Debug)]
+pub struct MediaOpts {
+    pub vcodec: VCodec,
+    pub container: Container,
+    pub acodec: ACodec,
+    pub max_height: u32,
+}
+
+pub const HEIGHTS: [u32; 4] = [720, 1080, 1440, 2160];
+
+fn exe_name(name: &str) -> String {
+    if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    }
+}
+
+fn ffmpeg_local_dir() -> PathBuf {
+    data_dir().join("ffmpeg")
+}
+
+/// The app's own ffmpeg first (it has every encoder), then the system one.
+pub fn find_ffmpeg() -> Option<PathBuf> {
+    let l = ffmpeg_local_dir().join(exe_name("ffmpeg"));
+    if l.is_file() {
+        return Some(l);
+    }
+    in_path("ffmpeg")
+}
+
+pub fn has_ffmpeg() -> bool {
+    find_ffmpeg().is_some()
+}
+
+fn quiet(c: &mut Command) {
+    c.stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+}
+
+fn ffmpeg_encoders(ffmpeg: &Path) -> String {
+    let mut c = Command::new(ffmpeg);
+    c.args(["-hide_banner", "-encoders"]);
+    quiet(&mut c);
+    c.output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default()
+}
+
+/// Which video formats the installed ffmpeg can produce.
+pub fn missing_encoders() -> Vec<VCodec> {
+    let Some(f) = find_ffmpeg() else { return vec![VCodec::H264, VCodec::Hevc, VCodec::Vp9, VCodec::Av1] };
+    let enc = ffmpeg_encoders(&f);
+    [VCodec::H264, VCodec::Hevc, VCodec::Vp9, VCodec::Av1].into_iter().filter(|v| v.encoder_args(&enc).is_none()).collect()
+}
+
+#[derive(Default, Debug)]
+struct Probe {
+    video: Option<String>,
+    audio: Option<String>,
+    duration: Option<f64>,
+}
+
+fn probe(ffmpeg: &Path, file: &Path) -> Probe {
+    let mut c = Command::new(ffmpeg);
+    c.args(["-hide_banner", "-i"]).arg(file);
+    quiet(&mut c);
+    let err = c.output().map(|o| String::from_utf8_lossy(&o.stderr).to_string()).unwrap_or_default();
+    let mut p = Probe::default();
+    for line in err.lines() {
+        let l = line.trim();
+        if let Some(rest) = l.strip_prefix("Duration: ") {
+            let hms = rest.split(',').next().unwrap_or("");
+            let parts: Vec<f64> = hms.split(':').filter_map(|x| x.trim().parse().ok()).collect();
+            if parts.len() == 3 {
+                p.duration = Some(parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]);
+            }
+        }
+        let codec_after = |tag: &str| l.find(tag).map(|i| l[i + tag.len()..].split([' ', ',', '(']).next().unwrap_or("").to_lowercase());
+        if p.video.is_none() && l.starts_with("Stream #") {
+            p.video = codec_after("Video: ");
+        }
+        if p.audio.is_none() && l.starts_with("Stream #") {
+            p.audio = codec_after("Audio: ");
+        }
+    }
+    p
+}
+
+/// Run ffmpeg with a progress bar (from its `-progress` output).
+fn ffmpeg_run(ffmpeg: &Path, input: &Path, args: &[&str], output: &Path, duration: Option<f64>, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<(), String> {
+    let mut c = Command::new(ffmpeg);
+    c.args(["-y", "-hide_banner", "-nostdin", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-i"]).arg(input).args(args).arg(output);
+    let dur = duration.unwrap_or(0.0);
+    let parse = move |line: &str| -> Option<f32> {
+        let v = line.strip_prefix("out_time_us=").or_else(|| line.strip_prefix("out_time_ms="))?;
+        let us: f64 = v.trim().parse().ok()?;
+        (dur > 0.0).then(|| ((us / 1e6 / dur) * 100.0).clamp(0.0, 100.0) as f32)
+    };
+    run_streaming_with(c, log, progress, &parse, false)
+}
+
+/// Bring a downloaded video to the chosen format; returns the final file.
+/// `src` is removed when a new file is written.
+pub fn convert_video(src: &Path, vc: VCodec, container: Container, dir: &Path, base: &str, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<PathBuf, String> {
+    let src_ext = src.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ffmpeg = match find_ffmpeg() {
+        Some(f) => f,
+        None => {
+            // keep the file as it came, with the UltraStar-style name
+            let out = dir.join(format!("{base} [VIDEO].{src_ext}"));
+            if out != src {
+                std::fs::rename(src, &out).map_err(|e| e.to_string())?;
+            }
+            return Ok(out);
+        }
+    };
+    let info = probe(&ffmpeg, src);
+    // "Original" keeps the codec; only the container may change
+    let src_codec = info.video.clone().unwrap_or_default();
+    let (want_codec, ext) = if vc == VCodec::Original {
+        let ext = match container {
+            Container::Auto => src_ext.as_str(),
+            Container::Mp4 if matches!(src_codec.as_str(), "h264" | "hevc" | "av1" | "vp9") => "mp4",
+            Container::Webm if matches!(src_codec.as_str(), "vp9" | "av1") => "webm",
+            _ => "mkv",
+        };
+        (src_codec.clone(), ext.to_string())
+    } else {
+        (vc.ffmpeg_name().to_string(), vc.ext_in(container).to_string())
+    };
+    let label = if vc == VCodec::Original { src_codec.clone() } else { vc.label().to_string() };
+    let out = dir.join(format!("{base} [VIDEO].{ext}"));
+    let tmp = dir.join(format!("{base} [VIDEO].tmp.{ext}"));
+    let same_codec = info.video.as_deref() == Some(want_codec.as_str());
+    if same_codec && src_ext == ext && info.audio.is_none() {
+        push_log(log, &tf("El vídeo ya está en {}: no hace falta convertirlo.", &[label.clone()]));
+        if out != src {
+            std::fs::rename(src, &out).map_err(|e| e.to_string())?;
+        }
+        return Ok(out);
+    }
+    if same_codec {
+        push_log(log, &tf("Cambiando el contenedor del vídeo a .{} (sin perder calidad)…", &[ext.clone()]));
+        ffmpeg_run(&ffmpeg, src, &["-map", "0:v:0", "-c:v", "copy", "-an"], &tmp, info.duration, log, progress)?;
+    } else {
+        let enc = ffmpeg_encoders(&ffmpeg);
+        let args = vc.encoder_args(&enc).ok_or_else(|| tf("Tu ffmpeg no puede crear vídeo {}. Pulsa «Instalar ffmpeg completo».", &[vc.label().to_string()]))?;
+        push_log(
+            log,
+            &tf("Convirtiendo el vídeo de {} a {} (puede tardar unos minutos)…", &[info.video.clone().unwrap_or_else(|| "?".into()), vc.label().to_string()]),
+        );
+        let mut all = vec!["-map", "0:v:0", "-an"];
+        all.extend(args);
+        if ext == "mp4" {
+            all.extend(["-movflags", "+faststart"]);
+        }
+        if let Err(e) = ffmpeg_run(&ffmpeg, src, &all, &tmp, info.duration, log, progress) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+    }
+    let _ = std::fs::remove_file(src);
+    std::fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+/// Make the song's audio file in the chosen format from any audio or video file.
+pub fn extract_audio(input: &Path, ac: ACodec, out_no_ext: &Path, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<PathBuf, String> {
+    let ffmpeg = find_ffmpeg().ok_or("ffmpeg")?;
+    let info = probe(&ffmpeg, input);
+    let out = out_no_ext.with_extension(ac.ext());
+    let mut args = vec!["-map", "0:a:0", "-vn"];
+    let copy = matches!((ac, info.audio.as_deref()), (ACodec::Opus, Some("opus")) | (ACodec::Aac, Some("aac")) | (ACodec::Mp3, Some("mp3")));
+    if copy {
+        args.extend(["-c:a", "copy"]);
+    } else {
+        args.extend(ac.encoder_args(&ffmpeg_encoders(&ffmpeg)));
+    }
+    push_log(log, &tf("Guardando el audio como {}…", &[ac.label().to_string()]));
+    ffmpeg_run(&ffmpeg, input, &args, &out, info.duration, log, progress)?;
+    Ok(out)
+}
+
+/// Decode anything ffmpeg understands to a WAV (used for formats the app can't read itself, like Opus).
+pub fn decode_to_wav(input: &Path, out: &Path) -> Result<(), String> {
+    let ffmpeg = find_ffmpeg().ok_or("ffmpeg")?;
+    let mut c = Command::new(ffmpeg);
+    c.args(["-y", "-hide_banner", "-loglevel", "error", "-i"]).arg(input).args(["-vn", "-c:a", "pcm_s16le", "-ar", "44100"]).arg(out);
+    quiet(&mut c);
+    let o = c.output().map_err(|e| e.to_string())?;
+    if o.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("ffmpeg").to_string())
+    }
+}
+
+/// Download a full ffmpeg (all encoders: x264, x265, VP9, AV1, MP3, AAC, Opus) into the app's folder.
+pub fn install_ffmpeg(log: &Log, progress: &Progress) -> Result<(), String> {
+    let dest = ffmpeg_local_dir();
+    let dl = data_dir().join("ffmpeg-download");
+    let _ = std::fs::remove_dir_all(&dl);
+    std::fs::create_dir_all(&dl).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
+    let rel = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/";
+    let arm = cfg!(target_arch = "aarch64");
+    let urls: Vec<String> = if cfg!(windows) {
+        vec![format!("{rel}ffmpeg-master-latest-{}-gpl.zip", if arm { "winarm64" } else { "win64" })]
+    } else if cfg!(target_os = "macos") {
+        let a = if arm { "arm64" } else { "amd64" };
+        ["ffmpeg", "ffprobe"].iter().map(|n| format!("https://ffmpeg.martin-riedl.de/redirect/latest/macos/{a}/release/{n}.zip")).collect()
+    } else {
+        vec![format!("{rel}ffmpeg-master-latest-{}-gpl.tar.xz", if arm { "linuxarm64" } else { "linux64" })]
+    };
+    let n = urls.len() as f32;
+    for (i, url) in urls.iter().enumerate() {
+        let file = dl.join(url.rsplit('/').next().unwrap_or("ffmpeg.zip"));
+        push_log(log, &tf("Descargando ffmpeg desde {}", &[url.clone()]));
+        let a = 0.05 + 0.8 * i as f32 / n;
+        let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+        c.args(["-L", "--fail", "-o"]).arg(&file).arg(url);
+        run_streaming(c, log, Some((progress, a, a + 0.8 / n))).map_err(|_| t("No se pudo descargar ffmpeg. Comprueba la conexión a internet.").to_string())?;
+        push_log(log, t("Descomprimiendo…"));
+        let mut c = Command::new(if cfg!(windows) { "tar.exe" } else { "tar" });
+        c.arg("-xf").arg(&file).arg("-C").arg(&dl);
+        run_streaming(c, log, None).map_err(|e| tf("No se pudo descomprimir ffmpeg: {}", &[e]))?;
+    }
+    progress.set(0.9);
+    for name in ["ffmpeg", "ffprobe"] {
+        if let Some(found) = find_file(&dl, &exe_name(name)) {
+            let target = dest.join(exe_name(name));
+            std::fs::copy(&found, &target).map_err(|e| e.to_string())?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755));
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dl);
+    progress.set(1.0);
+    if dest.join(exe_name("ffmpeg")).is_file() {
+        Ok(())
+    } else {
+        Err(t("ffmpeg no quedó instalado").to_string())
+    }
+}
+
+#[cfg(test)]
+mod media_tests {
+    use super::*;
+
+    #[test]
+    fn converts_to_every_format() {
+        let Some(ff) = find_ffmpeg() else { return };
+        let dir = std::env::temp_dir().join(format!("usc_media_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log: Log = Default::default();
+        let prog = Progress::new();
+        // a 2-second VP9 video with sound, like YouTube gives
+        let src = dir.join("src.webm");
+        let st = Command::new(&ff)
+            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=2", "-f", "lavfi", "-i", "sine=frequency=440:duration=2"])
+            .args(["-c:v", "libvpx-vp9", "-b:v", "200k", "-c:a", "libopus"])
+            .arg(&src)
+            .status()
+            .unwrap();
+        assert!(st.success());
+        let enc = ffmpeg_encoders(&ff);
+        for vc in [VCodec::Vp9, VCodec::H264, VCodec::Hevc, VCodec::Av1] {
+            if vc.encoder_args(&enc).is_none() {
+                continue;
+            }
+            let copy = dir.join(format!("in-{}.webm", vc.key()));
+            std::fs::copy(&src, &copy).unwrap();
+            let out = convert_video(&copy, vc, Container::Auto, &dir, &format!("T {}", vc.key()), &log, Some((&prog, 0.0, 1.0))).unwrap();
+            let pr = probe(&ff, &out);
+            assert_eq!(pr.video.as_deref(), Some(vc.ffmpeg_name()), "{vc:?}");
+            assert!(pr.audio.is_none(), "video must be silent");
+            assert_eq!(out.extension().unwrap(), vc.default_ext());
+            // and into MKV
+            let copy = dir.join(format!("mk-{}.webm", vc.key()));
+            std::fs::copy(&src, &copy).unwrap();
+            let out = convert_video(&copy, vc, Container::Mkv, &dir, &format!("K {}", vc.key()), &log, None).unwrap();
+            assert_eq!(out.extension().unwrap(), "mkv");
+            assert_eq!(probe(&ff, &out).video.as_deref(), Some(vc.ffmpeg_name()));
+            assert!(!copy.exists() || copy == out);
+            assert!(prog.get() > 0.5, "progress moved for {vc:?}");
+        }
+        // an MKV source kept as it is, then remuxed to MP4
+        let mkv = dir.join("orig.mkv");
+        let st = Command::new(&ff).args(["-y", "-loglevel", "error", "-i"]).arg(&src).args(["-c", "copy"]).arg(&mkv).status().unwrap();
+        assert!(st.success());
+        let out = convert_video(&mkv, VCodec::Original, Container::Mp4, &dir, "O", &log, None).unwrap();
+        assert_eq!(out.extension().unwrap(), "mp4");
+        assert_eq!(probe(&ff, &out).video.as_deref(), Some("vp9"));
+        for ac in ACodec::ALL {
+            let out = extract_audio(&src, ac, &dir.join(format!("A {}", ac.key())), &log, None).unwrap();
+            let pr = probe(&ff, &out);
+            let want = match ac {
+                ACodec::Mp3 => "mp3",
+                ACodec::Aac => "aac",
+                ACodec::Opus => "opus",
+            };
+            assert_eq!(pr.audio.as_deref(), Some(want));
+            let a = crate::audio::load_audio(&out).unwrap();
+            assert!(a.mono.len() as f32 / a.sr as f32 > 1.5, "{ac:?} decodes");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn filters_whisper_inventions() {
+        assert!(is_whisper_hallucination("Subtítulos realizados por la comunidad de Amara.org"));
+        assert!(is_whisper_hallucination("Thanks for watching!"));
+        assert!(!is_whisper_hallucination("Es-ta es u-na can-ción"));
+    }
+}

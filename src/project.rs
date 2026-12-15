@@ -1,0 +1,136 @@
+//! Projects: each song lives in its own folder ("Artist - Title") inside a library folder,
+//! with its .txt, audio, video, cover and vocal/instrumental tracks.
+
+use std::path::{Path, PathBuf};
+
+pub fn default_library() -> PathBuf {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    home.join("UltraStar Creador")
+}
+
+/// UltraStar Deluxe / Vocaluxe / Performous song folders that exist on this computer.
+pub fn detect_song_dirs() -> Vec<PathBuf> {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default();
+    let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    let mut c: Vec<PathBuf> = vec![
+        home.join(".ultrastardx/songs"),
+        home.join(".local/share/ultrastardx/songs"),
+        home.join(".var/app/eu.usdx.UltraStarDeluxe/.ultrastardx/songs"),
+        home.join(".var/app/eu.usdx.UltraStarDeluxe/data/ultrastardx/songs"),
+        home.join("Library/Application Support/UltraStarDeluxe/songs"),
+        home.join(".local/share/performous/songs"),
+        home.join(".local/share/vocaluxe/Songs"),
+        PathBuf::from("/usr/share/ultrastardx/songs"),
+        PathBuf::from("/usr/local/share/ultrastardx/songs"),
+        PathBuf::from("/Applications/UltraStarDeluxe.app/Contents/songs"),
+    ];
+    for k in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(p) = env(k) {
+            c.push(p.join("UltraStar Deluxe").join("songs"));
+            c.push(p.join("Vocaluxe").join("Songs"));
+        }
+    }
+    if let Some(p) = env("APPDATA") {
+        c.push(p.join("ultrastardx").join("songs"));
+    }
+    if let Some(p) = env("USERPROFILE") {
+        c.push(p.join("Documents").join("UltraStar Deluxe").join("songs"));
+    }
+    // writable ones first
+    let mut found: Vec<PathBuf> = c.into_iter().filter(|p| p.is_dir()).collect();
+    found.sort_by_key(|p| std::fs::metadata(p).map(|m| m.permissions().readonly()).unwrap_or(true));
+    found.dedup();
+    found
+}
+
+pub fn safe_name(s: &str) -> String {
+    let s: String = s.chars().map(|c| if "/\\:*?\"<>|".contains(c) { '_' } else { c }).collect();
+    s.trim().trim_matches('.').to_string()
+}
+
+pub fn base_name(artist: &str, title: &str) -> String {
+    let a = if artist.trim().is_empty() { "Artista" } else { artist.trim() };
+    let t = if title.trim().is_empty() { "Canción" } else { title.trim() };
+    safe_name(&format!("{a} - {t}"))
+}
+
+/// A new, unused folder inside the library.
+pub fn new_project_dir(library: &Path, base: &str) -> PathBuf {
+    let mut dir = library.join(base);
+    let mut n = 2;
+    while dir.exists() {
+        dir = library.join(format!("{base} ({n})"));
+        n += 1;
+    }
+    dir
+}
+
+#[derive(Clone, Debug)]
+pub struct SongEntry {
+    pub txt: PathBuf,
+    pub artist: String,
+    pub title: String,
+    pub has_audio: bool,
+    pub has_video: bool,
+    pub notes: usize,
+}
+
+/// Read just enough of a .txt to list it.
+pub fn read_entry(txt: &Path) -> Option<SongEntry> {
+    let bytes = std::fs::read(txt).ok()?;
+    let text = String::from_utf8(bytes.clone()).unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect());
+    if !text.contains("#BPM") && !text.contains("#bpm") {
+        return None;
+    }
+    let dir = txt.parent()?;
+    let (mut artist, mut title, mut audio, mut video) = (String::new(), String::new(), String::new(), String::new());
+    let mut notes = 0;
+    for l in text.lines() {
+        if let Some(r) = l.strip_prefix('#') {
+            if let Some((k, v)) = r.split_once(':') {
+                match k.trim().to_uppercase().as_str() {
+                    "ARTIST" => artist = v.trim().into(),
+                    "TITLE" => title = v.trim().into(),
+                    "MP3" | "AUDIO" => audio = v.trim().into(),
+                    "VIDEO" => video = v.trim().into(),
+                    _ => {}
+                }
+            }
+        } else if l.starts_with([':', '*', 'F', 'R', 'G']) {
+            notes += 1;
+        }
+    }
+    Some(SongEntry {
+        txt: txt.to_path_buf(),
+        artist,
+        title,
+        has_audio: !audio.is_empty() && dir.join(&audio).exists(),
+        has_video: !video.is_empty() && dir.join(&video).exists(),
+        notes,
+    })
+}
+
+/// All UltraStar songs below `root` (a few levels deep, like a song library).
+pub fn scan_library(root: &Path) -> Vec<SongEntry> {
+    let mut out = vec![];
+    scan(root, 0, &mut out);
+    out.sort_by(|a, b| a.artist.to_lowercase().cmp(&b.artist.to_lowercase()).then(a.title.to_lowercase().cmp(&b.title.to_lowercase())));
+    out
+}
+
+fn scan(dir: &Path, depth: usize, out: &mut Vec<SongEntry>) {
+    if depth > 3 || out.len() > 5000 {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            scan(&p, depth + 1, out);
+        } else if p.extension().map(|x| x.eq_ignore_ascii_case("txt")).unwrap_or(false) {
+            if let Some(s) = read_entry(&p) {
+                out.push(s);
+            }
+        }
+    }
+}

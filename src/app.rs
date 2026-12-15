@@ -1,0 +1,1833 @@
+use crate::analysis::{self, AnalysisResult, AnalysisSettings, Progress};
+use crate::audio::{self, AudioData};
+use crate::player::Player;
+use crate::song::{self, FormatVersion, Note, NoteKind, Song, SyllableLang};
+use crate::tools::{self, Word};
+use crate::i18n::{t, tf};
+use crate::theme::{Theme, ThemeId};
+use crate::config::Config;
+use egui::{Color32, Key, Pos2, Vec2};
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::Arc;
+use std::time::Instant;
+
+mod editor;
+mod assist;
+mod extras;
+mod timing;
+mod history;
+mod quality;
+mod syllables;
+mod safety;
+mod fixes;
+pub(crate) use extras::MidiImport;
+mod home;
+mod listen;
+pub(crate) use assist::AutoRun;
+pub(crate) use listen::{Audition, Listen, Timbre};
+mod ui;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Screen {
+    Home,
+    Editor,
+}
+
+// ---------------------------------------------------------------- colours
+
+const NOTE_BLUE: Color32 = Color32::from_rgb(64, 156, 255);
+const NOTE_P2: Color32 = Color32::from_rgb(178, 110, 255);
+const GOLD: Color32 = Color32::from_rgb(255, 200, 40);
+const FREE: Color32 = Color32::from_rgb(140, 146, 160);
+const RAP: Color32 = Color32::from_rgb(60, 200, 140);
+const RAPG: Color32 = Color32::from_rgb(255, 150, 50);
+const PITCH_CURVE: Color32 = Color32::from_rgb(255, 140, 60);
+
+fn note_color(n: &Note) -> Color32 {
+    match n.kind {
+        NoteKind::Normal => {
+            if n.player == 1 {
+                NOTE_P2
+            } else {
+                NOTE_BLUE
+            }
+        }
+        NoteKind::Golden => GOLD,
+        NoteKind::Freestyle => FREE,
+        NoteKind::Rap => RAP,
+        NoteKind::RapGolden => RAPG,
+    }
+}
+
+fn fmt_time(t: f64) -> String {
+    let t = t.max(0.0);
+    let m = (t / 60.0) as u32;
+    let s = t - m as f64 * 60.0;
+    format!("{:02}:{:05.2}", m, s)
+}
+
+// ---------------------------------------------------------------- state
+
+enum JobMsg {
+    Audio(Result<AudioData, String>),
+    Vocal(Result<AudioData, String>),
+    Separated(Result<(AudioData, Option<AudioData>), String>),
+    Install(Result<(), String>),
+    YtInstall(Result<(), String>),
+    Lead(Result<(AudioData, Option<AudioData>), String>),
+    KaraokeInstall(Result<(), String>),
+    FfInstall(Result<(), String>),
+    YtDone(Result<(PathBuf, tools::YtInfo, tools::YtFiles), String>),
+    NewProject(Result<(PathBuf, PathBuf, Option<PathBuf>, String, String), String>),
+    Analysis(AnalysisResult),
+    Whisper(Result<(Vec<String>, Vec<Word>), String>),
+    GapTrack(analysis::PitchTrack),
+    Duet(Result<(Vec<Note>, Vec<Note>), String>),
+    LibScan(Vec<quality::LibRow>),
+}
+
+struct Job {
+    rx: Receiver<JobMsg>,
+    progress: Arc<Progress>,
+    label: &'static str,
+    started: Instant,
+}
+
+#[derive(Clone, Copy)]
+struct View {
+    scroll_beat: f64,
+    px_per_beat: f32,
+    /// MIDI at the top edge of the roll
+    pitch_top: f32,
+    px_per_semi: f32,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum DragMode {
+    Move,
+    ResizeL,
+    ResizeR,
+    Seek,
+    Box,
+}
+
+struct Drag {
+    mode: DragMode,
+    origin: Pos2,
+    origin_beat: f64,
+    origin_midi: f32,
+    orig: Vec<(usize, Note)>,
+}
+
+pub struct App {
+    song: Song,
+    audio: Option<Arc<AudioData>>,
+    vocal: Option<Arc<AudioData>>,
+    use_vocal: bool,
+    listen_vocal: bool,
+    analysis: Option<AnalysisResult>,
+    settings: AnalysisSettings,
+    tempo_override_on: bool,
+    tempo_override_val: f64,
+    auto_analyze: bool,
+    skip_analyze_once: bool,
+    auto_assign: bool,
+    lyrics: String,
+    syl_lang: SyllableLang,
+    whisper_model: String,
+    whisper_words: Vec<Word>,
+    has_whisper: bool,
+    has_demucs: bool,
+    instrumental: Option<Arc<AudioData>>,
+    sep_ai: bool,
+    sep_strength: f32,
+    demucs_model: String,
+    tool_log: tools::Log,
+    show_tools: bool,
+    show_log: bool,
+    th: Theme,
+    theme_id: ThemeId,
+    screen: Screen,
+    step: usize,
+    library: PathBuf,
+    library_list: Option<Vec<crate::project::SongEntry>>,
+    library_filter: String,
+    recents: Vec<PathBuf>,
+    project_dir: Option<PathBuf>,
+    yt_url: String,
+    yt_video: bool,
+    yt_cover: bool,
+    has_ytdlp: bool,
+    has_ffmpeg: bool,
+    /// Video formats the installed ffmpeg can't make.
+    ff_missing: Vec<tools::VCodec>,
+    pub(crate) media: tools::MediaOpts,
+    config: Config,
+    selected: BTreeSet<usize>,
+    history: history::History,
+    checks: quality::CheckState,
+    duet: quality::DuetSetup,
+    libcheck: quality::LibCheck,
+    player: Player,
+    vol_audio: f32,
+    vol_notes: f32,
+    vol_click: f32,
+    vol_voice: f32,
+    vol_backing: f32,
+    /// Backing vocals / choirs split from the voice.
+    backing: Option<Arc<AudioData>>,
+    /// The voice with choirs, kept to go back to it.
+    voice_full: Option<Arc<AudioData>>,
+    lead_ai: bool,
+    lead_strength: f32,
+    karaoke_model: String,
+    has_karaoke: bool,
+    auto: Option<AutoRun>,
+    auto_choirs: bool,
+    auto_lyrics: bool,
+    auto_on_create: bool,
+    pending_auto: bool,
+    show_manual: bool,
+    midi_import: Option<MidiImport>,
+    mic: Option<crate::mic::Mic>,
+    /// What the microphone heard while playing: (song time, MIDI pitch), in time order.
+    sing: Vec<(f64, f32)>,
+    mic_latency_ms: f32,
+    sing_tolerance: f32,
+    mic_level: f32,
+    mic_now: Option<f32>,
+    ultrastar_dir: Option<PathBuf>,
+    preview: bool,
+    preview_tex: Option<(PathBuf, egui::TextureHandle)>,
+    tour: Option<usize>,
+    anchors: std::collections::HashMap<&'static str, egui::Rect>,
+    manual_chapter: usize,
+    timbre: Timbre,
+    tone_octave: i32,
+    stereo_split: bool,
+    pre_roll: f32,
+    show_mixer: bool,
+    lyric_shift_phrase: bool,
+    safety: safety::Safety,
+    brush: bool,
+    show_words: bool,
+    phrase_review: fixes::PhraseReview,
+    audition: Option<Audition>,
+    audition_loop: bool,
+    audition_on_change: bool,
+    last_listen: Listen,
+    follow: bool,
+    view: View,
+    fit_pending: bool,
+    drag: Option<Drag>,
+    job: Option<Job>,
+    status: String,
+    txt_path: Option<PathBuf>,
+    cover_src: Option<PathBuf>,
+    background_src: Option<PathBuf>,
+    video_src: Option<PathBuf>,
+    format: FormatVersion,
+    tap_mode: bool,
+    tap_start: Option<f64>,
+    tap_index: usize,
+    tempo_taps: Vec<Instant>,
+    active_player: u8,
+    ctx_note: Option<usize>,
+    screenshot: Option<PathBuf>,
+    frames: u32,
+    shot_sent: bool,
+    dirty: bool,
+    show_help: bool,
+    bpm_edit: f64,
+    inspector_undo_for: Option<usize>,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext, screenshot: Option<PathBuf>, open: Option<PathBuf>) -> App {
+        let config = Config::load();
+        crate::i18n::set_lang(config.get("idioma").and_then(crate::i18n::lang_from_code).unwrap_or_else(crate::i18n::system_lang));
+        let theme_id = ThemeId::from_key(config.get("tema").unwrap_or("dark"));
+        let th = crate::theme::theme(theme_id);
+        crate::theme::apply(&cc.egui_ctx, &th);
+        cc.egui_ctx.style_mut(|s| {
+            s.spacing.item_spacing = Vec2::new(8.0, 6.0);
+            s.spacing.button_padding = Vec2::new(8.0, 4.0);
+        });
+
+        let mut app = App {
+            song: Song::default(),
+            audio: None,
+            vocal: None,
+            use_vocal: true,
+            listen_vocal: false,
+            analysis: None,
+            settings: AnalysisSettings { strictness: config.get_f32("filtro_notas", 0.4), ..AnalysisSettings::default() },
+            tempo_override_on: false,
+            tempo_override_val: 120.0,
+            auto_analyze: matches!(config.get("al_abrir"), Some("todo") | Some("notas")),
+            skip_analyze_once: false,
+            auto_assign: true,
+            lyrics: String::new(),
+            syl_lang: SyllableLang::Spanish,
+            whisper_model: config.get("modelo_whisper").unwrap_or("small").to_string(),
+            whisper_words: vec![],
+            has_whisper: tools::find_tool("whisper").is_some(),
+            has_demucs: tools::find_tool("demucs").is_some(),
+            instrumental: None,
+            sep_ai: tools::find_tool("demucs").is_some(),
+            sep_strength: config.get_f32("fuerza_aislado", 0.5),
+            demucs_model: config.get("modelo_demucs").unwrap_or("htdemucs").to_string(),
+            tool_log: Arc::new(std::sync::Mutex::new(vec![])),
+            show_tools: false,
+            show_log: false,
+            th,
+            theme_id,
+            screen: Screen::Home,
+            step: 0,
+            library: config.get("biblioteca").map(PathBuf::from).unwrap_or_else(crate::project::default_library),
+            library_list: None,
+            library_filter: String::new(),
+            recents: config
+                .get("recientes")
+                .map(|r| r.split('|').filter(|x| !x.is_empty()).map(PathBuf::from).filter(|p| p.exists()).collect())
+                .unwrap_or_default(),
+            project_dir: None,
+            yt_url: String::new(),
+            yt_video: true,
+            yt_cover: true,
+            has_ytdlp: tools::find_ytdlp().is_some(),
+            has_ffmpeg: tools::has_ffmpeg(),
+            ff_missing: tools::missing_encoders(),
+            media: tools::MediaOpts {
+                vcodec: tools::VCodec::from_key(config.get("formato_video").unwrap_or("h264")),
+                container: tools::Container::from_key(config.get("contenedor_video").unwrap_or("auto")),
+                acodec: tools::ACodec::from_key(config.get("formato_audio").unwrap_or("mp3")),
+                max_height: config.get("altura_video").and_then(|h| h.parse().ok()).unwrap_or(1080),
+            },
+            selected: BTreeSet::new(),
+            history: Default::default(),
+            checks: Default::default(),
+            duet: Default::default(),
+            libcheck: Default::default(),
+            player: Player::default(),
+            vol_audio: config.get_f32("vol_cancion", 0.9),
+            vol_notes: config.get_f32("vol_tonos", 0.35),
+            vol_click: config.get_f32("vol_clic", 0.0),
+            vol_voice: config.get_f32("vol_voz", 0.0),
+            vol_backing: config.get_f32("vol_coros", 0.0),
+            backing: None,
+            voice_full: None,
+            lead_ai: config.get("coros_ia") == Some("1"),
+            lead_strength: config.get_f32("fuerza_coros", 0.5),
+            karaoke_model: config.get("modelo_coros").unwrap_or(tools::KARAOKE_MODELS[0].0).to_string(),
+            has_karaoke: tools::find_tool("audio-separator").is_some(),
+            auto: None,
+            auto_choirs: config.get("auto_coros") != Some("0"),
+            auto_lyrics: config.get("auto_letra") != Some("0"),
+            auto_on_create: config.get("al_abrir") == Some("todo"),
+            pending_auto: false,
+            show_manual: false,
+            midi_import: None,
+            mic: None,
+            sing: vec![],
+            mic_latency_ms: config.get_f32("retardo_micro", 120.0),
+            sing_tolerance: config.get_f32("tolerancia_canto", 1.0),
+            mic_level: -90.0,
+            mic_now: None,
+            ultrastar_dir: config.get("carpeta_ultrastar").filter(|s| !s.is_empty()).map(PathBuf::from),
+            preview: false,
+            preview_tex: None,
+            tour: if config.get("recorrido_visto") == Some("1") || screenshot.is_some() { None } else { Some(0) },
+            anchors: Default::default(),
+            manual_chapter: 0,
+            timbre: Timbre::from_key(config.get("sonido_tonos").unwrap_or("organo")),
+            tone_octave: config.get("octava_tonos").and_then(|v| v.parse().ok()).unwrap_or(0),
+            stereo_split: config.get("estereo_separado") == Some("1"),
+            pre_roll: config.get_f32("antes_de_nota", 0.5),
+            show_mixer: config.get("mezcla_abierta") == Some("1"),
+            lyric_shift_phrase: false,
+            brush: false,
+            show_words: true,
+            phrase_review: Default::default(),
+            safety: safety::Safety { recovery: if screenshot.is_none() { safety::find_recovery() } else { None }, ..Default::default() },
+            audition: None,
+            audition_loop: false,
+            audition_on_change: true,
+            last_listen: Listen::Both,
+            follow: true,
+            view: View { scroll_beat: -8.0, px_per_beat: 14.0, pitch_top: 80.0, px_per_semi: 14.0 },
+            fit_pending: true,
+            drag: None,
+            job: None,
+            status: t("Listo").into(),
+            txt_path: None,
+            cover_src: None,
+            background_src: None,
+            video_src: None,
+            format: FormatVersion::Classic,
+            tap_mode: false,
+            tap_start: None,
+            tap_index: 0,
+            tempo_taps: vec![],
+            active_player: 0,
+            ctx_note: None,
+            screenshot,
+            frames: 0,
+            shot_sent: false,
+            dirty: false,
+            show_help: false,
+            bpm_edit: 300.0,
+            inspector_undo_for: None,
+            config,
+        };
+        match open {
+            Some(p) if p.extension().map(|e| e.eq_ignore_ascii_case("txt")).unwrap_or(false) => app.open_txt_path(p),
+            Some(p) if p.extension().map(|e| ["mid", "midi", "kar"].iter().any(|x| e.eq_ignore_ascii_case(x))).unwrap_or(false) => app.open_midi(p),
+            Some(p) => app.start_load_audio(p),
+            None => {}
+        }
+        app
+    }
+
+    // ------------------------------------------------------------ jobs
+
+    fn busy(&self) -> bool {
+        self.job.is_some()
+    }
+
+    fn spawn_job<F>(&mut self, label: &'static str, f: F)
+    where
+        F: FnOnce(&Progress) -> JobMsg + Send + 'static,
+    {
+        let (tx, rx) = channel();
+        let progress = Progress::new();
+        let p2 = progress.clone();
+        std::thread::spawn(move || {
+            let msg = f(&p2);
+            let _ = tx.send(msg);
+        });
+        self.job = Some(Job { rx, progress, label, started: Instant::now() });
+        self.status = format!("{label}…");
+    }
+
+    fn poll_job(&mut self) {
+        let msg = match &self.job {
+            Some(j) => match j.rx.try_recv() {
+                Ok(m) => m,
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(_) => {
+                    self.job = None;
+                    self.status = t("La tarea se interrumpió").into();
+                    return;
+                }
+            },
+            None => return,
+        };
+        self.job = None;
+        match msg {
+            JobMsg::Audio(Ok(a)) => {
+                let name = a.file_name();
+                let from_txt = self.skip_analyze_once;
+                if !from_txt {
+                    self.song.audio_file = name.clone();
+                    if self.song.title.is_empty() || self.song.title == t("Canción de ejemplo") {
+                        let stem = name.rsplit_once('.').map(|x| x.0).unwrap_or(&name).to_string();
+                        if let Some((ar, ti)) = stem.split_once(" - ") {
+                            self.song.artist = ar.trim().into();
+                            self.song.title = ti.trim().into();
+                        } else {
+                            self.song.title = stem;
+                            if self.song.artist == "Craft Anything" {
+                                self.song.artist.clear();
+                            }
+                        }
+                    }
+                }
+                self.status = tf("Audio cargado: {} ({}, {} Hz)", &[(name).to_string(), (fmt_time(a.duration())).to_string(), (a.sr).to_string()]);
+                self.audio = Some(Arc::new(a));
+                self.vocal = None;
+                self.voice_full = None;
+                self.backing = None;
+                self.instrumental = None;
+                self.analysis = None;
+                self.player.stop();
+                if self.pending_auto && !from_txt {
+                    self.pending_auto = false;
+                    self.start_auto();
+                } else if self.auto_analyze && !from_txt {
+                    self.start_analysis();
+                }
+                self.pending_auto = false;
+                self.skip_analyze_once = false;
+            }
+            JobMsg::Audio(Err(e)) | JobMsg::Vocal(Err(e)) => {
+                self.skip_analyze_once = false;
+                self.pending_auto = false;
+                self.auto_failed();
+                self.status = tf("Error: {}", &[(e).to_string()])
+            }
+            JobMsg::Separated(Ok((v, inst))) => {
+                self.status = t("Voz aislada. Se usará al analizar; pulsa «Analizar audio».").into();
+                self.vocal = Some(Arc::new(v));
+                self.instrumental = inst.map(Arc::new);
+                self.voice_full = None;
+                self.backing = None;
+                self.use_vocal = true;
+                if self.auto.is_some() {
+                    self.auto_next();
+                } else if self.auto_analyze {
+                    self.start_analysis();
+                }
+            }
+            JobMsg::Separated(Err(e)) => {
+                self.status = tf("Error: {}", &[(e).to_string()]);
+                self.show_log = true;
+                self.auto_failed();
+            }
+            JobMsg::Lead(Ok((lead, backing))) => {
+                self.lead_done(lead, backing);
+                if self.auto.is_some() {
+                    self.auto_next();
+                } else if self.auto_analyze {
+                    self.start_analysis();
+                }
+            }
+            JobMsg::Lead(Err(e)) => {
+                self.status = tf("Error: {}", &[(e).to_string()]);
+                self.show_log = true;
+                // the automatic mode can go on with the full voice
+                if self.auto.is_some() {
+                    self.auto_next();
+                }
+            }
+            JobMsg::KaraokeInstall(r) => {
+                self.has_karaoke = tools::find_tool("audio-separator").is_some();
+                match r {
+                    Ok(()) => {
+                        self.lead_ai = true;
+                        self.status = t("Separador de coros instalado").into();
+                    }
+                    Err(e) => {
+                        self.status = tf("Error: {}", &[(e).to_string()]);
+                        self.show_log = true;
+                    }
+                }
+            }
+            JobMsg::YtInstall(r) => {
+                self.has_ytdlp = tools::find_ytdlp().is_some();
+                match r {
+                    Ok(()) => self.status = t("yt-dlp instalado: ya puedes crear proyectos desde YouTube").into(),
+                    Err(e) => {
+                        self.status = format!("Error: {e}");
+                        self.show_log = true;
+                    }
+                }
+            }
+            JobMsg::FfInstall(r) => {
+                self.has_ffmpeg = tools::has_ffmpeg();
+                self.ff_missing = tools::missing_encoders();
+                match r {
+                    Ok(()) => self.status = t("ffmpeg instalado: ya se pueden convertir el vídeo y el audio a cualquier formato").into(),
+                    Err(e) => {
+                        self.status = format!("Error: {e}");
+                        self.show_log = true;
+                    }
+                }
+            }
+            JobMsg::YtDone(Ok((dir, info, files))) => {
+                let audio = files.audio.clone().unwrap();
+                self.setup_new_project(dir, &info.artist, &info.title, audio, files.video.clone(), files.cover.clone());
+                self.song.year = info.year;
+            }
+            JobMsg::YtDone(Err(e)) | JobMsg::NewProject(Err(e)) => {
+                self.status = format!("Error: {e}");
+                self.show_log = true;
+            }
+            JobMsg::NewProject(Ok((dir, audio, video, artist, title))) => {
+                self.setup_new_project(dir, &artist, &title, audio, video, None);
+            }
+            JobMsg::Install(r) => {
+                self.has_whisper = tools::find_tool("whisper").is_some();
+                self.has_demucs = tools::find_tool("demucs").is_some();
+                self.has_karaoke = tools::find_tool("audio-separator").is_some();
+                match r {
+                    Ok(()) => {
+                        self.sep_ai = true;
+                        self.status = t("Herramientas de IA instaladas: ya puedes aislar la voz con Demucs y transcribir con Whisper").into();
+                    }
+                    Err(e) => {
+                        self.status = tf("Error: {}", &[(e).to_string()]);
+                        self.show_tools = true;
+                    }
+                }
+            }
+            JobMsg::Vocal(Ok(v)) => {
+                self.status = t("Voz separada. Pulsa «Analizar audio» para usarla.").into();
+                self.voice_full = None;
+                self.backing = None;
+                self.vocal = Some(Arc::new(v));
+                self.use_vocal = true;
+            }
+            JobMsg::Analysis(res) => {
+                self.push_undo();
+                self.song.bpm = (res.bpm * 100.0).round() / 100.0;
+                self.bpm_edit = self.song.bpm;
+                self.song.gap = res.gap_ms.round();
+                let p = self.active_player;
+                self.song.notes.retain(|n| n.player != p);
+                for mut n in res.notes.clone() {
+                    n.player = p;
+                    self.song.notes.push(n);
+                }
+                self.song.sort_notes();
+                self.selected.clear();
+                let count = res.notes.len();
+                let msg = tf("Análisis listo: {} notas · tempo {} · #BPM {} · GAP {} ms · tonalidad {}", &[(count).to_string(), format!("{:.1}", res.tempo), format!("{:.2}", self.song.bpm), (self.song.gap).to_string(), (res.key_name).to_string()]);
+                self.analysis = Some(res);
+                if self.auto_assign && !self.lyrics.trim().is_empty() {
+                    self.assign_lyrics(false);
+                }
+                self.status = msg;
+                self.fit_pending = true;
+                self.dirty = true;
+                if self.auto.is_some() {
+                    self.auto_next();
+                }
+            }
+            JobMsg::Whisper(Ok((lines, words))) => {
+                let text = lines.join("\n");
+                self.lyrics = song::hyphenate_text(&text, self.syl_lang);
+                self.status = tf("Letra transcrita: {} líneas, {} palabras con tiempo", &[(lines.len()).to_string(), (words.len()).to_string()]);
+                self.whisper_words = words;
+                if self.auto.is_some() {
+                    self.auto_next();
+                }
+            }
+            JobMsg::GapTrack(track) => self.gap_from_track(&track),
+            JobMsg::Duet(r) => self.duet_done(r),
+            JobMsg::LibScan(rows) => self.lib_scan_done(rows),
+            JobMsg::Whisper(Err(e)) => {
+                self.status = tf("Error: {}", &[(e).to_string()]);
+                self.show_log = true;
+                // keep going without lyrics
+                if self.auto.is_some() {
+                    self.auto_next();
+                }
+            }
+        }
+    }
+
+    fn load_demo(&mut self) {
+        let demo = audio::make_demo();
+        self.song = Song::default();
+        self.reset_history();
+        self.song.title = t("Canción de ejemplo").into();
+        self.song.artist = t("Craft Anything").into();
+        self.song.audio_file = "ejemplo.wav".into();
+        self.song.genre = t("Pop").into();
+        self.song.year = "2026".into();
+        self.lyrics = demo.lyrics;
+        self.audio = Some(Arc::new(demo.audio));
+        self.vocal = None;
+        self.txt_path = None;
+        self.start_analysis();
+    }
+
+    fn start_load_audio(&mut self, path: PathBuf) {
+        self.screen = Screen::Editor;
+        self.spawn_job("Cargando audio", move |p| {
+            p.set(0.3);
+            JobMsg::Audio(audio::load_audio(&path))
+        });
+    }
+
+    fn start_isolation(&mut self) {
+        let Some(a) = self.audio.clone() else {
+            self.status = t("Primero abre un audio").into();
+            return;
+        };
+        if self.sep_ai {
+            let Some(path) = a.path.clone().or_else(|| {
+                let p = std::env::temp_dir().join("ultrastar_creador_mezcla.wav");
+                audio::write_wav(&p, &a.mono, a.sr).ok().map(|_| p)
+            }) else {
+                return;
+            };
+            let model = self.demucs_model.clone();
+            let log = self.tool_log.clone();
+            self.spawn_job(t("Aislando la voz con IA (Demucs)"), move |p| {
+                let r = tools::demucs(&path, &model, &log, p).and_then(|(v, i)| {
+                    let va = audio::load_audio(&v)?;
+                    let ia = i.and_then(|i| audio::load_audio(&i).ok());
+                    Ok((va, ia))
+                });
+                JobMsg::Separated(r)
+            });
+        } else {
+            let strength = self.sep_strength;
+            self.spawn_job(t("Aislando la voz (rápido)"), move |p| {
+                let (v, i) = crate::separate::isolate_vocals(&a.channels, a.sr, strength, p);
+                let sr = crate::separate::SEP_SR;
+                JobMsg::Separated(Ok((AudioData::from_channels(sr, vec![v], None), Some(AudioData::from_channels(sr, vec![i], None)))))
+            });
+        }
+    }
+
+    fn add_recent(&mut self, p: PathBuf) {
+        self.recents.retain(|x| *x != p);
+        self.recents.insert(0, p);
+        self.recents.truncate(8);
+        self.save_config();
+    }
+
+    /// In a project, the isolated vocals and instrumental are saved next to the .txt.
+    fn write_project_tracks(&mut self) {
+        let Some(dir) = self.project_dir.clone() else { return };
+        let base = self.default_name();
+        for (track, vocal) in [(self.vocal.clone(), true), (self.instrumental.clone(), false)] {
+            let Some(tr) = track else { continue };
+            let current = if vocal { &self.song.vocals_file } else { &self.song.instrumental_file };
+            if !current.is_empty() && dir.join(current).exists() {
+                continue;
+            }
+            let name = format!("{} {}.wav", base, if vocal { "[VOC]" } else { "[INSTR]" });
+            if audio::write_wav(&dir.join(&name), &tr.mono, tr.sr).is_ok() {
+                if vocal {
+                    self.song.vocals_file = name;
+                } else {
+                    self.song.instrumental_file = name;
+                }
+            }
+        }
+    }
+
+    fn file_name_of(p: &std::path::Path) -> String {
+        p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
+    }
+
+    fn setup_new_project(&mut self, dir: PathBuf, artist: &str, title: &str, audio_path: PathBuf, video: Option<PathBuf>, cover: Option<PathBuf>) {
+        self.player.stop();
+        self.song = Song::default();
+        self.reset_history();
+        self.song.artist = artist.to_string();
+        self.song.title = title.to_string();
+        self.song.creator = String::new();
+        self.song.audio_file = Self::file_name_of(&audio_path);
+        if let Some(v) = &video {
+            self.song.video = Self::file_name_of(v);
+        }
+        if let Some(c) = &cover {
+            self.song.cover = Self::file_name_of(c);
+        }
+        self.video_src = video;
+        self.cover_src = cover;
+        self.background_src = None;
+        self.lyrics.clear();
+        self.whisper_words.clear();
+        self.vocal = None;
+        self.instrumental = None;
+        self.analysis = None;
+        self.selected.clear();
+        self.project_dir = Some(dir.clone());
+        let txt = dir.join(format!("{}.txt", self.default_name()));
+        let _ = std::fs::write(&txt, self.song.to_txt(self.format));
+        self.txt_path = Some(txt.clone());
+        self.add_recent(txt);
+        self.library_list = None;
+        self.screen = Screen::Editor;
+        self.step = 0;
+        self.pending_auto = self.auto_on_create;
+        self.start_load_audio(audio_path);
+        self.status = tf("Proyecto creado en {}", &[dir.display().to_string()]);
+    }
+
+    fn new_project_from_file(&mut self) {
+        let Some(src) = rfd::FileDialog::new()
+            .set_title(t("Elige el audio o vídeo de la canción"))
+            .add_filter("Audio / vídeo", &["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "mov", "avi"])
+            .pick_file()
+        else {
+            return;
+        };
+        let library = self.library.clone();
+        let log = self.tool_log.clone();
+        let opts = self.media;
+        self.spawn_job(t("Creando el proyecto"), move |p| {
+            let r = (|| -> Result<(PathBuf, PathBuf, Option<PathBuf>, String, String), String> {
+                let stem = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                let (artist, title) = match stem.split_once(" - ") {
+                    Some((a, b)) => (a.trim().to_string(), b.trim().to_string()),
+                    None => (String::new(), stem.trim().to_string()),
+                };
+                let base = crate::project::base_name(&artist, &title);
+                let dir = crate::project::new_project_dir(&library, &base);
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                let ext = src.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+                let is_video = ["mp4", "webm", "mkv", "mov", "avi"].contains(&ext.as_str());
+                p.set(0.3);
+                if is_video && tools::has_ffmpeg() {
+                    let copy = dir.join(format!("{base} [VIDEO-src].{ext}"));
+                    std::fs::copy(&src, &copy).map_err(|e| e.to_string())?;
+                    let audio = tools::extract_audio(&copy, opts.acodec, &dir.join(&base), &log, Some((p, 0.3, 0.45)))?;
+                    let video = match tools::convert_video(&copy, opts.vcodec, opts.container, &dir, &base, &log, Some((p, 0.45, 0.98))) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            tools::push_log(&log, &tf("No se pudo convertir el vídeo: {}", &[e]));
+                            tools::convert_video(&copy, tools::VCodec::Original, tools::Container::Auto, &dir, &base, &log, None)?
+                        }
+                    };
+                    Ok((dir, audio, Some(video), artist, title))
+                } else {
+                    let audio = dir.join(format!("{base}.{ext}"));
+                    std::fs::copy(&src, &audio).map_err(|e| e.to_string())?;
+                    Ok((dir, audio, None, artist, title))
+                }
+            })();
+            JobMsg::NewProject(r)
+        });
+    }
+
+    fn new_project_from_youtube(&mut self) {
+        let url = self.yt_url.trim().to_string();
+        let (video, cover) = (self.yt_video, self.yt_cover);
+        let opts = self.media;
+        let library = self.library.clone();
+        let log = self.tool_log.clone();
+        self.spawn_job(t("Descargando de YouTube"), move |p| {
+            let r = (|| {
+                p.set(0.01);
+                let info = tools::yt_info(&url)?;
+                let base = crate::project::base_name(&info.artist, &info.title);
+                let dir = crate::project::new_project_dir(&library, &base);
+                let files = tools::yt_download(&url, &dir, &base, video, cover, opts, &log, p)?;
+                Ok((dir, info, files))
+            })();
+            JobMsg::YtDone(r)
+        });
+    }
+
+    fn start_install_ytdlp(&mut self) {
+        let log = self.tool_log.clone();
+        self.spawn_job(t("Instalando yt-dlp"), move |p| JobMsg::YtInstall(tools::install_ytdlp(&log, p)));
+    }
+
+    fn start_install_ffmpeg(&mut self) {
+        let log = self.tool_log.clone();
+        self.spawn_job(t("Instalando ffmpeg"), move |p| JobMsg::FfInstall(tools::install_ffmpeg(&log, p)));
+    }
+
+    fn go_home(&mut self) {
+        self.player.pause();
+        self.library_list = None;
+        self.screen = Screen::Home;
+    }
+
+    fn start_install(&mut self) {
+        if self.busy() {
+            return;
+        }
+        let log = self.tool_log.clone();
+        self.show_log = true;
+        self.spawn_job(t("Instalando Demucs y Whisper"), move |p| JobMsg::Install(tools::install_ai_tools(&log, p)));
+    }
+
+    fn start_whisper(&mut self) {
+        // prefer the isolated voice: far better transcription
+        let src = if self.use_vocal { self.vocal.clone() } else { None }.or_else(|| self.audio.clone());
+        let Some(a) = src else { return };
+        let path = match &a.path {
+            Some(p) => p.clone(),
+            None => {
+                let p = std::env::temp_dir().join("ultrastar_creador_voz.wav");
+                if audio::write_wav(&p, &a.mono, a.sr).is_err() {
+                    return;
+                }
+                p
+            }
+        };
+        let model = self.whisper_model.clone();
+        let lang = self.song.language.clone();
+        let log = self.tool_log.clone();
+        self.spawn_job(t("Transcribiendo la letra con Whisper"), move |pr| JobMsg::Whisper(tools::whisper(&path, &model, &lang, &log, pr)));
+    }
+
+    fn save_track(&mut self, vocal: bool) {
+        let track = if vocal { self.vocal.clone() } else { self.instrumental.clone() };
+        let Some(a) = track else { return };
+        let base = self.default_name();
+        let name = if vocal { format!("{base} [VOC].wav") } else { format!("{base} [INSTR].wav") };
+        if let Some(p) = rfd::FileDialog::new().set_file_name(name).add_filter("WAV", &["wav"]).save_file() {
+            match audio::write_wav(&p, &a.mono, a.sr) {
+                Ok(_) => self.status = tf("Guardado: {}", &[p.display().to_string()]),
+                Err(e) => self.status = tf("Error: {}", &[(e).to_string()]),
+            }
+        }
+    }
+
+    fn save_config(&mut self) {
+        let lang = crate::i18n::LANGS[crate::i18n::lang()].0;
+        self.config.set("idioma", lang);
+        self.config.set("tema", self.theme_id.key());
+        self.config.set("modelo_whisper", &self.whisper_model);
+        self.config.set("modelo_demucs", &self.demucs_model);
+        self.config.set("fuerza_aislado", self.sep_strength);
+        self.config.set("biblioteca", self.library.display());
+        self.config.set("vol_cancion", self.vol_audio);
+        self.config.set("vol_tonos", self.vol_notes);
+        self.config.set("vol_clic", self.vol_click);
+        self.config.set("vol_voz", self.vol_voice);
+        self.config.set("vol_coros", self.vol_backing);
+        self.config.set("retardo_micro", self.mic_latency_ms);
+        self.config.set("tolerancia_canto", self.sing_tolerance);
+        self.config.set("carpeta_ultrastar", self.ultrastar_dir.as_ref().map(|p| p.display().to_string()).unwrap_or_default());
+        self.config.set("coros_ia", if self.lead_ai { "1" } else { "0" });
+        self.config.set("fuerza_coros", self.lead_strength);
+        self.config.set("modelo_coros", &self.karaoke_model);
+        self.config.set("auto_coros", if self.auto_choirs { "1" } else { "0" });
+        self.config.set("auto_letra", if self.auto_lyrics { "1" } else { "0" });
+        self.config.set("auto_al_crear", if self.auto_on_create { "1" } else { "0" });
+        self.config.set("al_abrir", if self.auto_on_create { "todo" } else if self.auto_analyze { "notas" } else { "nada" });
+        self.config.set("filtro_notas", self.settings.strictness);
+        self.config.set("mezcla_abierta", if self.show_mixer { "1" } else { "0" });
+        self.config.set("sonido_tonos", self.timbre.key());
+        self.config.set("octava_tonos", self.tone_octave);
+        self.config.set("estereo_separado", if self.stereo_split { "1" } else { "0" });
+        self.config.set("antes_de_nota", self.pre_roll);
+        self.config.set("formato_video", self.media.vcodec.key());
+        self.config.set("contenedor_video", self.media.container.key());
+        self.config.set("formato_audio", self.media.acodec.key());
+        self.config.set("altura_video", self.media.max_height);
+        self.config.set("recientes", self.recents.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("|"));
+        self.config.save();
+    }
+
+    fn set_theme(&mut self, ctx: &egui::Context, id: ThemeId) {
+        self.theme_id = id;
+        self.th = crate::theme::theme(id);
+        crate::theme::apply(ctx, &self.th);
+        self.save_config();
+    }
+
+    fn start_analysis(&mut self) {
+        let Some(a) = self.audio.clone() else {
+            self.status = t("Primero abre un audio").into();
+            return;
+        };
+        let v = if self.use_vocal { self.vocal.clone() } else { None };
+        let mut s = self.settings.clone();
+        s.tempo_override = if self.tempo_override_on { Some(self.tempo_override_val) } else { None };
+        self.spawn_job(t("Analizando tonos y ritmo"), move |p| {
+            let res = analysis::analyze(&a.channels, a.sr, v.as_ref().map(|v| (&v.channels[..], v.sr)), &s, p);
+            JobMsg::Analysis(res)
+        });
+    }
+
+    fn requantize(&mut self) {
+        let Some(res) = &self.analysis else {
+            self.status = t("Primero analiza el audio").into();
+            return;
+        };
+        let segs = analysis::segment_notes(&res.track, &self.settings);
+        let notes = analysis::quantize(&segs, self.song.bpm, self.song.gap, &self.settings);
+        self.push_undo();
+        let p = self.active_player;
+        self.song.notes.retain(|n| n.player != p);
+        let count = notes.len();
+        for mut n in notes {
+            n.player = p;
+            self.song.notes.push(n);
+        }
+        self.song.sort_notes();
+        self.selected.clear();
+        if self.auto_assign && !self.lyrics.trim().is_empty() {
+            self.assign_lyrics(false);
+        }
+        self.status = tf("Notas regeneradas con BPM {} y GAP {} ms: {} notas", &[format!("{:.2}", self.song.bpm), (self.song.gap).to_string(), (count).to_string()]);
+        self.dirty = true;
+    }
+
+    // ------------------------------------------------------------ undo
+
+    /// Called just before an action changes the song: whatever changed before becomes its own
+    /// undo step, so the action that follows can be undone separately (see history.rs).
+    fn push_undo(&mut self) {
+        self.history_commit();
+        self.dirty = true;
+    }
+
+    // ------------------------------------------------------------ lyrics
+
+    fn player_note_indices(&self) -> Vec<usize> {
+        let mut v: Vec<usize> = (0..self.song.notes.len()).filter(|&i| self.song.notes[i].player == self.active_player).collect();
+        v.sort_by_key(|&i| self.song.notes[i].start);
+        v
+    }
+
+    /// Put the syllables of the lyrics onto the notes in order. Lines of the lyrics become phrases.
+    fn assign_lyrics(&mut self, undo: bool) {
+        if undo {
+            self.push_undo();
+        }
+        self.song.sort_notes();
+        let lines = song::syllables_from_hyphenated(&self.lyrics);
+        let idx = self.player_note_indices();
+        if idx.is_empty() {
+            self.status = t("No hay notas: analiza el audio o usa el modo pulsación").into();
+            return;
+        }
+        let flat = self.tap_syllables();
+        let note_lines = self.song.lines(self.active_player);
+        let mut msg;
+        if note_lines.len() == lines.len() && note_lines.iter().zip(&lines).all(|(a, b)| a.len() >= b.len()) {
+            for (nl, sl) in note_lines.iter().zip(&lines) {
+                for (k, &ni) in nl.iter().enumerate() {
+                    self.song.notes[ni].text = sl.get(k).cloned().unwrap_or_else(|| "~".into());
+                }
+            }
+            msg = tf("Letra asignada frase por frase ({} frases)", &[(lines.len()).to_string()]);
+        } else {
+            for (k, &ni) in idx.iter().enumerate() {
+                let n = &mut self.song.notes[ni];
+                if let Some((s, end)) = flat.get(k) {
+                    n.text = s.clone();
+                    n.line_break_after = *end;
+                } else {
+                    n.text = "~".into();
+                    n.line_break_after = false;
+                }
+            }
+            msg = tf("Letra asignada: {} sílabas en {} notas", &[(flat.len()).to_string(), (idx.len()).to_string()]);
+            if flat.len() > idx.len() {
+                let last = *idx.last().unwrap();
+                let extra: String = flat[idx.len()..].iter().map(|x| x.0.as_str()).collect();
+                self.song.notes[last].text.push_str(&extra);
+                msg.push_str(&tf(" · sobran {} sílabas (añadidas a la última nota)", &[(flat.len() - idx.len()).to_string()]));
+            } else if idx.len() > flat.len() {
+                msg.push_str(&tf(" · {} notas quedan con «~»", &[(idx.len() - flat.len()).to_string()]));
+            }
+        }
+        if let Some(&l) = idx.last() {
+            self.song.notes[l].line_break_after = false;
+        }
+        self.status = msg;
+        self.dirty = true;
+    }
+
+    /// Use Whisper word timings to place syllables on the notes sung at that time.
+    fn assign_by_time(&mut self) {
+        if self.whisper_words.is_empty() {
+            self.status = t("Primero transcribe la letra con Whisper").into();
+            return;
+        }
+        self.push_undo();
+        let idx = self.player_note_indices();
+        let mut used = vec![false; self.song.notes.len()];
+        for &i in &idx {
+            self.song.notes[i].text = "~".into();
+            self.song.notes[i].line_break_after = false;
+        }
+        let words = self.whisper_words.clone();
+        let mut created = 0;
+        for w in &words {
+            let syl = song::split_word(&w.text, self.syl_lang);
+            let mut hits: Vec<usize> = idx
+                .iter()
+                .cloned()
+                .filter(|&i| {
+                    let n = &self.song.notes[i];
+                    let c = self.song.beat_to_sec(n.start as f64 + n.len as f64 / 2.0);
+                    !used[i] && c >= w.start - 0.12 && c <= w.end + 0.12
+                })
+                .collect();
+            hits.sort_by_key(|&i| self.song.notes[i].start);
+            if hits.is_empty() {
+                let b0 = self.song.sec_to_beat(w.start).round() as i32;
+                let b1 = (self.song.sec_to_beat(w.end).round() as i32).max(b0 + 1);
+                let pitch = self
+                    .analysis
+                    .as_ref()
+                    .and_then(|a| analysis::pitch_between(&a.track, w.start, w.end))
+                    .map(|m| m.round() as i32 - 60)
+                    .unwrap_or(0);
+                let mut n = Note::new(b0, b1 - b0, pitch, &format!("{} ", syl.concat()));
+                n.player = self.active_player;
+                n.line_break_after = w.line_end;
+                self.song.notes.push(n);
+                used.push(true);
+                created += 1;
+                continue;
+            }
+            let ns = hits.len();
+            for (k, &ni) in hits.iter().enumerate() {
+                let text = if k < syl.len() {
+                    let mut t = syl[k].clone();
+                    if k + 1 == ns && syl.len() > ns {
+                        t = syl[k..].concat();
+                    }
+                    if k + 1 == syl.len().min(ns) {
+                        t.push(' ');
+                    }
+                    t
+                } else {
+                    "~".into()
+                };
+                self.song.notes[ni].text = text;
+                used[ni] = true;
+            }
+            if w.line_end {
+                self.song.notes[*hits.last().unwrap()].line_break_after = true;
+            }
+        }
+        self.song.sort_notes();
+        self.selected.clear();
+        self.status = tf("Letra colocada por tiempos ({} palabras, {} notas nuevas)", &[(words.len()).to_string(), (created).to_string()]);
+    }
+
+    fn tap_syllables(&self) -> Vec<(String, bool)> {
+        let mut flat = vec![];
+        for l in song::syllables_from_hyphenated(&self.lyrics) {
+            let n = l.len();
+            for (k, s) in l.into_iter().enumerate() {
+                flat.push((s, k + 1 == n));
+            }
+        }
+        flat
+    }
+
+    // ------------------------------------------------------------ playback
+
+    fn duration(&self) -> f64 {
+        self.audio.as_ref().map(|a| a.duration()).unwrap_or_else(|| {
+            self.song.notes.iter().map(|n| self.song.beat_to_sec(n.end() as f64)).fold(0.0, f64::max) + 2.0
+        })
+    }
+
+    fn toggle_play(&mut self) {
+        if let Some(a) = self.audition.take() {
+            // stop the comparison and go back to where we were
+            self.player.pause();
+            self.player.seek_paused(a.return_to);
+            return;
+        }
+        if self.player.playing {
+            self.player.pause();
+            self.tap_start = None;
+        } else {
+            let pos = self.player.position();
+            let pos = if pos >= self.duration() { 0.0 } else { pos };
+            self.play_song(pos);
+        }
+    }
+
+    fn seek(&mut self, t: f64) {
+        if self.audition.take().is_some() {
+            self.player.pause();
+        }
+        let was = self.player.playing;
+        self.player.pause();
+        self.player.seek_paused(t.clamp(0.0, self.duration()));
+        if was {
+            self.toggle_play();
+        }
+    }
+
+    // ------------------------------------------------------------ files
+
+    fn open_audio_dialog(&mut self) {
+        if self.busy() {
+            return;
+        }
+        if let Some(p) = rfd::FileDialog::new()
+            .set_title("Abrir audio o vídeo")
+            .add_filter("Audio / vídeo", &["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "aiff", "aif"])
+            .add_filter("Todos", &["*"])
+            .pick_file()
+        {
+            self.start_load_audio(p);
+        }
+    }
+
+    fn open_txt_dialog(&mut self) {
+        if let Some(p) = rfd::FileDialog::new().set_title("Abrir canción UltraStar").add_filter("UltraStar", &["txt"]).pick_file() {
+            self.open_txt_path(p);
+        }
+    }
+
+    fn open_txt_path(&mut self, p: PathBuf) {
+        let bytes = match std::fs::read(&p) {
+            Ok(b) => b,
+            Err(e) => {
+                self.status = tf("No se pudo leer: {}", &[(e).to_string()]);
+                return;
+            }
+        };
+        let text = match String::from_utf8(bytes.clone()) {
+            Ok(s) => s,
+            Err(_) => bytes.iter().map(|&b| b as char).collect(), // Latin-1 fallback
+        };
+        match Song::from_txt(&text) {
+            Ok(s) => {
+                self.song = s;
+                self.reset_history();
+                self.bpm_edit = self.song.bpm;
+                self.lyrics = song::lyrics_from_notes(&self.song, 0);
+                self.txt_path = Some(p.clone());
+                self.project_dir = p.parent().map(|d| d.to_path_buf());
+                self.add_recent(p.clone());
+                self.screen = Screen::Editor;
+                self.step = 1;
+                self.analysis = None;
+                self.selected.clear();
+                self.fit_pending = true;
+                self.dirty = false;
+                self.player.stop();
+                self.status = tf("Canción abierta: {} notas", &[(self.song.notes.len()).to_string()]);
+                let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+                let ap = dir.join(&self.song.audio_file);
+                self.audio = None;
+                self.vocal = None;
+                if !self.song.audio_file.is_empty() && ap.exists() && !self.busy() {
+                    self.skip_analyze_once = true;
+                    self.start_load_audio(ap);
+                }
+                let fields = [self.song.cover.clone(), self.song.background.clone(), self.song.video.clone()];
+                let found: Vec<Option<PathBuf>> = fields
+                    .iter()
+                    .map(|f| {
+                        let fp = dir.join(f);
+                        if !f.is_empty() && fp.exists() {
+                            Some(fp)
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                self.cover_src = found[0].clone();
+                self.background_src = found[1].clone();
+                self.video_src = found[2].clone();
+            }
+            Err(e) => self.status = tf("Error: {}", &[(e).to_string()]),
+        }
+    }
+
+    fn default_name(&self) -> String {
+        let a = if self.song.artist.trim().is_empty() { "Artista" } else { self.song.artist.trim() };
+        let t = if self.song.title.trim().is_empty() { "Canción" } else { self.song.title.trim() };
+        format!("{a} - {t}").replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_")
+    }
+
+    fn save_txt(&mut self, save_as: bool) {
+        if !self.check_before_save(save_as) {
+            return;
+        }
+        if !save_as && self.txt_path.is_none() {
+            if let Some(dir) = self.project_dir.clone() {
+                self.txt_path = Some(dir.join(format!("{}.txt", self.default_name())));
+            }
+        }
+        self.write_project_tracks();
+        let path = if save_as || self.txt_path.is_none() {
+            match rfd::FileDialog::new()
+                .set_title("Guardar canción UltraStar")
+                .set_file_name(format!("{}.txt", self.default_name()))
+                .add_filter("UltraStar", &["txt"])
+                .save_file()
+            {
+                Some(p) => p,
+                None => return,
+            }
+        } else {
+            self.txt_path.clone().unwrap()
+        };
+        match std::fs::write(&path, self.song.to_txt(self.format)) {
+            Ok(_) => {
+                self.clear_recovery();
+                self.status = tf("Guardado: {}", &[(path.display()).to_string()]);
+                self.add_recent(path.clone());
+                self.txt_path = Some(path);
+                self.dirty = false;
+                self.library_list = None;
+            }
+            Err(e) => self.status = tf("No se pudo guardar: {}", &[(e).to_string()]),
+        }
+    }
+
+    fn export_folder(&mut self) {
+        let Some(base) = rfd::FileDialog::new().set_title(t("Elegir carpeta de canciones")).pick_folder() else { return };
+        self.export_to(&base, true);
+    }
+
+    fn pick_media(&mut self, which: u8) {
+        let (title, exts): (&str, &[&str]) = match which {
+            0 | 1 => ("Elegir imagen", &["jpg", "jpeg", "png", "webp"]),
+            _ => ("Elegir vídeo", &["mp4", "avi", "mkv", "webm", "mov", "mpg"]),
+        };
+        if let Some(p) = rfd::FileDialog::new().set_title(title).add_filter("Archivos", exts).pick_file() {
+            let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+            match which {
+                0 => {
+                    self.song.cover = name;
+                    self.cover_src = Some(p)
+                }
+                1 => {
+                    self.song.background = name;
+                    self.background_src = Some(p)
+                }
+                _ => {
+                    self.song.video = name;
+                    self.video_src = Some(p)
+                }
+            }
+            self.dirty = true;
+        }
+    }
+
+    // ------------------------------------------------------------ note operations
+
+    fn sel_vec(&self) -> Vec<usize> {
+        self.selected.iter().cloned().filter(|&i| i < self.song.notes.len()).collect()
+    }
+
+    fn delete_selected(&mut self) {
+        if self.selected.is_empty() {
+            return;
+        }
+        self.push_undo();
+        let sel = self.selected.clone();
+        let mut k = 0;
+        self.song.notes.retain(|_| {
+            let keep = !sel.contains(&k);
+            k += 1;
+            keep
+        });
+        self.selected.clear();
+    }
+
+    fn set_kind(&mut self, kind: NoteKind) {
+        if self.selected.is_empty() {
+            return;
+        }
+        self.push_undo();
+        for i in self.sel_vec() {
+            self.song.notes[i].kind = kind;
+        }
+    }
+
+    fn toggle_break(&mut self) {
+        if self.selected.is_empty() {
+            return;
+        }
+        self.push_undo();
+        for i in self.sel_vec() {
+            self.song.notes[i].line_break_after = !self.song.notes[i].line_break_after;
+        }
+    }
+
+    fn shift_selected(&mut self, db: i32, dp: i32) {
+        if self.selected.is_empty() {
+            return;
+        }
+        self.push_undo();
+        for i in self.sel_vec() {
+            self.song.notes[i].start += db;
+            self.song.notes[i].pitch += dp;
+        }
+        self.resort_keep_selection();
+        if dp != 0 {
+            self.after_pitch_change();
+        }
+    }
+
+    fn resize_selected(&mut self, d: i32) {
+        if self.selected.is_empty() {
+            return;
+        }
+        self.push_undo();
+        for i in self.sel_vec() {
+            self.song.notes[i].len = (self.song.notes[i].len + d).max(1);
+        }
+    }
+
+    fn resort_keep_selection(&mut self) {
+        let mut tagged: Vec<(Note, bool)> =
+            self.song.notes.iter().enumerate().map(|(i, n)| (n.clone(), self.selected.contains(&i))).collect();
+        tagged.sort_by(|a, b| a.0.player.cmp(&b.0.player).then(a.0.start.cmp(&b.0.start)));
+        self.selected = tagged.iter().enumerate().filter(|(_, t)| t.1).map(|(i, _)| i).collect();
+        self.song.notes = tagged.into_iter().map(|t| t.0).collect();
+    }
+
+    fn split_selected(&mut self) {
+        if self.selected.is_empty() {
+            return;
+        }
+        self.push_undo();
+        let mut add = vec![];
+        for i in self.sel_vec() {
+            let n = &mut self.song.notes[i];
+            if n.len >= 2 {
+                let half = n.len / 2;
+                let mut m = n.clone();
+                m.start = n.start + half;
+                m.len = n.len - half;
+                m.text = "~".into();
+                m.line_break_after = n.line_break_after;
+                n.len = half;
+                n.line_break_after = false;
+                if n.text.ends_with(' ') {
+                    n.text = n.text.trim_end().into();
+                    m.text = "~ ".into();
+                }
+                add.push(m);
+            }
+        }
+        self.song.notes.extend(add);
+        self.song.sort_notes();
+        self.selected.clear();
+    }
+
+    /// Split the selected note where the playback line is.
+    fn cut_at_playhead(&mut self) {
+        let sel = self.sel_vec();
+        if sel.len() != 1 {
+            return;
+        }
+        let beat = self.song.sec_to_beat(self.player.position()).round() as i32;
+        let i = sel[0];
+        let n = self.song.notes[i].clone();
+        if beat <= n.start || beat >= n.end() {
+            self.status = t("Pon la línea de reproducción dentro de la nota para cortarla ahí").into();
+            return;
+        }
+        self.push_undo();
+        let mut m = n.clone();
+        m.start = beat;
+        m.len = n.end() - beat;
+        m.text = if n.text.ends_with(' ') { "~ ".into() } else { "~".into() };
+        m.line_break_after = n.line_break_after;
+        {
+            let a = &mut self.song.notes[i];
+            a.len = beat - n.start;
+            a.line_break_after = false;
+            if a.text.ends_with(' ') {
+                a.text = a.text.trim_end().into();
+            }
+        }
+        self.song.notes.push(m.clone());
+        self.song.sort_notes();
+        self.selected = self.song.notes.iter().position(|x| *x == m).into_iter().collect();
+    }
+
+    fn merge_selected(&mut self) {
+        let mut sel = self.sel_vec();
+        if sel.len() == 1 {
+            // one note: join it with the next one of the same singer
+            let order = self.player_note_indices();
+            if let Some(p) = order.iter().position(|&i| i == sel[0]) {
+                if let Some(&next) = order.get(p + 1) {
+                    sel.push(next);
+                }
+            }
+        }
+        if sel.len() < 2 {
+            return;
+        }
+        self.push_undo();
+        let first = sel[0];
+        let last = *sel.last().unwrap();
+        let end = self.song.notes[last].end();
+        let text: String = sel.iter().map(|&i| self.song.notes[i].text.clone()).filter(|t| t.trim() != "~").collect();
+        let brk = self.song.notes[last].line_break_after;
+        {
+            let n = &mut self.song.notes[first];
+            n.len = (end - n.start).max(1);
+            n.text = if text.is_empty() { "~".into() } else { text };
+            n.line_break_after = brk;
+        }
+        let rm: BTreeSet<usize> = sel[1..].iter().cloned().collect();
+        let mut k = 0;
+        self.song.notes.retain(|_| {
+            let keep = !rm.contains(&k);
+            k += 1;
+            keep
+        });
+        self.selected = [first].into_iter().collect();
+    }
+
+    fn add_note_at(&mut self, beat: i32, midi: i32) {
+        self.push_undo();
+        let mut n = Note::new(beat, 2, midi - 60, "~");
+        n.player = self.active_player;
+        self.song.notes.push(n.clone());
+        self.song.sort_notes();
+        self.selected = self.song.notes.iter().position(|x| *x == n).into_iter().collect();
+    }
+
+    fn repitch(&mut self, only_selected: bool) {
+        let Some(a) = &self.analysis else {
+            self.status = "Primero analiza el audio".into();
+            return;
+        };
+        let track = a.track.clone();
+        self.push_undo();
+        let idx: Vec<usize> = if only_selected && !self.selected.is_empty() { self.sel_vec() } else { (0..self.song.notes.len()).collect() };
+        let mut changed = 0;
+        for i in idx {
+            let n = &self.song.notes[i];
+            let t0 = self.song.beat_to_sec(n.start as f64);
+            let t1 = self.song.beat_to_sec(n.end() as f64);
+            if let Some(m) = analysis::pitch_between(&track, t0, t1) {
+                let p = m.round() as i32 - 60;
+                if p != self.song.notes[i].pitch {
+                    changed += 1;
+                }
+                self.song.notes[i].pitch = p;
+            }
+        }
+        self.status = tf("Tono recalculado desde el audio: {} notas cambiaron", &[(changed).to_string()]);
+    }
+
+    fn fix_overlaps(&mut self) {
+        self.push_undo();
+        self.song.sort_notes();
+        let mut fixed = 0;
+        for i in 0..self.song.notes.len().saturating_sub(1) {
+            let (a, b) = (self.song.notes[i].clone(), self.song.notes[i + 1].clone());
+            if a.player == b.player && a.end() > b.start {
+                self.song.notes[i].len = (b.start - a.start).max(1);
+                if self.song.notes[i].end() > b.start {
+                    self.song.notes[i + 1].start = self.song.notes[i].end();
+                }
+                fixed += 1;
+            }
+        }
+        self.status = tf("Solapes corregidos: {}", &[(fixed).to_string()]);
+    }
+
+    fn rescale_bpm(&mut self, new_bpm: f64) {
+        if new_bpm <= 1.0 {
+            return;
+        }
+        self.push_undo();
+        let f = new_bpm / self.song.bpm;
+        for n in self.song.notes.iter_mut() {
+            let s = (n.start as f64 * f).round() as i32;
+            let e = (n.end() as f64 * f).round() as i32;
+            n.start = s;
+            n.len = (e - s).max(1);
+        }
+        if let Some(m) = self.song.medley_start.as_mut() {
+            *m = (*m as f64 * f).round() as i32;
+        }
+        if let Some(m) = self.song.medley_end.as_mut() {
+            *m = (*m as f64 * f).round() as i32;
+        }
+        self.song.bpm = new_bpm;
+        self.bpm_edit = new_bpm;
+        self.status = tf("BPM cambiado a {} manteniendo los tiempos de las notas", &[format!("{:.2}", new_bpm)]);
+    }
+
+    fn normalize_start(&mut self) {
+        if let Some(min) = self.song.notes.iter().map(|n| n.start).min() {
+            if min != 0 {
+                self.push_undo();
+                self.song.gap += min as f64 * self.song.beat_secs() * 1000.0;
+                for n in self.song.notes.iter_mut() {
+                    n.start -= min;
+                }
+                self.status = "La primera nota ahora empieza en el pulso 0 (GAP ajustado)".into();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ keyboard
+
+    fn handle_keys(&mut self, ctx: &egui::Context) {
+        let events = ctx.input(|i| i.events.clone());
+        let typing = ctx.wants_keyboard_input();
+        if self.preview {
+            if !typing {
+                self.preview_keys(ctx);
+            }
+            return;
+        }
+        for e in &events {
+            if let egui::Event::Key { key: Key::T, pressed, repeat: false, .. } = e {
+                if self.tap_mode && self.player.playing && !typing {
+                    let pos = self.player.position();
+                    if *pressed {
+                        self.tap_start = Some(pos);
+                    } else if let Some(t0) = self.tap_start.take() {
+                        self.tap_note(t0, pos.max(t0 + 0.05));
+                    }
+                }
+            }
+        }
+        if typing {
+            return;
+        }
+        let (cmd, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
+        let pressed = |k: Key| ctx.input(|i| i.key_pressed(k));
+        if pressed(Key::Space) {
+            self.toggle_play();
+        }
+        if cmd {
+            if pressed(Key::Z) {
+                if shift {
+                    self.do_redo()
+                } else {
+                    self.do_undo()
+                }
+            }
+            if pressed(Key::Y) {
+                self.do_redo();
+            }
+            if pressed(Key::S) {
+                self.save_txt(false);
+            }
+            if pressed(Key::O) {
+                self.open_audio_dialog();
+            }
+            if pressed(Key::A) {
+                self.selected = (0..self.song.notes.len()).filter(|&i| self.song.notes[i].player == self.active_player).collect();
+            }
+            return;
+        }
+        if pressed(Key::Delete) || pressed(Key::Backspace) {
+            self.delete_selected();
+        }
+        let alt = ctx.input(|i| i.modifiers.alt);
+        if alt && pressed(Key::ArrowLeft) {
+            self.shift_lyrics(-1);
+        } else if alt && pressed(Key::ArrowRight) {
+            self.shift_lyrics(1);
+        } else if pressed(Key::ArrowLeft) {
+            if shift {
+                self.resize_selected(-1)
+            } else {
+                self.shift_selected(-1, 0)
+            }
+        }
+        if !alt && pressed(Key::ArrowRight) {
+            if shift {
+                self.resize_selected(1)
+            } else {
+                self.shift_selected(1, 0)
+            }
+        }
+        if pressed(Key::ArrowUp) {
+            self.shift_selected(0, if shift { 12 } else { 1 });
+        }
+        if pressed(Key::ArrowDown) {
+            self.shift_selected(0, if shift { -12 } else { -1 });
+        }
+        if pressed(Key::Tab) {
+            let idx = self.player_note_indices();
+            if !idx.is_empty() {
+                let cur = self.selected.iter().next().cloned();
+                let pos = cur.and_then(|c| idx.iter().position(|&i| i == c));
+                let next = match pos {
+                    Some(p) if shift => idx[(p + idx.len() - 1) % idx.len()],
+                    Some(p) => idx[(p + 1) % idx.len()],
+                    None => idx[0],
+                };
+                self.selected = [next].into_iter().collect();
+                let n = &self.song.notes[next];
+                let w = 40.0;
+                if (n.start as f64) < self.view.scroll_beat || (n.start as f64) > self.view.scroll_beat + w * 2.0 {
+                    self.view.scroll_beat = n.start as f64 - 16.0;
+                }
+                if !self.player.playing {
+                    self.player.seek_paused(self.song.beat_to_sec(n.start as f64).max(0.0));
+                }
+            }
+        }
+        if !self.tap_mode {
+            if pressed(Key::G) {
+                self.set_kind(NoteKind::Golden)
+            }
+            if pressed(Key::F) {
+                self.set_kind(NoteKind::Freestyle)
+            }
+            if pressed(Key::R) {
+                self.set_kind(NoteKind::Rap)
+            }
+            if pressed(Key::N) {
+                self.set_kind(NoteKind::Normal)
+            }
+            if pressed(Key::L) {
+                self.toggle_break()
+            }
+            if pressed(Key::S) {
+                self.split_selected()
+            }
+            if pressed(Key::O) {
+                self.toggle_loop();
+            }
+            if pressed(Key::A) {
+                self.fit_selected_to_voice();
+            }
+            if pressed(Key::X) {
+                self.brush = !self.brush;
+            }
+            if pressed(Key::K) {
+                self.cut_at_playhead();
+            }
+            if pressed(Key::M) {
+                self.merge_selected()
+            }
+            if pressed(Key::P) {
+                self.repitch(true)
+            }
+            if pressed(Key::E) {
+                self.audition_selected(Listen::Both)
+            }
+            if pressed(Key::B) {
+                self.audition_selected(Listen::Alternate)
+            }
+        }
+        if pressed(Key::Plus) || pressed(Key::Equals) {
+            self.view.px_per_beat = (self.view.px_per_beat * 1.25).min(120.0);
+        }
+        if pressed(Key::Minus) {
+            self.view.px_per_beat = (self.view.px_per_beat / 1.25).max(1.0);
+        }
+        if pressed(Key::Home) {
+            self.go_to_start();
+        }
+        if pressed(Key::F1) {
+            self.show_manual = !self.show_manual;
+        }
+    }
+
+    fn tap_note(&mut self, t0: f64, t1: f64) {
+        let b0 = self.song.sec_to_beat(t0).round() as i32;
+        let b1 = (self.song.sec_to_beat(t1).round() as i32).max(b0 + 1);
+        let pitch = self
+            .analysis
+            .as_ref()
+            .and_then(|a| analysis::pitch_between(&a.track, t0, t1))
+            .map(|m| m.round() as i32 - 60)
+            .or_else(|| self.song.notes.iter().filter(|n| n.player == self.active_player && n.start < b0).last().map(|n| n.pitch))
+            .unwrap_or(0);
+        let syl = self.tap_syllables();
+        let (text, end) = syl.get(self.tap_index).cloned().unwrap_or(("~".into(), false));
+        self.push_undo();
+        let p = self.active_player;
+        self.song.notes.retain(|n| !(n.player == p && n.start < b1 && n.end() > b0));
+        let mut n = Note::new(b0, b1 - b0, pitch, &text);
+        n.player = p;
+        n.line_break_after = end;
+        self.song.notes.push(n);
+        self.song.sort_notes();
+        self.selected.clear();
+        self.tap_index += 1;
+        self.status = tf("Nota marcada: «{}» ({} de {})", &[(text.trim()).to_string(), (self.tap_index).to_string(), (syl.len()).to_string()]);
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_job();
+        self.anchors.clear();
+        self.mic_tick();
+        self.timing_tick();
+        if self.mic.is_some() {
+            ctx.request_repaint();
+        }
+        let was_playing = self.player.playing;
+        self.player.poll(self.duration());
+        self.audition_tick(was_playing);
+        self.handle_keys(ctx);
+        if self.player.playing || self.job.is_some() || self.screenshot.is_some() {
+            ctx.request_repaint();
+        }
+        if self.preview {
+            self.preview_ui(ctx);
+            self.screenshot_step(ctx);
+            return;
+        }
+        self.top_bar(ctx);
+        if self.screen == Screen::Home {
+            self.home(ctx);
+        } else {
+            self.steps_bar(ctx);
+            self.bottom_bar(ctx);
+            self.left_panel(ctx);
+            self.right_panel(ctx);
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(self.th.bg)).show(ctx, |ui| {
+                self.karaoke_strip(ui);
+                let r = ui.available_rect_before_wrap();
+                self.anchor("editor", r);
+                self.editor(ui);
+            });
+        }
+        if self.show_help {
+            self.help_window(ctx);
+        }
+        if self.show_tools {
+            self.tools_window(ctx);
+        }
+        if self.show_log {
+            self.log_window(ctx);
+        }
+        if self.show_manual {
+            self.manual_window(ctx);
+        }
+        if self.midi_import.is_some() {
+            self.midi_window(ctx);
+        }
+        if self.tour.is_some() {
+            self.tour_overlay(ctx);
+        }
+        if self.checks.show {
+            self.checks_window(ctx);
+        }
+        if self.history.show {
+            self.history_window(ctx);
+        }
+        if self.duet.show {
+            self.duet_window(ctx);
+        }
+        if self.libcheck.show {
+            self.library_window(ctx);
+        }
+        self.close_guard(ctx);
+        self.history_tick(ctx);
+        self.autosave_tick();
+        self.loop_tick();
+        self.screenshot_step(ctx);
+    }
+}
+
+impl App {
+    fn screenshot_step(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.screenshot.clone() else { return };
+        if self.job.is_none() || self.frames > 0 {
+            self.frames += 1;
+        }
+        if self.frames >= 120 && !self.shot_sent {
+            self.shot_sent = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+        }
+        let shot = ctx.input(|i| {
+            i.raw.events.iter().find_map(|e| if let egui::Event::Screenshot { image, .. } = e { Some(image.clone()) } else { None })
+        });
+        if let Some(img) = shot {
+            let [w, h] = img.size;
+            let raw: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+            if let Some(dir) = path.parent() {
+                if !dir.as_os_str().is_empty() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+            }
+            if let Some(buf) = image::RgbaImage::from_raw(w as u32, h as u32, raw) {
+                if let Err(e) = buf.save(&path) {
+                    eprintln!("no se pudo guardar la captura: {e}");
+                }
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+}

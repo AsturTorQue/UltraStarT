@@ -1,0 +1,170 @@
+# Bienvenida
+UltraStarT convierte una canción (un audio o un vídeo) en una canción de karaoke para UltraStar, Vocaluxe, Performous y programas parecidos.
+Una canción de UltraStar es una carpeta con un archivo de texto (.txt) que dice qué nota se canta, cuándo y con qué sílaba, junto al audio, la portada y, si quieres, el vídeo.
+No hace falta saber música: la app escucha la voz, saca las notas y el ritmo, reconoce la letra y te avisa de lo que conviene revisar.
+
+# Empezar en 3 pasos
+- 1. En la pantalla de Inicio, crea un proyecto: «Nuevo desde un archivo» o «Nuevo desde YouTube».
+- 2. Deja marcada la casilla «Al crear un proyecto, prepararlo automáticamente». La app aísla la voz, quita los coros, saca las notas y la letra ella sola. Si no, pulsa «✨ Empezar» en el paso 1.
+- 3. Revisa las notas marcadas en naranja con el botón «Siguiente »» del panel derecho y pulsa «💾 Guardar .txt».
+Luego copia la carpeta del proyecto a la carpeta de canciones de tu UltraStar y ¡a cantar!
+
+# Proyectos y biblioteca
+Cada canción vive en su propia carpeta dentro de la biblioteca (por defecto «UltraStar Creador» en tu carpeta personal). Ahí se guardan el .txt, el audio, la voz aislada, la portada y el vídeo.
+- Nuevo desde un archivo: elige un MP3, OGG, WAV, FLAC, M4A, Opus o un vídeo (MP4, MKV, WebM…). Si es un vídeo, se guarda el vídeo y se saca el audio aparte.
+- Nuevo desde YouTube: pega el enlace. Se descargan el audio, el vídeo (sin sonido) y la portada por separado, en el formato que elijas.
+- Abrir canción existente: abre cualquier .txt de UltraStar que ya tengas para corregirlo.
+- Biblioteca: si eliges como biblioteca la carpeta de canciones de tu UltraStar, verás todas tus canciones y podrás abrirlas con un clic.
+- Proyectos recientes: lo último que has abierto.
+
+## Formatos al descargar
+- Vídeo: H.264 (el más compatible), HEVC (más pequeño), VP9 o AV1 (el más moderno). «Sin convertir» lo deja tal cual.
+- Contenedor: Automático, MP4, MKV (admite cualquier formato) o WebM.
+- Audio: MP3 (el más compatible), AAC u Opus (la mejor calidad).
+- Para convertir hace falta ffmpeg; la app lo instala con un botón si no lo tienes.
+
+# Paso 1: Audio y voz
+La detección funciona mucho mejor con la voz sola, sin instrumentos.
+- Aislar voz — Rápido (integrado): tarda segundos y no necesita instalar nada. Va bien en canciones donde la voz está en el centro.
+- Aislar voz — IA (Demucs): mucha más calidad. Se instala una vez desde Herramientas.
+- Cargar pista de voz: si ya tienes la voz aislada de otro programa, cárgala.
+- Puedes guardar la voz y el instrumental (útil para pistas de karaoke o «#VOCALS» / «#INSTRUMENTAL»).
+
+## Coros y voces de fondo
+Si hay coros, armonías o una segunda voz, la app se puede liar y poner notas de los coros. Pulsa «👥 Separar voz principal y coros».
+- Rápido (integrado): sigue la melodía principal y aparta lo que suena en otros tonos. Funciona sobre la voz ya aislada.
+- IA (modelo karaoke): modelos entrenados para separar la voz principal de los coros. «Rápido» o «Mejor calidad».
+- «▶ Escuchar los coros» te deja comprobar qué se ha quitado. «Volver a la voz completa» lo deshace.
+- En la ventana de Mezcla puedes subir o bajar el volumen de los coros por separado.
+
+# Paso 2: Análisis y editor de notas
+Pulsa «🔍 Analizar audio». Se detectan el tempo (BPM), el comienzo (GAP), la tonalidad y las notas.
+- BPM: velocidad de la canción. En UltraStar cada pulso dura 15/BPM segundos. Si el tempo sale al doble o a la mitad, usa «👏 Tocar el ritmo» o «Tempo fijo».
+- GAP: el momento del audio (en milisegundos) donde empieza el pulso 0.
+- «↻ Regenerar notas» rehace las notas con otros ajustes sin volver a analizar.
+- Ajustes avanzados: rango de voz, nota mínima, pausa entre frases… Normalmente no hace falta tocarlos.
+
+## Usar el editor
+- Clic en una nota: seleccionarla. Arrastrar: moverla (tiempo y tono). Arrastrar el borde: alargar o acortar.
+- Doble clic en un hueco: crear una nota. Arrastrar en vacío: seleccionar varias. Ctrl+clic (o Mayús+clic) en una nota: añadirla o quitarla de la selección.
+- Clic derecho: menú con tipo de nota, dividir, unir, borrar…
+- La línea naranja fina es el tono que canta la voz de verdad: las notas deberían quedar encima.
+- Rueda: desplazarse. Ctrl + rueda: zoom. Alt + rueda: subir o bajar.
+- Clic en la franja de arriba (onda): mover el cursor de reproducción.
+
+# Elegir la nota correcta
+Esta es la parte más importante. Hay muchas ayudas:
+- Las notas dudosas salen con borde naranja. En el panel derecho, «Siguiente »» salta a la siguiente y la reproduce.
+- «Comparar con el audio» (panel derecho, con una nota seleccionada): «▶ Nota + audio», «🎹 Solo tono», «🎤 Solo audio» y «A/B Comparar» (audio, luego el tono, luego los dos).
+- Marca «Repetir» para escuchar en bucle mientras pruebas tonos.
+- «Prueba otros tonos»: clic en un nombre de nota para poner la nota ahí y oírla. El tono que se detecta en el audio sale con borde verde.
+- «Usar el tono detectado» pone la nota en el tono que canta la voz.
+- Clic en una tecla del piano de la izquierda: suena ese tono de referencia.
+- «🔊 Mezcla» en la barra de la derecha: volumen de la canción, de la voz aislada, de los coros, de los tonos y del clic; sonido de los tonos (suave, piano, órgano, brillante); octava de los tonos; y «Separar en estéreo» para oír la canción por un oído y los tonos por el otro (con auriculares es lo más fácil).
+- Consejo: si la nota suena «igual pero más aguda o grave», está una octava desplazada: usa «+1 octava» o «−1 octava».
+- Teclas: E escucha la nota con el audio, B hace la comparación A/B, flechas arriba/abajo suben o bajan un semitono.
+
+# Paso 3: Letra
+- Pega la letra: una frase por línea.
+- «✂ Separar sílabas» la divide (can-ción). Revisa los guiones si hace falta.
+- «Poner letra en las notas» reparte las sílabas por las notas, en orden.
+- Reconocer la letra (Whisper): escribe la letra sola a partir de la voz, con el momento de cada palabra. Luego «Colocar la letra por tiempos».
+- Modo pulsación: mientras suena la canción, mantén pulsada la tecla T durante cada sílaba y se van creando las notas.
+- Una nota con «~» continúa la sílaba anterior (por ejemplo una vocal alargada).
+
+# Paso 4: Datos de la canción
+Título, artista, idioma, género, año, portada, fondo y vídeo.
+- La portada se ve en el menú de UltraStar; el fondo se usa si no hay vídeo.
+- Desfase del vídeo: si el vídeo va adelantado o atrasado respecto al audio.
+- Dueto: para canciones de dos cantantes. Elige qué cantante editas.
+- Vista previa y Medley: el trozo que suena en el menú y en los popurrís.
+- ⏱ Tiempos de la canción: fija dónde empieza el audio (#START), dónde termina (#END), el comienzo de las notas (#GAP), la vista previa y el medley. Pon la reproducción en el momento justo y pulsa «📍 Aquí». «Mover todas las notas» corrige si todo va adelantado o retrasado.
+
+# Paso 5: Guardar y cantar
+- «💾 Guardar .txt» lo guarda en la carpeta del proyecto.
+- Formato clásico: el más compatible. Formato 1.1: el nuevo, con voz e instrumental.
+- «Exportar carpeta» crea «Artista - Título» con todo lo necesario.
+- Para cantar, copia la carpeta a la carpeta «songs» de UltraStar Deluxe (o de Vocaluxe / Performous) y actualiza la lista de canciones.
+- Si aparece «✔ Lista para cantar», no hay errores.
+
+# MIDI, micrófono, vista previa y enviar a UltraStar
+## Partir de un MIDI
+- Archivo → «🎹 Importar MIDI…» (o el botón en la pantalla de inicio y en el paso 2). Sirven .mid, .midi y karaokes .kar.
+- Elige la pista con la melodía cantada: la app marca la que parece la voz. Si hay acordes, se queda con la nota más aguda.
+- «Usar el tempo del MIDI» coloca las notas con el tempo del archivo. Si no, se usan el BPM y GAP del audio; ajusta el «Desfase» o pulsa «Alinear con la voz del audio».
+- «Transportar» sube o baja todo en semitonos. Con un .kar puedes usar también su letra.
+- Después se edita igual que siempre. Archivo → «Exportar las notas a MIDI…» guarda tus notas como MIDI.
+## Cantar con el micrófono
+- Pulsa «🎤 Cantar» abajo y reproduce la canción. Tu tono aparece como una línea verde (acertado) o roja (desviado) sobre las notas.
+- La barrita verde bajo cada nota muestra cuánto la acertaste, y verás una puntuación sobre 10000.
+- No importa la octava: un hombre puede cantar una canción de mujer.
+- En «🔊 Mezcla» puedes ajustar el «Retardo del micrófono» si tu línea va siempre tarde y el «Margen al cantar» (Estricto, Normal, Fácil).
+## Vista previa a pantalla completa
+- «⛶ Vista previa» muestra la canción como en un karaoke: fondo, notas, letra que se colorea y tu tono si cantas.
+- Espacio: reproducir o pausar. Flechas: 5 segundos atrás o adelante. M: micrófono. Esc: salir.
+## Enviar a UltraStar
+- En el paso 5, «🎤 Enviar a UltraStar» guarda y copia la canción (txt, audio, vídeo e imágenes) a la carpeta de canciones de UltraStar.
+- La carpeta se busca sola; si no la encuentra, o tienes otra, pulsa «Cambiar…».
+- Después abre UltraStar y actualiza la lista de canciones.
+## Recorrido guiado
+- La primera vez se muestra un recorrido corto. Puedes verlo otra vez en Ayuda → «🧭 Ver el recorrido guiado».
+
+# Deshacer, comprobar, GAP automático, duetos y biblioteca
+## Deshacer y rehacer
+- Ctrl+Z deshace y Ctrl+Y rehace cualquier cambio: notas, letra, BPM, GAP, tiempos y datos de la canción.
+- Editar → «📜 Historial de cambios» muestra cada paso; haz clic en uno para volver a él. Puedes ir y volver sin perder nada.
+## Comprobar antes de guardar
+- Al guardar, si algo no está bien se abre «🔎 Comprobar la canción»: notas que se pisan, sílabas vacías, frases demasiado largas, datos o archivos que faltan.
+- Haz clic en un problema para ir a la nota. «🔧 Arreglar» lo corrige solo (y se puede deshacer). También puedes «Guardar igual».
+## GAP automático
+- «🎯 Con la voz» (paso 2, Tiempos o menú Editar) escucha dónde canta la voz y mueve todas las notas para que caigan justo ahí.
+- Si todavía no hay notas, pone el GAP donde empieza a cantar la voz.
+## Dueto desde dos pistas de voz
+- Paso 4 → «👥 Desde dos pistas…». Elige de dónde sale cada cantante: la voz principal y los coros separados, el audio original u otro archivo.
+- Las notas de cada uno se sacan de su pista con el BPM y GAP actuales.
+## Revisar toda la biblioteca
+- Herramientas → «🔧 Revisar y arreglar la biblioteca…» revisa todas las canciones de la carpeta.
+- Marca las que quieras y pulsa «Arreglar»: se guarda una copia del original (.txt.bak) y puedes restaurarla.
+## Edición más cómoda
+- La mezcla (volúmenes, sonido de los tonos, estéreo, micrófono) está en la barra de la derecha: el botón «🔊 Mezcla» la muestra u oculta.
+- En la pantalla de inicio eliges qué pasa al abrir un audio: «Nada, lo hago yo», «Solo sacar las notas» o «Todo automático».
+- Si salen notas donde no se canta, sube el «Filtro de notas falsas» del paso 2; si faltan notas, bájalo. Se aplica al momento.
+- Si la letra empieza antes de tiempo, selecciona la nota y pulsa «Después ⏵» (Alt+→): esa sílaba y las siguientes pasan a la nota siguiente. «⏴ Antes» (Alt+←) hace lo contrario.
+- «✂ Cortar aquí» (K) parte la nota en la línea de reproducción; «Unir» (M) con una sola nota la junta con la siguiente.
+- «🔁 Repetir frase» (tecla O) repite una y otra vez la frase de la nota seleccionada: ideal para ajustar notas o ensayar.
+- Cada minuto se guarda una copia de seguridad de los cambios sin guardar. Si la app se cierra de golpe, al volver a abrirla te ofrece recuperar la canción.
+- Si cierras la ventana con cambios sin guardar, te pregunta si quieres guardarlos.
+
+## Corregir lo que sacó el modo automático
+- 🎯 Ajustar a la voz (tecla A): alarga, acorta o mueve las notas seleccionadas para que cubran justo lo que canta la voz.
+- ✖ Pincel borrador (tecla X, abajo): mantén pulsado el ratón y pásalo por encima de las notas que sobran para quitarlas de una vez.
+- Juntar vibrato: une en una sola nota las notas cortas seguidas del mismo tono que salen cuando la voz hace vibrato (con varias notas seleccionadas, o en toda la canción desde el menú Editar).
+- 🔍 Revisar frase a frase (barra derecha): escucha cada frase y pulsa «Aceptar y seguir» o «Rehacer esta frase» con otra sensibilidad; las sílabas se conservan.
+- Palabras de Whisper: en la onda se ven las palabras que reconoció Whisper, para ver si una sílaba está desplazada (se quita en el menú Ver).
+- Frase +8va / Frase −8va: sube o baja una octava la frase entera de la nota seleccionada.
+
+# Herramientas que se instalan
+Todo se instala dentro de la carpeta de la app, sin permisos de administrador.
+- Herramientas de IA (Demucs, Whisper y el separador de coros): varios GB. Menú Herramientas.
+- yt-dlp: para descargar de YouTube (unos 35 MB).
+- ffmpeg: para convertir vídeo y audio (unos 80 MB).
+- Whisper tiene modelos de distinto tamaño: «small» es un buen equilibrio; «medium» y «large» aciertan más pero tardan más.
+
+# Problemas frecuentes
+- No se oye nada: comprueba el volumen de «Canción» en la barra de abajo o en la ventana de Mezcla.
+- Las notas están todas desplazadas en el tiempo: revisa el GAP, o el BPM si se van separando poco a poco.
+- El tempo sale al doble o a la mitad: usa «👏 Tocar el ritmo» o pon un «Tempo fijo» y vuelve a analizar.
+- Salen notas de más en partes con coros: separa los coros (paso 1) y vuelve a analizar.
+- Notas una octava arriba o abajo: selecciónalas y usa «+1 octava» o «−1 octava».
+- YouTube no descarga: pulsa «Instalar yt-dlp» otra vez para tener la última versión.
+- Un vídeo no se convierte a un formato: pulsa «Instalar ffmpeg completo».
+
+# Glosario
+- Nota normal: se canta y puntúa.
+- Nota dorada: da más puntos. Úsala en notas largas o importantes.
+- Nota libre (freestyle): no puntúa; para gritos o partes habladas.
+- Rap: puntúa por ritmo, no por tono.
+- Frase: un grupo de notas que se ven juntas en pantalla. «Fin de frase» corta la línea.
+- Pulso (beat): la unidad de tiempo del .txt.
+- BPM y GAP: velocidad y comienzo, ver paso 2.
+- Semitono: el paso más pequeño entre dos notas (Do → Do#). Una octava son 12 semitonos.

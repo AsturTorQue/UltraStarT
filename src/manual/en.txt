@@ -1,0 +1,170 @@
+# Welcome
+UltraStarT turns a song (an audio file or a video) into a karaoke song for UltraStar, Vocaluxe, Performous and similar programs.
+An UltraStar song is a folder with a text file (.txt) that says which note is sung, when and with which syllable, next to the audio, the cover and, if you like, the video.
+You don't need to know music: the app listens to the voice, finds the notes and the rhythm, recognises the lyrics and tells you what is worth checking.
+
+# Start in 3 steps
+- 1. On the Home screen, create a project: «New from a file» or «New from YouTube».
+- 2. Keep «When creating a project, prepare it automatically» ticked. The app isolates the voice, removes backing vocals, and finds the notes and lyrics by itself. Otherwise press «✨ Start» in step 1.
+- 3. Check the notes marked in orange with the «Next »» button in the right panel and press «💾 Save .txt».
+Then copy the project folder into your UltraStar songs folder and sing!
+
+# Projects and library
+Each song lives in its own folder inside the library (by default «UltraStar Creador» in your home folder). The .txt, audio, isolated voice, cover and video are saved there.
+- New from a file: pick an MP3, OGG, WAV, FLAC, M4A, Opus or a video (MP4, MKV, WebM…). With a video, the video is kept and the audio is extracted separately.
+- New from YouTube: paste the link. Audio, video (without sound) and cover are downloaded separately, in the format you choose.
+- Open existing song: open any UltraStar .txt you already have to fix it.
+- Library: if you choose your UltraStar songs folder as the library, you'll see all your songs and open them with one click.
+- Recent projects: what you opened last.
+
+## Download formats
+- Video: H.264 (most compatible), HEVC (smaller), VP9 or AV1 (most modern). «No conversion» keeps it as it is.
+- Container: Automatic, MP4, MKV (holds any format) or WebM.
+- Audio: MP3 (most compatible), AAC or Opus (best quality).
+- Converting needs ffmpeg; the app installs it with one button if you don't have it.
+
+# Step 1: Audio and voice
+Detection works much better with the voice alone, without instruments.
+- Isolate voice — Fast (built-in): takes seconds and needs nothing installed. Good when the voice is in the centre.
+- Isolate voice — AI (Demucs): much better quality. Installed once from Tools.
+- Load vocal track: if you already have the isolated voice from another program, load it.
+- You can save the voice and the instrumental (useful for karaoke tracks or «#VOCALS» / «#INSTRUMENTAL»).
+
+## Backing vocals and choirs
+If there are choirs, harmonies or a second voice, the app may put notes from them. Press «👥 Separate lead voice and backing vocals».
+- Fast (built-in): follows the main melody and moves away what sings at other pitches. Works on the isolated voice.
+- AI (karaoke model): models trained to separate the lead voice from backing vocals. «Fast» or «Best quality».
+- «▶ Listen to the backing vocals» lets you check what was removed. «Back to the full voice» undoes it.
+- In the Mix window you can raise or lower the backing vocals separately.
+
+# Step 2: Analysis and note editor
+Press «🔍 Analyze audio». Tempo (BPM), start (GAP), key and notes are detected.
+- BPM: the song's speed. In UltraStar each beat lasts 15/BPM seconds. If the tempo comes out double or half, use «👏 Tap the beat» or «Fixed tempo».
+- GAP: the moment in the audio (in milliseconds) where beat 0 starts.
+- «↻ Regenerate notes» rebuilds the notes with other settings without analysing again.
+- Advanced settings: voice range, minimum note, pause between phrases… Usually there's no need to touch them.
+
+## Using the editor
+- Click a note: select it. Drag: move it (time and pitch). Drag the edge: make it longer or shorter.
+- Double-click an empty spot: create a note. Drag on empty space: select several. Ctrl+click (or Shift+click) on a note: add it to or remove it from the selection.
+- Right click: menu with note type, split, merge, delete…
+- The thin orange line is the pitch the voice really sings: notes should sit on it.
+- Wheel: scroll. Ctrl + wheel: zoom. Alt + wheel: up or down.
+- Click the top strip (waveform): move the playback cursor.
+
+# Choosing the right note
+This is the most important part. There are many helpers:
+- Doubtful notes have an orange border. In the right panel, «Next »» jumps to the next one and plays it.
+- «Compare with the audio» (right panel, with a note selected): «▶ Note + audio», «🎹 Tone only», «🎤 Audio only» and «A/B Compare» (audio, then the tone, then both).
+- Tick «Repeat» to loop while you try pitches.
+- «Try other pitches»: click a note name to move the note there and hear it. The pitch detected in the audio has a green border.
+- «Use the detected pitch» moves the note to the pitch the voice sings.
+- Click a piano key on the left: that reference tone plays.
+- «🔊 Mix» in the right-hand bar: volume of the song, isolated voice, backing vocals, tones and click; tone sound (soft, piano, organ, bright); tone octave; and «Split stereo» to hear the song in one ear and the tones in the other (easiest with headphones).
+- Tip: if the note sounds «the same but higher or lower», it's an octave off: use «+1 octave» or «−1 octave».
+- Keys: E plays the note with the audio, B does the A/B comparison, up/down arrows raise or lower a semitone.
+
+# Step 3: Lyrics
+- Paste the lyrics: one phrase per line.
+- «✂ Split syllables» splits them (sing-ing). Check the hyphens if needed.
+- «Put lyrics on notes» spreads the syllables over the notes, in order.
+- Recognise lyrics (Whisper): writes the lyrics from the voice, with the time of each word. Then «Place lyrics by timing».
+- Tap mode: while the song plays, hold the T key during each syllable and notes are created.
+- A note with «~» continues the previous syllable (for example a held vowel).
+
+# Step 4: Song details
+Title, artist, language, genre, year, cover, background and video.
+- The cover shows in the UltraStar menu; the background is used when there's no video.
+- Video offset: if the video runs ahead of or behind the audio.
+- Duet: for songs with two singers. Choose which singer you are editing.
+- Preview and Medley: the part played in the menu and in medleys.
+- ⏱ Song timing: set where the audio starts (#START), where it ends (#END), where the notes begin (#GAP), the preview and the medley. Put playback at the right moment and press “📍 Here”. “Move all notes” fixes everything being early or late.
+
+# Step 5: Save and sing
+- «💾 Save .txt» saves it in the project folder.
+- Classic format: most compatible. Format 1.1: the new one, with vocals and instrumental.
+- «Export folder» creates «Artist - Title» with everything needed.
+- To sing, copy the folder into the «songs» folder of UltraStar Deluxe (or Vocaluxe / Performous) and refresh the song list.
+- If «✔ Ready to sing» shows, there are no errors.
+
+# MIDI, microphone, preview and sending to UltraStar
+## Starting from a MIDI file
+- File → “🎹 Import MIDI…” (or the button on the start screen and in step 2). .mid, .midi and .kar karaoke files work.
+- Choose the track with the sung melody: the app marks the one that looks like the voice. With chords, the highest note is kept.
+- “Use the MIDI tempo” places the notes with the file's tempo. Otherwise the audio's BPM and GAP are used; adjust the “Offset” or press “Align with the voice in the audio”.
+- “Transpose” moves everything up or down in semitones. With a .kar you can also use its lyrics.
+- Then edit as usual. File → “Export the notes to MIDI…” saves your notes as MIDI.
+## Singing with the microphone
+- Press “🎤 Sing” at the bottom and play the song. Your pitch appears as a green line (in tune) or red line (off) over the notes.
+- The green bar under each note shows how well you hit it, and you get a score out of 10000.
+- The octave doesn't matter: a man can sing a woman's song.
+- In “🔊 Mix” you can adjust the “Microphone delay” if your line is always late, and the “Singing tolerance” (Strict, Normal, Easy).
+## Full-screen preview
+- “⛶ Preview” shows the song like a karaoke: background, notes, lyrics that light up and your pitch if you sing.
+- Space: play or pause. Arrows: 5 seconds back or forward. M: microphone. Esc: exit.
+## Sending to UltraStar
+- In step 5, “🎤 Send to UltraStar” saves and copies the song (txt, audio, video and images) to the UltraStar songs folder.
+- The folder is found automatically; if not, or if you use another one, press “Change…”.
+- Then open UltraStar and refresh the song list.
+## Guided tour
+- A short tour is shown the first time. You can watch it again from Help → “🧭 Take the guided tour”.
+
+# Undo, checks, automatic GAP, duets and library
+## Undo and redo
+- Ctrl+Z undoes and Ctrl+Y redoes any change: notes, lyrics, BPM, GAP, timings and song details.
+- Edit → “📜 Change history” shows every step; click one to go back to it. You can go back and forth without losing anything.
+## Checking before saving
+- When you save, if something is wrong “🔎 Check the song” opens: overlapping notes, empty syllables, phrases too long, missing details or files.
+- Click a problem to go to the note. “🔧 Fix” corrects it automatically (and can be undone). You can also “Save anyway”.
+## Automatic GAP
+- “🎯 From the voice” (step 2, Timing or the Edit menu) listens to where the voice sings and moves all the notes so they land right there.
+- If there are no notes yet, it puts the GAP where the voice starts singing.
+## Duet from two voice tracks
+- Step 4 → “👥 From two tracks…”. Choose where each singer comes from: the lead voice and the separated backing vocals, the original audio or another file.
+- Each singer's notes are taken from their track with the current BPM and GAP.
+## Checking the whole library
+- Tools → “🔧 Check and fix the library…” checks every song in the folder.
+- Tick the ones you want and press “Fix”: a copy of the original is kept (.txt.bak) and you can restore it.
+## Easier editing
+- The mix (volumes, tone sound, stereo, microphone) is in the right-hand bar: the “🔊 Mix” button shows or hides it.
+- On the start screen you choose what happens when you open an audio: “Nothing, I'll do it”, “Only get the notes” or “Everything automatic”.
+- If notes appear where nobody sings, raise the “False-note filter” in step 2; if notes are missing, lower it. It applies right away.
+- If the lyrics start too early, select the note and press “Later ⏵” (Alt+→): that syllable and the following ones move to the next note. “⏴ Earlier” (Alt+←) does the opposite.
+- “✂ Cut here” (K) splits the note at the playback line; “Join” (M) with a single note joins it with the next one.
+- “🔁 Repeat phrase” (key O) plays the phrase of the selected note over and over: ideal for fine-tuning notes or practising.
+- Every minute a backup of the unsaved changes is kept. If the app closes unexpectedly, it offers to recover the song the next time you open it.
+- If you close the window with unsaved changes, it asks whether to save them.
+
+## Fixing what the automatic mode got wrong
+- 🎯 Fit to the voice (key A): lengthens, shortens or moves the selected notes so they cover exactly what the voice sings.
+- ✖ Eraser brush (key X, at the bottom): hold the mouse button and move over the extra notes to remove them in one go.
+- Join vibrato: joins the short consecutive notes of the same pitch that appear when the voice does vibrato (with several notes selected, or the whole song from the Edit menu).
+- 🔍 Review phrase by phrase (right bar): listen to each phrase and press "Accept and continue" or "Redo this phrase" with another sensitivity; the syllables are kept.
+- Whisper words: the words Whisper recognised are shown over the waveform, so you can see if a syllable is shifted (turn off in the View menu).
+- Phrase +8va / Phrase −8va: moves the whole phrase of the selected note up or down one octave.
+
+# Tools that get installed
+Everything is installed inside the app's folder, without admin rights.
+- AI tools (Demucs, Whisper and the backing-vocals separator): several GB. Tools menu.
+- yt-dlp: to download from YouTube (about 35 MB).
+- ffmpeg: to convert video and audio (about 80 MB).
+- Whisper has models of different sizes: «small» is a good balance; «medium» and «large» are more accurate but slower.
+
+# Common problems
+- No sound: check the «Song» volume in the bottom bar or in the Mix window.
+- All notes are shifted in time: check the GAP, or the BPM if they drift little by little.
+- The tempo comes out double or half: use «👏 Tap the beat» or set a «Fixed tempo» and analyse again.
+- Extra notes where there are choirs: separate the backing vocals (step 1) and analyse again.
+- Notes an octave too high or low: select them and use «+1 octave» or «−1 octave».
+- YouTube won't download: press «Install yt-dlp» again to get the latest version.
+- A video won't convert to a format: press «Install full ffmpeg».
+
+# Glossary
+- Normal note: sung and scored.
+- Golden note: gives more points. Use it on long or important notes.
+- Freestyle note: not scored; for shouts or spoken parts.
+- Rap: scored on rhythm, not pitch.
+- Phrase: a group of notes shown together on screen. «End of phrase» breaks the line.
+- Beat: the time unit of the .txt.
+- BPM and GAP: speed and start, see step 2.
+- Semitone: the smallest step between two notes (C → C#). An octave is 12 semitones.

@@ -1,0 +1,70 @@
+//! Small settings file (language, theme, volumes…) in the user's config folder.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+fn env_path(k: &str) -> Option<PathBuf> {
+    std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+fn home() -> PathBuf {
+    env_path("HOME").or_else(|| env_path("USERPROFILE")).unwrap_or_else(std::env::temp_dir)
+}
+
+pub fn config_dir() -> PathBuf {
+    let base = if cfg!(windows) {
+        env_path("APPDATA").unwrap_or_else(home)
+    } else if cfg!(target_os = "macos") {
+        home().join("Library").join("Application Support")
+    } else {
+        env_path("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config"))
+    };
+    base.join("ultrastar-creador")
+}
+
+pub fn data_dir() -> PathBuf {
+    let base = if cfg!(windows) {
+        env_path("LOCALAPPDATA").unwrap_or_else(home)
+    } else if cfg!(target_os = "macos") {
+        home().join("Library").join("Application Support")
+    } else {
+        env_path("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local").join("share"))
+    };
+    base.join("ultrastar-creador")
+}
+
+#[derive(Default)]
+pub struct Config {
+    pub values: HashMap<String, String>,
+}
+
+impl Config {
+    pub fn load() -> Config {
+        let mut values = HashMap::new();
+        if let Ok(s) = std::fs::read_to_string(config_dir().join("ajustes.txt")) {
+            for l in s.lines() {
+                if let Some((k, v)) = l.split_once('=') {
+                    values.insert(k.trim().to_string(), v.trim().to_string());
+                }
+            }
+        }
+        Config { values }
+    }
+    pub fn get(&self, k: &str) -> Option<&str> {
+        self.values.get(k).map(|s| s.as_str())
+    }
+    pub fn get_f32(&self, k: &str, d: f32) -> f32 {
+        self.get(k).and_then(|v| v.parse().ok()).unwrap_or(d)
+    }
+    pub fn set(&mut self, k: &str, v: impl ToString) {
+        self.values.insert(k.to_string(), v.to_string());
+    }
+    pub fn save(&self) {
+        let dir = config_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let mut keys: Vec<&String> = self.values.keys().collect();
+        keys.sort();
+        let s: String = keys.iter().map(|k| format!("{}={}\n", k, self.values[*k])).collect();
+        let _ = std::fs::write(dir.join("ajustes.txt"), s);
+    }
+}

@@ -1,0 +1,454 @@
+//! Helpers for people who have never made a karaoke song:
+//! lead voice vs. backing vocals, the one-click automatic mode, the list of notes
+//! worth checking, and the user manual.
+
+use super::*;
+use egui::RichText;
+
+/// Steps of the automatic mode.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum AutoStage {
+    Isolate,
+    Lead,
+    Analyze,
+    Transcribe,
+    Place,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct AutoRun {
+    pub stage: AutoStage,
+    pub remove_choirs: bool,
+    pub transcribe: bool,
+}
+
+/// Why a note may need a look.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Doubt {
+    Pitch(i32),
+    NoVoice,
+    NoLyric,
+    Overlap,
+    Long,
+}
+
+impl Doubt {
+    pub fn text(self) -> String {
+        match self {
+            Doubt::Pitch(d) => tf("el audio suena {} semitonos distinto", &[format!("{d:+}")]),
+            Doubt::NoVoice => t("no se oye voz en ese momento").to_string(),
+            Doubt::NoLyric => t("no tiene sílaba").to_string(),
+            Doubt::Overlap => t("se solapa con la siguiente").to_string(),
+            Doubt::Long => t("es muy larga (¿son varias notas?)").to_string(),
+        }
+    }
+}
+
+impl App {
+    // ------------------------------------------------------------ lead voice / backing vocals
+
+    pub(super) fn start_lead_split(&mut self) {
+        let Some(mix) = self.audio.clone() else {
+            self.status = t("Primero abre un audio").into();
+            return;
+        };
+        // work from the full voice even if the choirs were already split once
+        let voice = self.voice_full.clone().or_else(|| self.vocal.clone());
+        if self.lead_ai {
+            let src = voice.clone().unwrap_or(mix);
+            let had_voice = voice.is_some();
+            let path = {
+                let p = std::env::temp_dir().join(format!("ultrastar_creador_voz_completa_{}.wav", std::process::id()));
+                // the model works best at 44.1 kHz stereo; our tracks are written as they are
+                match audio::write_wav(&p, &src.mono, src.sr) {
+                    Ok(()) => p,
+                    Err(e) => {
+                        self.status = tf("Error: {}", &[e.to_string()]);
+                        return;
+                    }
+                }
+            };
+            let model = self.karaoke_model.clone();
+            let log = self.tool_log.clone();
+            self.spawn_job(t("Separando voz principal y coros (IA)"), move |p| {
+                let r = tools::karaoke(&path, &model, &log, p).and_then(|(lead, rest)| {
+                    let l = audio::load_audio(&lead)?;
+                    // from an isolated voice the "rest" is the choir; from the full mix it's music + choir
+                    let b = if had_voice { rest.and_then(|r| audio::load_audio(&r).ok()) } else { None };
+                    Ok((l, b))
+                });
+                JobMsg::Lead(r)
+            });
+        } else {
+            let Some(v) = voice else {
+                self.status = t("Primero aísla la voz (paso de arriba)").into();
+                return;
+            };
+            let strength = self.lead_strength;
+            self.spawn_job(t("Separando voz principal y coros"), move |p| {
+                let (lead, back) = crate::separate::split_lead(&v.channels, v.sr, strength, p);
+                let sr = crate::separate::SEP_SR;
+                JobMsg::Lead(Ok((AudioData::from_channels(sr, vec![lead], None), Some(AudioData::from_channels(sr, vec![back], None)))))
+            });
+        }
+    }
+
+    pub(super) fn lead_done(&mut self, lead: AudioData, backing: Option<AudioData>) {
+        if self.voice_full.is_none() {
+            self.voice_full = self.vocal.clone();
+        }
+        self.vocal = Some(Arc::new(lead));
+        self.backing = backing.map(Arc::new);
+        self.use_vocal = true;
+        self.status = t("Coros separados: se usará solo la voz principal para las notas y la letra").into();
+    }
+
+    /// Put back the full voice (lead + choirs).
+    pub(super) fn restore_full_voice(&mut self) {
+        if let Some(v) = self.voice_full.take() {
+            self.vocal = Some(v);
+        }
+        self.backing = None;
+        self.status = t("Se usa de nuevo la voz completa (con coros)").into();
+    }
+
+    pub(super) fn section_choirs(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        ui.label(RichText::new(t("👥 Coros y voces de fondo")).strong());
+        ui.label(
+            RichText::new(t("Si hay coros, armonías o una segunda voz, sepáralos: las notas y la letra saldrán solo de la voz principal."))
+                .color(self.th.dim),
+        );
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.lead_ai, false, t("Rápido (integrado)"));
+            ui.selectable_value(&mut self.lead_ai, true, t("IA (modelo karaoke)"));
+        });
+        if self.lead_ai {
+            if self.has_karaoke {
+                ui.horizontal(|ui| {
+                    ui.label(t("Modelo"));
+                    let cur = tools::KARAOKE_MODELS.iter().find(|m| m.0 == self.karaoke_model).map(|m| t(m.1)).unwrap_or(t("Rápido"));
+                    egui::ComboBox::from_id_salt("kara").selected_text(cur).show_ui(ui, |ui| {
+                        for (m, d) in tools::KARAOKE_MODELS {
+                            ui.selectable_value(&mut self.karaoke_model, m.to_string(), t(d)).on_hover_text(m);
+                        }
+                    });
+                });
+            } else {
+                ui.label(RichText::new(t("El separador de coros con IA no está instalado (unos 300 MB si ya tienes Demucs).")).color(GOLD));
+                if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar separador de coros"))).clicked() {
+                    let log = self.tool_log.clone();
+                    self.show_log = true;
+                    self.spawn_job(t("Instalando el separador de coros"), move |p| JobMsg::KaraokeInstall(tools::install_karaoke(&log, p)));
+                }
+            }
+        } else {
+            ui.add(egui::Slider::new(&mut self.lead_strength, 0.0..=1.0).text(t("Intensidad")))
+                .on_hover_text(t("Más intensidad quita más coros, pero la voz principal puede sonar más metálica"));
+        }
+        let have_voice = self.vocal.is_some() || self.voice_full.is_some();
+        let can = !self.busy() && self.audio.is_some() && (if self.lead_ai { self.has_karaoke } else { have_voice });
+        let r = ui.add_enabled(can, egui::Button::new(RichText::new(t("👥 Separar voz principal y coros")).strong()));
+        let r = if !self.lead_ai && !have_voice { r.on_disabled_hover_text(t("Primero aísla la voz (paso de arriba)")) } else { r };
+        if r.clicked() {
+            self.save_config();
+            self.start_lead_split();
+        }
+        if self.voice_full.is_some() {
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(RAP, t("✔ Usando solo la voz principal"));
+                if ui.small_button(t("Volver a la voz completa")).clicked() {
+                    self.restore_full_voice();
+                }
+            });
+            if self.backing.is_some() {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.small_button(t("▶ Escuchar los coros")).clicked() {
+                        self.listen_backing();
+                    }
+                    if ui.small_button(t("Guardar coros…")).clicked() {
+                        self.save_backing();
+                    }
+                });
+            }
+        }
+    }
+
+    fn listen_backing(&mut self) {
+        let Some(b) = self.backing.clone() else { return };
+        let pos = self.player.position();
+        let from = pos.min(b.duration());
+        self.audition = Some(Audition { notes: vec![], mode: Listen::AudioOnly, return_to: pos });
+        self.player.play_buf(b.mono.clone(), b.sr, 1, from, 0.0);
+    }
+
+    fn save_backing(&mut self) {
+        let Some(b) = self.backing.clone() else { return };
+        let name = format!("{} [BV].wav", self.default_name());
+        let dialog = rfd::FileDialog::new().set_file_name(name).add_filter("WAV", &["wav"]);
+        let dialog = match &self.project_dir {
+            Some(d) => dialog.set_directory(d),
+            None => dialog,
+        };
+        if let Some(p) = dialog.save_file() {
+            match audio::write_wav(&p, &b.mono, b.sr) {
+                Ok(_) => self.status = tf("Guardado: {}", &[p.display().to_string()]),
+                Err(e) => self.status = tf("Error: {}", &[e.to_string()]),
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ automatic mode
+
+    pub(super) fn start_auto(&mut self) {
+        if self.audio.is_none() {
+            self.status = t("Primero abre un audio").into();
+            return;
+        }
+        self.auto = Some(AutoRun { stage: AutoStage::Isolate, remove_choirs: self.auto_choirs, transcribe: self.auto_lyrics });
+        self.save_config();
+        self.auto_next();
+    }
+
+    /// Run the next step of the automatic mode (called when a step finishes).
+    pub(super) fn auto_next(&mut self) {
+        loop {
+            let Some(run) = self.auto.clone() else { return };
+            match run.stage {
+                AutoStage::Isolate => {
+                    self.set_auto_stage(AutoStage::Lead);
+                    if self.vocal.is_none() && self.voice_full.is_none() {
+                        self.sep_ai = self.has_demucs;
+                        self.start_isolation();
+                        return;
+                    }
+                }
+                AutoStage::Lead => {
+                    self.set_auto_stage(AutoStage::Analyze);
+                    if run.remove_choirs && self.voice_full.is_none() {
+                        self.lead_ai = self.has_karaoke;
+                        self.start_lead_split();
+                        return;
+                    }
+                }
+                AutoStage::Analyze => {
+                    self.set_auto_stage(AutoStage::Transcribe);
+                    self.use_vocal = self.vocal.is_some();
+                    self.start_analysis();
+                    return;
+                }
+                AutoStage::Transcribe => {
+                    self.set_auto_stage(AutoStage::Place);
+                    if run.transcribe && self.has_whisper && self.lyrics.trim().is_empty() {
+                        self.start_whisper();
+                        return;
+                    }
+                }
+                AutoStage::Place => {
+                    self.auto = None;
+                    let mut msg = String::new();
+                    if !self.whisper_words.is_empty() {
+                        self.assign_by_time();
+                        msg = self.status.clone();
+                    } else if !self.lyrics.trim().is_empty() {
+                        self.assign_lyrics(true);
+                        msg = self.status.clone();
+                    }
+                    if self.project_dir.is_some() {
+                        self.save_txt(false);
+                    }
+                    let doubts = self.doubtful_notes().len();
+                    self.step = if self.lyrics.trim().is_empty() { 2 } else { 1 };
+                    self.status = tf("✨ Listo. {} notas para revisar. {}", &[doubts.to_string(), msg]);
+                    return;
+                }
+            }
+        }
+    }
+
+    fn set_auto_stage(&mut self, s: AutoStage) {
+        if let Some(r) = &mut self.auto {
+            r.stage = s;
+        }
+    }
+
+    /// A step of the automatic mode failed: stop it.
+    pub(super) fn auto_failed(&mut self) {
+        if self.auto.take().is_some() {
+            self.show_log = true;
+        }
+    }
+
+    pub(super) fn auto_card(&mut self, ui: &mut egui::Ui) {
+        egui::Frame::new().fill(self.th.accent.linear_multiply(0.12)).corner_radius(8.0).inner_margin(10.0).show(ui, |ui| {
+            ui.label(RichText::new(t("✨ Hacerlo todo automáticamente")).strong().size(16.0));
+            ui.label(
+                RichText::new(t("Aísla la voz, quita los coros, saca las notas y el ritmo, reconoce la letra y la coloca. Después solo revisas lo marcado."))
+                    .color(self.th.dim),
+            );
+            ui.checkbox(&mut self.auto_choirs, t("Quitar coros y voces de fondo"));
+            let whisper_tip = if self.has_whisper { t("Usa Whisper si no has escrito la letra") } else { t("Necesita Whisper (Herramientas → Instalar IA); si no, pega tú la letra") };
+            ui.add_enabled(self.has_whisper, egui::Checkbox::new(&mut self.auto_lyrics, t("Reconocer la letra"))).on_hover_text(whisper_tip).on_disabled_hover_text(whisper_tip);
+            let label = match self.auto.as_ref().map(|a| a.stage) {
+                Some(_) => t("Trabajando…"),
+                None => t("✨ Empezar"),
+            };
+            if ui
+                .add_enabled(!self.busy() && self.audio.is_some(), egui::Button::new(RichText::new(label).strong()).fill(self.th.accent.linear_multiply(0.6)))
+                .clicked()
+            {
+                self.start_auto();
+            }
+            if !self.has_demucs || !self.has_whisper {
+                ui.label(RichText::new(t("Consejo: instala las herramientas de IA (menú Herramientas) para obtener mejores resultados.")).small().color(self.th.dim));
+            }
+        });
+        ui.add_space(6.0);
+    }
+
+    // ------------------------------------------------------------ notes worth checking
+
+    pub(super) fn doubtful_notes(&self) -> Vec<(usize, Doubt)> {
+        let mut out = vec![];
+        let idx = self.player_note_indices();
+        for (k, &i) in idx.iter().enumerate() {
+            let n = &self.song.notes[i];
+            let t0 = self.song.beat_to_sec(n.start as f64);
+            let t1 = self.song.beat_to_sec(n.end() as f64);
+            if n.kind != NoteKind::Freestyle && !matches!(n.kind, NoteKind::Rap | NoteKind::RapGolden) {
+                if let Some(a) = &self.analysis {
+                    match analysis::pitch_between(&a.track, t0, t1) {
+                        Some(m) => {
+                            let d = m.round() as i32 - 60 - n.pitch;
+                            if d.abs() >= 2 {
+                                out.push((i, Doubt::Pitch(d)));
+                                continue;
+                            }
+                        }
+                        None if t1 - t0 > 0.12 => {
+                            out.push((i, Doubt::NoVoice));
+                            continue;
+                        }
+                        None => {}
+                    }
+                }
+            }
+            if n.text.trim().is_empty() {
+                out.push((i, Doubt::NoLyric));
+                continue;
+            }
+            if let Some(&j) = idx.get(k + 1) {
+                if self.song.notes[j].start < n.end() {
+                    out.push((i, Doubt::Overlap));
+                    continue;
+                }
+            }
+            if t1 - t0 > 6.0 {
+                out.push((i, Doubt::Long));
+            }
+        }
+        out
+    }
+
+    /// Select the next note worth checking after the current selection, and listen to it.
+    pub(super) fn next_doubt(&mut self, list: &[(usize, Doubt)]) {
+        if list.is_empty() {
+            return;
+        }
+        let cur = self.sel_vec().first().map(|&i| self.song.notes[i].start).unwrap_or(i32::MIN);
+        let pick = list.iter().find(|(i, _)| self.song.notes[*i].start > cur).or(list.first()).cloned();
+        if let Some((i, why)) = pick {
+            self.selected = [i].into_iter().collect();
+            let n = &self.song.notes[i];
+            let b = n.start as f64;
+            if b < self.view.scroll_beat + 4.0 || b > self.view.scroll_beat + 60.0 {
+                self.view.scroll_beat = b - 12.0;
+            }
+            self.view.pitch_top = n.pitch as f32 + 60.0 + 8.0;
+            self.status = tf("Nota «{}»: {}", &[n.text.trim().to_string(), why.text()]);
+            if self.audition_on_change {
+                self.audition_selected(Listen::Both);
+            }
+        }
+    }
+
+    pub(super) fn review_panel(&mut self, ui: &mut egui::Ui) {
+        if self.song.notes.is_empty() {
+            return;
+        }
+        let list = self.doubtful_notes();
+        ui.add_space(6.0);
+        ui.separator();
+        ui.heading(t("Revisión"));
+        if list.is_empty() {
+            ui.colored_label(RAP, t("✔ No hay notas sospechosas"));
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.colored_label(GOLD, tf("⚠ {} notas para revisar", &[list.len().to_string()]));
+            if ui.button(t("Siguiente »")).on_hover_text(t("Salta a la siguiente nota marcada y la reproduce")).clicked() {
+                self.next_doubt(&list);
+            }
+        });
+        ui.label(RichText::new(t("Marcadas en naranja en el editor. Para cada una: escúchala y elige el tono, o pulsa «Usar el tono detectado».")).small().color(self.th.dim));
+    }
+
+    // ------------------------------------------------------------ manual
+
+    pub(super) fn manual_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_manual;
+        let text = crate::manual::text(crate::i18n::lang());
+        let chapters: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("# ")).collect();
+        egui::Window::new(t("📖 Manual de uso"))
+            .open(&mut open)
+            .default_size([820.0, 620.0])
+            .resizable(true)
+            .show(ctx, |ui| {
+                let mut jump: Option<usize> = None;
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(210.0);
+                        for (k, c) in chapters.iter().enumerate() {
+                            let sel = self.manual_chapter == k;
+                            if ui.selectable_label(sel, *c).clicked() {
+                                self.manual_chapter = k;
+                                jump = Some(k);
+                            }
+                        }
+                    });
+                    ui.separator();
+                    egui::ScrollArea::vertical().id_salt("manual_text").auto_shrink([false, false]).show(ui, |ui| ui.vertical(|ui| {
+                        ui.set_max_width(560.0);
+                        let mut chapter = 0usize;
+                        let mut first = true;
+                        for line in text.lines() {
+                            if let Some(h) = line.strip_prefix("# ") {
+                                if !first {
+                                    ui.add_space(14.0);
+                                }
+                                first = false;
+                                let r = ui.label(RichText::new(h).size(22.0).strong().color(self.th.accent));
+                                if jump == Some(chapter) {
+                                    r.scroll_to_me(Some(egui::Align::TOP));
+                                }
+                                chapter += 1;
+                            } else if let Some(h) = line.strip_prefix("## ") {
+                                ui.add_space(6.0);
+                                ui.label(RichText::new(h).size(16.0).strong());
+                            } else if let Some(b) = line.strip_prefix("- ") {
+                                ui.horizontal_top(|ui| {
+                                    ui.label("•");
+                                    ui.add(egui::Label::new(b).wrap());
+                                });
+                            } else if line.trim().is_empty() {
+                                ui.add_space(4.0);
+                            } else {
+                                ui.add(egui::Label::new(line).wrap());
+                            }
+                        }
+                    }));
+                });
+            });
+        self.show_manual = open;
+    }
+}

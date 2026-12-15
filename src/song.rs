@@ -1,0 +1,826 @@
+//! UltraStar song model: notes, tags, reading and writing the .txt format.
+
+use crate::i18n::{t, tf};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NoteKind {
+    Normal,
+    Golden,
+    Freestyle,
+    Rap,
+    RapGolden,
+}
+
+impl NoteKind {
+    pub const ALL: [NoteKind; 5] = [
+        NoteKind::Normal,
+        NoteKind::Golden,
+        NoteKind::Freestyle,
+        NoteKind::Rap,
+        NoteKind::RapGolden,
+    ];
+    pub fn symbol(self) -> &'static str {
+        match self {
+            NoteKind::Normal => ":",
+            NoteKind::Golden => "*",
+            NoteKind::Freestyle => "F",
+            NoteKind::Rap => "R",
+            NoteKind::RapGolden => "G",
+        }
+    }
+    pub fn from_symbol(c: char) -> Option<NoteKind> {
+        Some(match c {
+            ':' => NoteKind::Normal,
+            '*' => NoteKind::Golden,
+            'F' => NoteKind::Freestyle,
+            'R' => NoteKind::Rap,
+            'G' => NoteKind::RapGolden,
+            _ => return None,
+        })
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            NoteKind::Normal => t("Normal"),
+            NoteKind::Golden => t("Dorada"),
+            NoteKind::Freestyle => t("Libre (freestyle)"),
+            NoteKind::Rap => t("Rap"),
+            NoteKind::RapGolden => t("Rap dorado"),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub start: i32,
+    pub len: i32,
+    /// UltraStar pitch: 0 = C4 (MIDI 60)
+    pub pitch: i32,
+    pub text: String,
+    pub kind: NoteKind,
+    pub line_break_after: bool,
+    /// 0 = P1, 1 = P2 (duets)
+    pub player: u8,
+}
+
+impl Note {
+    pub fn new(start: i32, len: i32, pitch: i32, text: &str) -> Note {
+        Note {
+            start,
+            len: len.max(1),
+            pitch,
+            text: text.to_string(),
+            kind: NoteKind::Normal,
+            line_break_after: false,
+            player: 0,
+        }
+    }
+    pub fn end(&self) -> i32 {
+        self.start + self.len
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Song {
+    pub title: String,
+    pub artist: String,
+    pub audio_file: String,
+    pub vocals_file: String,
+    pub instrumental_file: String,
+    pub cover: String,
+    pub background: String,
+    pub video: String,
+    pub video_gap: f64,
+    pub language: String,
+    pub genre: String,
+    pub year: String,
+    pub edition: String,
+    pub creator: String,
+    pub bpm: f64,
+    /// milliseconds
+    pub gap: f64,
+    pub preview_start: f64,
+    /// #START: seconds of audio skipped before the song begins
+    pub start: f64,
+    /// #END: milliseconds where the song stops (0 = until the end of the audio)
+    pub end: f64,
+    pub medley_start: Option<i32>,
+    pub medley_end: Option<i32>,
+    pub duet: bool,
+    pub p1_name: String,
+    pub p2_name: String,
+    pub extra_tags: Vec<(String, String)>,
+    pub notes: Vec<Note>,
+}
+
+impl Default for Song {
+    fn default() -> Self {
+        Song {
+            title: String::new(),
+            artist: String::new(),
+            audio_file: String::new(),
+            vocals_file: String::new(),
+            instrumental_file: String::new(),
+            cover: String::new(),
+            background: String::new(),
+            video: String::new(),
+            video_gap: 0.0,
+            language: "Spanish".into(),
+            genre: String::new(),
+            year: String::new(),
+            edition: String::new(),
+            creator: String::new(),
+            bpm: 300.0,
+            gap: 0.0,
+            preview_start: 0.0,
+            start: 0.0,
+            end: 0.0,
+            medley_start: None,
+            medley_end: None,
+            duet: false,
+            p1_name: t("Cantante 1").into(),
+            p2_name: t("Cantante 2").into(),
+            extra_tags: vec![],
+            notes: vec![],
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FormatVersion {
+    Classic,
+    V110,
+}
+
+pub const NOTE_NAMES: [&str; 12] = [
+    "Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si",
+];
+
+pub const NOTE_NAMES_EN: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+pub fn note_name(n: usize) -> &'static str {
+    match crate::i18n::lang() {
+        1 | 4 => NOTE_NAMES_EN[n % 12],
+        _ => NOTE_NAMES[n % 12],
+    }
+}
+
+pub fn midi_name(midi: i32) -> String {
+    let n = midi.rem_euclid(12) as usize;
+    let oct = midi.div_euclid(12) - 1;
+    format!("{}{}", note_name(n), oct)
+}
+
+fn fmt_num(v: f64) -> String {
+    let s = format!("{:.2}", v);
+    let s = s.trim_end_matches('0').trim_end_matches('.').to_string();
+    s.replace('.', ",")
+}
+
+fn parse_num(s: &str) -> Option<f64> {
+    s.trim().replace(',', ".").parse::<f64>().ok()
+}
+
+impl Song {
+    pub fn beat_secs(&self) -> f64 {
+        15.0 / self.bpm.max(1.0)
+    }
+    pub fn beat_to_sec(&self, beat: f64) -> f64 {
+        self.gap / 1000.0 + beat * self.beat_secs()
+    }
+    pub fn sec_to_beat(&self, sec: f64) -> f64 {
+        (sec - self.gap / 1000.0) / self.beat_secs()
+    }
+
+    pub fn sort_notes(&mut self) {
+        self.notes
+            .sort_by(|a, b| a.player.cmp(&b.player).then(a.start.cmp(&b.start)));
+    }
+
+    /// Lines (phrases) as index ranges for one player.
+    pub fn lines(&self, player: u8) -> Vec<Vec<usize>> {
+        let mut out = vec![];
+        let mut cur = vec![];
+        for (i, n) in self.notes.iter().enumerate() {
+            if n.player != player {
+                continue;
+            }
+            cur.push(i);
+            if n.line_break_after {
+                out.push(std::mem::take(&mut cur));
+            }
+        }
+        if !cur.is_empty() {
+            out.push(cur);
+        }
+        out
+    }
+
+    pub fn to_txt(&self, version: FormatVersion) -> String {
+        let mut s = String::new();
+        let mut tag = |k: &str, v: &str| {
+            if !v.trim().is_empty() {
+                s.push_str(&format!("#{}:{}\n", k, v.trim()));
+            }
+        };
+        if version == FormatVersion::V110 {
+            tag("VERSION", "1.1.0");
+        }
+        tag("TITLE", &self.title);
+        tag("ARTIST", &self.artist);
+        if self.duet {
+            tag("P1", &self.p1_name);
+            tag("P2", &self.p2_name);
+        }
+        tag("MP3", &self.audio_file);
+        if version == FormatVersion::V110 {
+            tag("AUDIO", &self.audio_file);
+            tag("VOCALS", &self.vocals_file);
+            tag("INSTRUMENTAL", &self.instrumental_file);
+        }
+        tag("COVER", &self.cover);
+        tag("BACKGROUND", &self.background);
+        tag("VIDEO", &self.video);
+        if !self.video.is_empty() && self.video_gap != 0.0 {
+            tag("VIDEOGAP", &fmt_num(self.video_gap));
+        }
+        tag("LANGUAGE", &self.language);
+        tag("GENRE", &self.genre);
+        tag("YEAR", &self.year);
+        tag("EDITION", &self.edition);
+        tag("CREATOR", &self.creator);
+        if self.preview_start > 0.0 {
+            tag("PREVIEWSTART", &fmt_num(self.preview_start));
+        }
+        if self.start > 0.0 {
+            tag("START", &fmt_num(self.start));
+        }
+        if self.end > 0.0 {
+            tag("END", &fmt_num(self.end.round()));
+        }
+        if let (Some(a), Some(b)) = (self.medley_start, self.medley_end) {
+            tag("MEDLEYSTARTBEAT", &a.to_string());
+            tag("MEDLEYENDBEAT", &b.to_string());
+        }
+        for (k, v) in &self.extra_tags {
+            tag(k, v);
+        }
+        tag("BPM", &fmt_num(self.bpm));
+        tag("GAP", &fmt_num(self.gap.round()));
+
+        let players: Vec<u8> = if self.duet { vec![0, 1] } else { vec![0] };
+        for p in players {
+            let idx: Vec<usize> = (0..self.notes.len())
+                .filter(|&i| !self.duet || self.notes[i].player == p)
+                .collect();
+            if self.duet {
+                s.push_str(&format!("P{}\n", p + 1));
+            }
+            let mut sorted = idx.clone();
+            sorted.sort_by_key(|&i| self.notes[i].start);
+            for (k, &i) in sorted.iter().enumerate() {
+                let n = &self.notes[i];
+                let text = if n.text.is_empty() { "~" } else { n.text.as_str() };
+                s.push_str(&format!(
+                    "{} {} {} {} {}\n",
+                    n.kind.symbol(),
+                    n.start,
+                    n.len.max(1),
+                    n.pitch,
+                    text
+                ));
+                if n.line_break_after {
+                    if let Some(&j) = sorted.get(k + 1) {
+                        let next = &self.notes[j];
+                        let brk = n.end().min(next.start).max(n.start);
+                        s.push_str(&format!("- {}\n", brk));
+                    }
+                }
+            }
+        }
+        s.push_str("E\n");
+        s
+    }
+
+    pub fn from_txt(text: &str) -> Result<Song, String> {
+        let mut song = Song::default();
+        song.language.clear();
+        song.extra_tags.clear();
+        let mut relative = false;
+        let mut offset = 0i32;
+        let mut player = 0u8;
+        let mut bpm_found = false;
+        let text = text.trim_start_matches('\u{feff}');
+        for raw in text.lines() {
+            let line = raw.trim_end_matches('\r');
+            if line.trim().is_empty() {
+                continue;
+            }
+            if let Some(rest) = line.strip_prefix('#') {
+                let (k, v) = match rest.split_once(':') {
+                    Some(x) => x,
+                    None => continue,
+                };
+                let key = k.trim().to_uppercase();
+                let v = v.trim().to_string();
+                match key.as_str() {
+                    "TITLE" => song.title = v,
+                    "ARTIST" => song.artist = v,
+                    "MP3" => {
+                        if song.audio_file.is_empty() {
+                            song.audio_file = v
+                        }
+                    }
+                    "AUDIO" => song.audio_file = v,
+                    "VOCALS" => song.vocals_file = v,
+                    "INSTRUMENTAL" => song.instrumental_file = v,
+                    "COVER" => song.cover = v,
+                    "BACKGROUND" => song.background = v,
+                    "VIDEO" => song.video = v,
+                    "VIDEOGAP" => song.video_gap = parse_num(&v).unwrap_or(0.0),
+                    "LANGUAGE" => song.language = v,
+                    "GENRE" => song.genre = v,
+                    "YEAR" => song.year = v,
+                    "EDITION" => song.edition = v,
+                    "CREATOR" => song.creator = v,
+                    "BPM" => {
+                        song.bpm = parse_num(&v).ok_or(t("BPM no válido"))?;
+                        bpm_found = true;
+                    }
+                    "GAP" => song.gap = parse_num(&v).unwrap_or(0.0),
+                    "PREVIEWSTART" => song.preview_start = parse_num(&v).unwrap_or(0.0),
+                    "START" => song.start = parse_num(&v).unwrap_or(0.0).max(0.0),
+                    "END" => song.end = parse_num(&v).unwrap_or(0.0).max(0.0),
+                    "MEDLEYSTARTBEAT" => song.medley_start = v.parse().ok(),
+                    "MEDLEYENDBEAT" => song.medley_end = v.parse().ok(),
+                    "RELATIVE" => relative = v.to_lowercase() == "yes",
+                    "P1" | "DUETSINGERP1" => {
+                        song.p1_name = v;
+                        song.duet = true
+                    }
+                    "P2" | "DUETSINGERP2" => {
+                        song.p2_name = v;
+                        song.duet = true
+                    }
+                    "VERSION" | "ENCODING" => {}
+                    _ => song.extra_tags.push((key, v)),
+                }
+                continue;
+            }
+            let first = line.chars().next().unwrap();
+            if first == 'E' {
+                break;
+            }
+            if first == 'P' {
+                let n: String = line[1..].trim().chars().take_while(|c| c.is_ascii_digit()).collect();
+                player = if n == "2" { 1 } else { 0 };
+                song.duet = true;
+                offset = 0;
+                continue;
+            }
+            if first == '-' {
+                let nums: Vec<i32> = line[1..]
+                    .split_whitespace()
+                    .filter_map(|x| x.parse().ok())
+                    .collect();
+                if let Some(last) = song.notes.iter_mut().rev().find(|n| n.player == player) {
+                    last.line_break_after = true;
+                }
+                if relative {
+                    if nums.len() >= 2 {
+                        offset += nums[1];
+                    } else if let Some(a) = nums.first() {
+                        offset += a;
+                    }
+                }
+                continue;
+            }
+            if let Some(kind) = NoteKind::from_symbol(first) {
+                // symbol, then 3 numbers, then a single space and the text (may start with space)
+                let rest = &line[first.len_utf8()..];
+                let mut it = rest.char_indices().peekable();
+                let mut nums = vec![];
+                let mut text_start = rest.len();
+                while nums.len() < 3 {
+                    while let Some(&(_, c)) = it.peek() {
+                        if c == ' ' || c == '\t' {
+                            it.next();
+                        } else {
+                            break;
+                        }
+                    }
+                    let start = match it.peek() {
+                        Some(&(i, _)) => i,
+                        None => break,
+                    };
+                    let mut end = rest.len();
+                    while let Some(&(i, c)) = it.peek() {
+                        if c == ' ' || c == '\t' {
+                            end = i;
+                            break;
+                        }
+                        it.next();
+                    }
+                    nums.push(&rest[start..end]);
+                    text_start = (end + 1).min(rest.len());
+                }
+                if nums.len() < 3 {
+                    continue;
+                }
+                let start: i32 = nums[0].parse().map_err(|_| tf("Línea no válida: {}", &[(line).to_string()]))?;
+                let len: i32 = nums[1].parse().unwrap_or(1);
+                let pitch: i32 = nums[2].parse().unwrap_or(0);
+                let txt = &rest[text_start..];
+                let mut n = Note::new(start + offset, len, pitch, txt);
+                n.kind = kind;
+                n.player = player;
+                song.notes.push(n);
+            }
+        }
+        if !bpm_found {
+            return Err(t("El archivo no tiene #BPM; no parece una canción UltraStar").into());
+        }
+        if song.language.is_empty() {
+            song.language = "Spanish".into();
+        }
+        song.sort_notes();
+        Ok(song)
+    }
+
+    /// Problems worth showing to the person.
+    pub fn validate(&self) -> Vec<String> {
+        let mut w = vec![];
+        if self.title.trim().is_empty() {
+            w.push(t("Falta el título").into());
+        }
+        if self.artist.trim().is_empty() {
+            w.push(t("Falta el artista").into());
+        }
+        if self.audio_file.trim().is_empty() {
+            w.push(t("No hay archivo de audio asignado").into());
+        }
+        if self.notes.is_empty() {
+            w.push(t("La canción no tiene notas").into());
+        }
+        let mut overlaps = 0;
+        let mut empty = 0;
+        let mut neg = 0;
+        for p in 0..2u8 {
+            let mut v: Vec<&Note> = self.notes.iter().filter(|n| n.player == p).collect();
+            v.sort_by_key(|n| n.start);
+            for w2 in v.windows(2) {
+                if w2[0].end() > w2[1].start {
+                    overlaps += 1;
+                }
+            }
+        }
+        for n in &self.notes {
+            if n.text.trim().is_empty() {
+                empty += 1;
+            }
+            if n.start < 0 {
+                neg += 1;
+            }
+        }
+        if overlaps > 0 {
+            w.push(tf("{} notas se solapan", &[(overlaps).to_string()]));
+        }
+        if empty > 0 {
+            w.push(tf("{} notas sin texto", &[(empty).to_string()]));
+        }
+        if neg > 0 {
+            w.push(tf("{} notas antes del inicio (GAP)", &[(neg).to_string()]));
+        }
+        for (i, l) in self.lines(0).iter().enumerate() {
+            if l.len() > 20 {
+                w.push(tf("La frase {} es muy larga ({} notas)", &[(i + 1).to_string(), (l.len()).to_string()]));
+                break;
+            }
+        }
+        w
+    }
+}
+
+// ---------------------------------------------------------------- syllables
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SyllableLang {
+    Spanish,
+    English,
+    Words,
+}
+
+fn is_vowel_es(c: char) -> bool {
+    "aeiouáéíóúüAEIOUÁÉÍÓÚÜ".contains(c)
+}
+fn is_strong_es(c: char) -> bool {
+    "aeoáéíóúAEOÁÉÍÓÚ".contains(c)
+}
+
+fn split_spanish(word: &str) -> Vec<String> {
+    let chars: Vec<char> = word.chars().collect();
+    let lower: Vec<char> = chars.iter().map(|c| c.to_lowercase().next().unwrap_or(*c)).collect();
+    let n = chars.len();
+    // classify vowel positions
+    let mut vowel = vec![false; n];
+    for i in 0..n {
+        let c = lower[i];
+        vowel[i] = is_vowel_es(c);
+        // 'y' as vowel at end or between consonants
+        if c == 'y' {
+            let next_v = i + 1 < n && is_vowel_es(lower[i + 1]);
+            let prev_v = i > 0 && is_vowel_es(lower[i - 1]);
+            vowel[i] = !next_v && (i + 1 == n || !prev_v || i + 1 == n);
+            if i == 0 {
+                vowel[i] = n == 1;
+            }
+        }
+        // silent u in que, qui, gue, gui
+        if c == 'u' && i > 0 && (lower[i - 1] == 'q' || lower[i - 1] == 'g') && i + 1 < n && "eéií".contains(lower[i + 1]) {
+            vowel[i] = false;
+        }
+    }
+    // nuclei
+    let mut nuclei: Vec<(usize, usize)> = vec![];
+    let mut i = 0;
+    while i < n {
+        if vowel[i] {
+            let s = i;
+            let mut e = i + 1;
+            while e < n && vowel[e] {
+                let a = lower[e - 1];
+                let b = lower[e];
+                let hiatus = (is_strong_es(a) && is_strong_es(b)) || "íú".contains(a) || "íú".contains(b);
+                if hiatus {
+                    break;
+                }
+                e += 1;
+            }
+            nuclei.push((s, e));
+            i = e;
+        } else {
+            i += 1;
+        }
+    }
+    if nuclei.len() <= 1 {
+        return vec![word.to_string()];
+    }
+    let insep = |a: char, b: char| -> bool {
+        matches!(
+            (a, b),
+            ('b', 'l') | ('b', 'r') | ('c', 'l') | ('c', 'r') | ('d', 'r') | ('f', 'l') | ('f', 'r')
+                | ('g', 'l') | ('g', 'r') | ('k', 'l') | ('k', 'r') | ('p', 'l') | ('p', 'r')
+                | ('t', 'r') | ('t', 'l') | ('c', 'h') | ('l', 'l') | ('r', 'r')
+        )
+    };
+    let mut cuts = vec![];
+    for k in 0..nuclei.len() - 1 {
+        let a = nuclei[k].1;
+        let b = nuclei[k + 1].0;
+        let cons = b - a;
+        let cut = match cons {
+            0 => a,
+            1 => a,
+            2 => {
+                if insep(lower[a], lower[a + 1]) {
+                    a
+                } else {
+                    a + 1
+                }
+            }
+            3 => {
+                if insep(lower[a + 1], lower[a + 2]) {
+                    a + 1
+                } else {
+                    a + 2
+                }
+            }
+            _ => {
+                if insep(lower[b - 2], lower[b - 1]) {
+                    b - 2
+                } else {
+                    b - 1
+                }
+            }
+        };
+        cuts.push(cut);
+    }
+    let mut out = vec![];
+    let mut prev = 0;
+    for c in cuts {
+        if c > prev {
+            out.push(chars[prev..c].iter().collect());
+            prev = c;
+        }
+    }
+    out.push(chars[prev..].iter().collect());
+    out
+}
+
+fn split_english(word: &str) -> Vec<String> {
+    let chars: Vec<char> = word.chars().collect();
+    let lower: Vec<char> = chars.iter().map(|c| c.to_ascii_lowercase()).collect();
+    let n = chars.len();
+    let isv = |i: usize| -> bool {
+        let c = lower[i];
+        "aeiou".contains(c) || (c == 'y' && i > 0)
+    };
+    let mut nuclei = vec![];
+    let mut i = 0;
+    while i < n {
+        if isv(i) {
+            let s = i;
+            while i < n && isv(i) {
+                i += 1;
+            }
+            nuclei.push((s, i));
+        } else {
+            i += 1;
+        }
+    }
+    // silent final e
+    if nuclei.len() > 1 {
+        let last = *nuclei.last().unwrap();
+        if last.0 == n - 1 && lower[n - 1] == 'e' && n >= 3 && !(lower[n - 2] == 'l' && !isv(n - 3)) {
+            nuclei.pop();
+        } else if n >= 3 && last.0 == n - 2 && &lower[n - 2..] == ['e', 's'] && !"scxzgh".contains(lower[n - 3]) {
+            nuclei.pop();
+        } else if n >= 3 && last.0 == n - 2 && &lower[n - 2..] == ['e', 'd'] && !"td".contains(lower[n - 3]) {
+            nuclei.pop();
+        }
+    }
+    if nuclei.len() <= 1 {
+        return vec![word.to_string()];
+    }
+    let digraph = |a: char, b: char| matches!((a, b), ('t', 'h') | ('s', 'h') | ('c', 'h') | ('p', 'h') | ('w', 'h') | ('c', 'k') | ('n', 'g') | ('g', 'h'));
+    let mut cuts = vec![];
+    for k in 0..nuclei.len() - 1 {
+        let a = nuclei[k].1;
+        let b = nuclei[k + 1].0;
+        let cons = b - a;
+        let cut = match cons {
+            0 => a,
+            1 => a,
+            2 => {
+                if digraph(lower[a], lower[a + 1]) {
+                    if matches!((lower[a], lower[a + 1]), ('c', 'k') | ('n', 'g')) {
+                        a + 2
+                    } else {
+                        a
+                    }
+                } else {
+                    a + 1
+                }
+            }
+            _ => a + 1,
+        };
+        cuts.push(cut.min(b));
+    }
+    let mut out = vec![];
+    let mut prev = 0;
+    for c in cuts {
+        if c > prev && c < n {
+            out.push(chars[prev..c].iter().collect());
+            prev = c;
+        }
+    }
+    out.push(chars[prev..].iter().collect());
+    out
+}
+
+pub fn split_word(word: &str, lang: SyllableLang) -> Vec<String> {
+    // keep punctuation attached
+    let core_start = word.find(|c: char| c.is_alphanumeric()).unwrap_or(0);
+    let core_end = word
+        .char_indices()
+        .rev()
+        .find(|(_, c)| c.is_alphanumeric())
+        .map(|(i, c)| i + c.len_utf8())
+        .unwrap_or(word.len());
+    if core_start >= core_end {
+        return vec![word.to_string()];
+    }
+    let pre = &word[..core_start];
+    let core = &word[core_start..core_end];
+    let post = &word[core_end..];
+    let mut parts = match lang {
+        SyllableLang::Spanish => split_spanish(core),
+        SyllableLang::English => split_english(core),
+        SyllableLang::Words => vec![core.to_string()],
+    };
+    if parts.is_empty() {
+        parts.push(core.to_string());
+    }
+    parts[0] = format!("{}{}", pre, parts[0]);
+    let l = parts.len() - 1;
+    parts[l] = format!("{}{}", parts[l], post);
+    parts
+}
+
+/// Turn plain lyrics into hyphenated lyrics ("can-ción"), keeping existing hyphens.
+pub fn hyphenate_text(text: &str, lang: SyllableLang) -> String {
+    text.lines()
+        .map(|line| {
+            line.split_whitespace()
+                .map(|w| {
+                    if w.contains('-') {
+                        w.to_string()
+                    } else {
+                        split_word(w, lang).join("-")
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Hyphenated lyrics -> list of lines, each a list of syllables
+/// (last syllable of a word carries a trailing space).
+pub fn syllables_from_hyphenated(text: &str) -> Vec<Vec<String>> {
+    let mut lines = vec![];
+    for line in text.lines() {
+        let mut syl = vec![];
+        let words: Vec<&str> = line.split_whitespace().collect();
+        for w in words.iter() {
+            let parts: Vec<&str> = w.split('-').filter(|p| !p.is_empty()).collect();
+            let l = parts.len();
+            for (k, p) in parts.iter().enumerate() {
+                if k + 1 == l {
+                    syl.push(format!("{} ", p));
+                } else {
+                    syl.push(p.to_string());
+                }
+            }
+        }
+        if !syl.is_empty() {
+            lines.push(syl);
+        }
+    }
+    lines
+}
+
+/// Rebuild hyphenated lyrics from the notes' texts.
+pub fn lyrics_from_notes(song: &Song, player: u8) -> String {
+    let mut out = String::new();
+    for line in song.lines(player) {
+        let mut s = String::new();
+        for &i in &line {
+            let t = &song.notes[i].text;
+            if t.trim() == "~" {
+                continue;
+            }
+            let trimmed = t.trim_end();
+            if t.starts_with(' ') && !s.is_empty() && !s.ends_with(' ') {
+                s.push(' ');
+            }
+            s.push_str(trimmed.trim_start());
+            if t.ends_with(' ') {
+                s.push(' ');
+            } else {
+                s.push('-');
+            }
+        }
+        out.push_str(s.trim_end_matches(|c| c == ' ' || c == '-'));
+        out.push('\n');
+    }
+    out.replace("- ", " ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn start_and_end_roundtrip() {
+        let txt = "#TITLE:a\n#ARTIST:b\n#MP3:x.mp3\n#START:12,5\n#END:95000\n#BPM:300\n#GAP:15000\n: 0 4 5 la\nE\n";
+        let s = Song::from_txt(txt).unwrap();
+        assert_eq!(s.start, 12.5);
+        assert_eq!(s.end, 95000.0);
+        assert!(s.extra_tags.is_empty());
+        let out = s.to_txt(FormatVersion::Classic);
+        assert!(out.contains("#START:12,5\n") && out.contains("#END:95000\n"), "{out}");
+        assert_eq!(out.matches("#START").count(), 1);
+    }
+    #[test]
+    fn spanish() {
+        assert_eq!(split_word("canción", SyllableLang::Spanish), vec!["can", "ción"]);
+        assert_eq!(split_word("guitarra", SyllableLang::Spanish), vec!["gui", "ta", "rra"]);
+        assert_eq!(split_word("poesía", SyllableLang::Spanish), vec!["po", "e", "sí", "a"]);
+        assert_eq!(split_word("hombre", SyllableLang::Spanish), vec!["hom", "bre"]);
+        assert_eq!(split_word("instrumento", SyllableLang::Spanish), vec!["ins", "tru", "men", "to"]);
+    }
+    #[test]
+    fn roundtrip() {
+        let mut s = Song::default();
+        s.title = "T".into();
+        s.notes.push(Note::new(0, 2, 3, "Ho"));
+        s.notes.push(Note::new(3, 2, 5, "la "));
+        s.notes[1].line_break_after = true;
+        s.notes.push(Note::new(8, 2, 5, "mun"));
+        let t = s.to_txt(FormatVersion::Classic);
+        let s2 = Song::from_txt(&t).unwrap();
+        assert_eq!(s2.notes.len(), 3);
+        assert_eq!(s2.notes[1].text, "la ");
+        assert!(s2.notes[1].line_break_after);
+    }
+}

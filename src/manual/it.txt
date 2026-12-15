@@ -1,0 +1,158 @@
+# Benvenuto
+UltraStarT trasforma una canzone (un audio o un video) in una canzone karaoke per UltraStar, Vocaluxe, Performous e programmi simili.
+Una canzone UltraStar è una cartella con un file di testo (.txt) che dice quale nota si canta, quando e con quale sillaba, insieme all'audio, alla copertina e, se vuoi, al video.
+Non serve sapere di musica: l'app ascolta la voce, trova le note e il ritmo, riconosce il testo e ti segnala cosa conviene controllare.
+
+# Iniziare in 3 passi
+- 1. Nella schermata Home, crea un progetto: «Nuovo da un file» o «Nuovo da YouTube».
+- 2. Lascia spuntato «Quando crei un progetto, preparalo automaticamente». L'app isola la voce, toglie i cori e trova note e testo da sola. Altrimenti premi «✨ Inizia» nel passo 1.
+- 3. Controlla le note segnate in arancione con il pulsante «Avanti »» del pannello destro e premi «💾 Salva .txt».
+Poi copia la cartella del progetto nella cartella delle canzoni di UltraStar e canta!
+
+# Progetti e libreria
+Ogni canzone ha la sua cartella dentro la libreria (di default «UltraStar Creador» nella tua cartella personale). Lì si salvano il .txt, l'audio, la voce isolata, la copertina e il video.
+- Nuovo da un file: scegli un MP3, OGG, WAV, FLAC, M4A, Opus o un video (MP4, MKV, WebM…). Con un video, il video viene tenuto e l'audio estratto a parte.
+- Nuovo da YouTube: incolla il link. Audio, video (senza audio) e copertina vengono scaricati separatamente, nel formato scelto.
+- Apri canzone esistente: apri qualsiasi .txt UltraStar per correggerlo.
+- Libreria: se scegli la cartella canzoni di UltraStar, vedrai tutte le tue canzoni e le aprirai con un clic.
+
+## Formati di download
+- Video: H.264 (il più compatibile), HEVC (più piccolo), VP9 o AV1 (il più moderno). «Senza conversione» lo lascia com'è.
+- Contenitore: Automatico, MP4, MKV (accetta tutto) o WebM.
+- Audio: MP3 (il più compatibile), AAC o Opus (la qualità migliore).
+- Per convertire serve ffmpeg; l'app lo installa con un pulsante.
+
+# Passo 1: Audio e voce
+Il rilevamento funziona molto meglio con la sola voce, senza strumenti.
+- Isola voce — Veloce (integrato): pochi secondi, nulla da installare.
+- Isola voce — IA (Demucs): qualità molto migliore. Si installa una volta da Strumenti.
+- Carica traccia vocale: se hai già la voce isolata da un altro programma.
+
+## Cori e voci di sottofondo
+Se ci sono cori, armonie o una seconda voce, l'app potrebbe creare note da questi. Premi «👥 Separa voce principale e cori».
+- Veloce (integrato): segue la melodia principale e separa ciò che canta su altri toni. Funziona sulla voce isolata.
+- IA (modello karaoke): modelli addestrati a separare la voce principale dai cori. «Veloce» o «Qualità migliore».
+- «▶ Ascolta i cori» permette di controllare cosa è stato tolto. «Torna alla voce completa» annulla.
+- Nella finestra Mix puoi regolare il volume dei cori separatamente.
+
+# Passo 2: Analisi ed editor delle note
+Premi «🔍 Analizza audio». Vengono rilevati tempo (BPM), inizio (GAP), tonalità e note.
+- BPM: la velocità della canzone. Se il tempo esce doppio o dimezzato, usa «👏 Batti il ritmo» o «Tempo fisso».
+- GAP: il momento dell'audio (in millisecondi) dove inizia il battito 0.
+- «↻ Rigenera note» rifà le note con altre impostazioni senza rianalizzare.
+
+## Usare l'editor
+- Clic su una nota: selezionarla. Trascinare: spostarla (tempo e tono). Trascinare il bordo: allungarla o accorciarla.
+- Doppio clic su uno spazio vuoto: creare una nota. Trascinare nel vuoto: selezionarne diverse. Ctrl+clic (o Maiusc+clic) su una nota: aggiungerla o toglierla dalla selezione.
+- Clic destro: menu con tipo di nota, dividi, unisci, elimina…
+- La sottile linea arancione è il tono realmente cantato: le note dovrebbero starci sopra.
+- Rotella: scorrere. Ctrl + rotella: zoom. Alt + rotella: su o giù.
+
+# Scegliere la nota giusta
+- Le note dubbie hanno il bordo arancione. Nel pannello destro, «Avanti »» passa alla successiva e la suona.
+- «Confronta con l'audio»: «▶ Nota + audio», «🎹 Solo tono», «🎤 Solo audio» e «A/B Confronta» (audio, poi il tono, poi entrambi).
+- Spunta «Ripeti» per ascoltare in loop mentre provi i toni.
+- «Prova altri toni»: clic su un nome di nota per spostarla lì e sentirla. Il tono rilevato ha il bordo verde.
+- «Usa il tono rilevato» mette la nota sul tono cantato.
+- Clic su un tasto del piano a sinistra: suona quel tono di riferimento.
+- «🔊 Mix» nella barra a destra: volume di canzone, voce isolata, cori, toni e clic; suono dei toni; ottava dei toni; e «Separa in stereo» per sentire la canzone da un orecchio e i toni dall'altro (con le cuffie).
+- Consiglio: se la nota suona «uguale ma più acuta o più grave», è spostata di un'ottava: usa «+1 ottava» o «−1 ottava».
+- Tasti: E ascolta la nota con l'audio, B fa il confronto A/B, frecce su/giù alzano o abbassano di un semitono.
+
+# Passo 3: Testo
+- Incolla il testo: una frase per riga.
+- «✂ Separa sillabe» lo divide. Controlla i trattini se serve.
+- «Metti il testo sulle note» distribuisce le sillabe in ordine.
+- Riconosci il testo (Whisper): scrive il testo dalla voce, con il momento di ogni parola. Poi «Posiziona il testo per tempi».
+- Modalità tocco: mentre suona la canzone, tieni premuto il tasto T durante ogni sillaba.
+- Una nota con «~» continua la sillaba precedente.
+
+# Passo 4: Dati della canzone
+Titolo, artista, lingua, genere, anno, copertina, sfondo e video.
+- Sfasamento video: se il video è in anticipo o in ritardo rispetto all'audio.
+- Duetto: per canzoni con due cantanti.
+- ⏱ Tempi della canzone: imposta dove inizia l'audio (#START), dove finisce (#END), l'inizio delle note (#GAP), l'anteprima e il medley. Porta la riproduzione al momento giusto e premi «📍 Qui». «Sposta tutte le note» corregge se tutto è in anticipo o in ritardo.
+
+# Passo 5: Salvare e cantare
+- «💾 Salva .txt» lo salva nella cartella del progetto.
+- «Esporta cartella» crea «Artista - Titolo» con tutto il necessario.
+- Per cantare, copia la cartella nella cartella «songs» di UltraStar Deluxe (o Vocaluxe / Performous).
+
+# MIDI, microfono, anteprima e invio a UltraStar
+## Partire da un MIDI
+- File → «🎹 Importa MIDI…» (o il pulsante nella schermata iniziale e nel passaggio 2). Funzionano .mid, .midi e karaoke .kar.
+- Scegli la traccia con la melodia cantata: l'app segna quella che sembra la voce. Con gli accordi resta la nota più acuta.
+- «Usa il tempo del MIDI» posiziona le note con il tempo del file. Altrimenti si usano BPM e GAP dell'audio; regola lo «Sfasamento» o premi «Allinea con la voce dell'audio».
+- «Trasponi» alza o abbassa tutto in semitoni. Con un .kar puoi usare anche il testo.
+- Poi si modifica come sempre. File → «Esporta le note in MIDI…» salva le tue note come MIDI.
+## Cantare con il microfono
+- Premi «🎤 Canta» in basso e riproduci la canzone. La tua intonazione appare come linea verde (intonata) o rossa (stonata) sulle note.
+- La barretta verde sotto ogni nota mostra quanto l'hai presa, con un punteggio su 10000.
+- L'ottava non conta: un uomo può cantare una canzone di una donna.
+- In «🔊 Mix» puoi regolare il «Ritardo del microfono» se la tua linea è sempre in ritardo e la «Tolleranza nel canto» (Rigoroso, Normale, Facile).
+## Anteprima a schermo intero
+- «⛶ Anteprima» mostra la canzone come un karaoke: sfondo, note, testo che si colora e la tua intonazione se canti.
+- Spazio: riproduci o pausa. Frecce: 5 secondi indietro o avanti. M: microfono. Esc: esci.
+## Inviare a UltraStar
+- Nel passaggio 5, «🎤 Invia a UltraStar» salva e copia la canzone (txt, audio, video e immagini) nella cartella delle canzoni di UltraStar.
+- La cartella viene cercata da sola; se non la trova, o ne usi un'altra, premi «Cambia…».
+- Poi apri UltraStar e aggiorna l'elenco delle canzoni.
+## Tour guidato
+- La prima volta viene mostrato un breve tour. Puoi rivederlo da Aiuto → «🧭 Guarda il tour guidato».
+
+# Annullare, controllare, GAP automatico, duetti e libreria
+## Annulla e ripeti
+- Ctrl+Z annulla e Ctrl+Y ripete qualsiasi modifica: note, testo, BPM, GAP, tempi e dati della canzone.
+- Modifica → «📜 Cronologia delle modifiche» mostra ogni passaggio; fai clic su uno per tornarci. Puoi andare avanti e indietro senza perdere nulla.
+## Controllare prima di salvare
+- Al salvataggio, se qualcosa non va si apre «🔎 Controlla la canzone»: note sovrapposte, sillabe vuote, frasi troppo lunghe, dati o file mancanti.
+- Fai clic su un problema per andare alla nota. «🔧 Sistema» lo corregge da solo (e si può annullare). Puoi anche «Salva comunque».
+## GAP automatico
+- «🎯 Dalla voce» (passaggio 2, Tempi o menu Modifica) ascolta dove canta la voce e sposta tutte le note perché cadano proprio lì.
+- Se non ci sono ancora note, mette il GAP dove la voce inizia a cantare.
+## Duetto da due tracce vocali
+- Passaggio 4 → «👥 Da due tracce…». Scegli da dove viene ogni cantante: la voce principale e i cori separati, l'audio originale o un altro file.
+- Le note di ciascuno si ricavano dalla sua traccia con BPM e GAP attuali.
+## Controllare tutta la libreria
+- Strumenti → «🔧 Controlla e sistema la libreria…» controlla tutte le canzoni della cartella.
+- Seleziona quelle che vuoi e premi «Sistema»: si conserva una copia dell'originale (.txt.bak) che puoi ripristinare.
+## Modifica più comoda
+- Il mix (volumi, suono dei toni, stereo, microfono) è nella barra a destra: il pulsante «🔊 Mix» lo mostra o lo nasconde.
+- Nella schermata iniziale scegli cosa succede aprendo un audio: «Niente, faccio io», «Solo ricavare le note» o «Tutto automatico».
+- Se compaiono note dove non si canta, alza il «Filtro note false» del passaggio 2; se mancano note, abbassalo. Si applica subito.
+- Se il testo inizia troppo presto, seleziona la nota e premi «Dopo ⏵» (Alt+→): quella sillaba e le seguenti passano alla nota successiva. «⏴ Prima» (Alt+←) fa il contrario.
+- «✂ Taglia qui» (K) divide la nota sulla linea di riproduzione; «Unisci» (M) con una sola nota la unisce alla successiva.
+- «🔁 Ripeti frase» (tasto O) ripete più volte la frase della nota selezionata: ideale per regolare le note o provare.
+- Ogni minuto si conserva una copia di sicurezza delle modifiche non salvate. Se l'app si chiude all'improvviso, alla riapertura propone di recuperare la canzone.
+- Se chiudi la finestra con modifiche non salvate, chiede se vuoi salvarle.
+
+## Correggere ciò che ha prodotto la modalità automatica
+- 🎯 Adatta alla voce (tasto A): allunga, accorcia o sposta le note selezionate perché coprano esattamente ciò che canta la voce.
+- ✖ Pennello gomma (tasto X, in basso): tieni premuto il mouse e passalo sulle note in più per toglierle in un colpo.
+- Unisci vibrato: unisce in una sola nota le note brevi consecutive dello stesso tono che escono quando la voce fa vibrato (con più note selezionate, o tutta la canzone dal menu Modifica).
+- 🔍 Rivedi frase per frase (barra destra): ascolta ogni frase e premi «Accetta e continua» o «Rifai questa frase» con un'altra sensibilità; le sillabe restano.
+- Parole di Whisper: sull'onda si vedono le parole riconosciute da Whisper, per capire se una sillaba è spostata (si disattiva nel menu Vista).
+- Frase +8va / Frase −8va: alza o abbassa di un'ottava l'intera frase della nota selezionata.
+
+# Strumenti che si installano
+Tutto si installa nella cartella dell'app, senza permessi di amministratore.
+- Strumenti IA (Demucs, Whisper e il separatore di cori): diversi GB.
+- yt-dlp: per scaricare da YouTube (circa 35 MB).
+- ffmpeg: per convertire video e audio (circa 80 MB).
+
+# Problemi frequenti
+- Non si sente nulla: controlla il volume «Canzone» nella barra in basso o nella finestra Mix.
+- Le note sono tutte spostate nel tempo: controlla il GAP, o il BPM se si allontanano poco a poco.
+- Il tempo esce doppio o dimezzato: usa «👏 Batti il ritmo» o un «Tempo fisso».
+- Note in più dove ci sono cori: separa i cori (passo 1) e rianalizza.
+- Note un'ottava sopra o sotto: selezionale e usa «+1 ottava» o «−1 ottava».
+- YouTube non scarica: premi di nuovo «Installa yt-dlp».
+
+# Glossario
+- Nota normale: si canta e dà punti.
+- Nota dorata: dà più punti.
+- Nota libera (freestyle): non dà punti.
+- Rap: si valuta il ritmo, non il tono.
+- Frase: un gruppo di note mostrate insieme.
+- Battito (beat): l'unità di tempo del .txt.
+- Semitono: il passo più piccolo tra due note. Un'ottava sono 12 semitoni.
