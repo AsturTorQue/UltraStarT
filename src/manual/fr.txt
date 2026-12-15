@@ -2,6 +2,7 @@
 UltraStarT transforme une chanson (un fichier audio ou une vidéo) en chanson karaoké pour UltraStar, Vocaluxe, Performous et programmes similaires.
 Une chanson UltraStar est un dossier avec un fichier texte (.txt) qui indique quelle note est chantée, quand et sur quelle syllabe, à côté de l'audio, de la pochette et, si vous voulez, de la vidéo.
 Pas besoin de connaître la musique : l'application écoute la voix, trouve les notes et le rythme, reconnaît les paroles et vous signale ce qu'il faut vérifier.
+UltraStarT est un projet indépendant, libre et gratuit (licence MIT) : il n'est pas affilié à UltraStar Deluxe, Vocaluxe ni Performous. Respectez les droits d'auteur de la musique, des paroles et des vidéos que vous utilisez. Plus d'informations dans Affichage → À propos d'UltraStarT.
 
 # Commencer en 3 étapes
 - 1. Sur l'écran d'Accueil, créez un projet : «Nouveau depuis un fichier» ou «Nouveau depuis YouTube».

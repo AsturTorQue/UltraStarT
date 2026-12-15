@@ -151,6 +151,7 @@ pub struct App {
     demucs_model: String,
     tool_log: tools::Log,
     show_tools: bool,
+    show_about: bool,
     show_log: bool,
     th: Theme,
     theme_id: ThemeId,
@@ -303,6 +304,7 @@ impl App {
             demucs_model: config.get("modelo_demucs").unwrap_or("htdemucs").to_string(),
             tool_log: Arc::new(std::sync::Mutex::new(vec![])),
             show_tools: false,
+            show_about: false,
             show_log: false,
             th,
             theme_id,
@@ -1811,6 +1813,9 @@ impl eframe::App for App {
         }
         if self.show_tools {
             self.tools_window(ctx);
+        }
+        if self.show_about {
+            self.about_window(ctx);
         }
         if self.show_log {
             self.log_window(ctx);

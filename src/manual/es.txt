@@ -2,6 +2,7 @@
 UltraStarT convierte una canción (un audio o un vídeo) en una canción de karaoke para UltraStar, Vocaluxe, Performous y programas parecidos.
 Una canción de UltraStar es una carpeta con un archivo de texto (.txt) que dice qué nota se canta, cuándo y con qué sílaba, junto al audio, la portada y, si quieres, el vídeo.
 No hace falta saber música: la app escucha la voz, saca las notas y el ritmo, reconoce la letra y te avisa de lo que conviene revisar.
+UltraStarT es un proyecto independiente, libre y gratuito (licencia MIT): no está relacionado con UltraStar Deluxe, Vocaluxe ni Performous. Respeta los derechos de autor de la música, las letras y los vídeos que uses. Más información en Ver → Acerca de UltraStarT.
 
 # Empezar en 3 pasos
 - 1. En la pantalla de Inicio, crea un proyecto: «Nuevo desde un archivo» o «Nuevo desde YouTube».

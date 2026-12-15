@@ -1,5 +1,7 @@
 # UltraStarT
 
+*Creador de canciones para UltraStar*
+
 [English](README.md) · **Español**
 
 **UltraStarT** convierte cualquier canción en un archivo de karaoke **UltraStar** (`.txt`). Saca
@@ -128,4 +130,12 @@ serde_json y cpal (MIT o Apache-2.0), y Symphonia (MPL-2.0). Las herramientas qu
 aparte (ffmpeg, yt-dlp, Demucs, Whisper) y los diccionarios de LibreOffice que se descargan para
 el corrector tienen sus propias licencias y no forman parte de este programa.
 
-UltraStarT es un proyecto independiente y no está relacionado con el equipo de UltraStar Deluxe.
+## Avisos
+
+- **Proyecto independiente.** UltraStarT no está relacionado con UltraStar Deluxe, Vocaluxe,
+  Performous ni sus autores, ni lo respaldan. El nombre «UltraStar» solo indica con qué programas de
+  karaoke son compatibles las canciones que crea.
+- **Derechos de las canciones.** La música, las letras, los vídeos y las portadas tienen sus propios
+  derechos de autor. Úsalos solo cuando tengas permiso y respeta las condiciones de las páginas de
+  donde los descargues (por ejemplo YouTube).
+- **Sin garantía.** Se ofrece tal cual, sin garantías de ningún tipo, como dice la licencia MIT.

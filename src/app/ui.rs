@@ -217,6 +217,10 @@ impl App {
                     }
                     ui.separator();
                     self.update_menu(ui);
+                    if ui.button(t("ℹ Acerca de UltraStarT")).clicked() {
+                        ui.close_menu();
+                        self.show_about = true;
+                    }
                 });
                 if ui.button(t("❓ Ayuda")).clicked() {
                     self.show_help = !self.show_help;
@@ -1197,6 +1201,39 @@ impl App {
             });
         });
         self.show_log = open;
+    }
+
+    /// Name, version, license, and the notices: independent project, third-party tools, rights.
+    pub(super) fn about_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_about;
+        egui::Window::new(t("Acerca de UltraStarT")).open(&mut open).collapsible(false).default_width(460.0).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("UltraStarT").size(26.0).strong().color(self.th.accent));
+                ui.label(RichText::new(tf("versión {}", &[crate::net::VERSION.to_string()])).color(self.th.dim));
+            });
+            ui.label(RichText::new(t("Creador de canciones para UltraStar")).size(15.0));
+            ui.add_space(6.0);
+            ui.label(t("Software libre y gratuito, de código abierto, con licencia MIT."));
+            let url = format!("https://github.com/{}", crate::net::REPO);
+            if ui.link(&url).clicked() {
+                crate::net::open_url(&url);
+            }
+            ui.separator();
+            ui.label(RichText::new(t("Proyecto independiente")).strong());
+            ui.label(t("UltraStarT no está relacionado con UltraStar Deluxe, Vocaluxe, Performous ni sus autores, ni lo respaldan. El nombre «UltraStar» solo indica con qué programas de karaoke son compatibles las canciones que crea."));
+            ui.add_space(4.0);
+            ui.label(RichText::new(t("Herramientas y servicios de terceros")).strong());
+            ui.label(t("ffmpeg, yt-dlp, Demucs y Whisper se instalan aparte y tienen sus propias licencias. Los diccionarios del corrector son de LibreOffice y las letras sincronizadas vienen de LRCLIB. Ninguno forma parte de UltraStarT."));
+            ui.add_space(4.0);
+            ui.label(RichText::new(t("Derechos de las canciones")).strong());
+            ui.label(t("La música, las letras, los vídeos y las portadas tienen sus propios derechos de autor. Úsalos solo cuando tengas permiso y respeta las condiciones de las páginas de donde los descargues."));
+            ui.add_space(4.0);
+            ui.label(RichText::new(t("Sin garantía")).strong());
+            ui.label(t("Se ofrece tal cual, sin garantías de ningún tipo, como dice la licencia MIT."));
+            ui.separator();
+            ui.label(RichText::new(t("Hecho con egui/eframe, Symphonia, rustfft, image, rfd, serde_json y cpal.")).small().color(self.th.dim));
+        });
+        self.show_about = open;
     }
 
     pub(super) fn help_window(&mut self, ctx: &egui::Context) {

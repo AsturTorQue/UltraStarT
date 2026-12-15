@@ -2,6 +2,7 @@
 UltraStarT macht aus einem Lied (Audio oder Video) ein Karaoke-Lied für UltraStar, Vocaluxe, Performous und ähnliche Programme.
 Ein UltraStar-Lied ist ein Ordner mit einer Textdatei (.txt), die angibt, welche Note wann und mit welcher Silbe gesungen wird – dazu Audio, Cover und auf Wunsch das Video.
 Musikkenntnisse sind nicht nötig: Die App hört die Stimme, findet Noten und Rhythmus, erkennt den Text und zeigt dir, was du prüfen solltest.
+UltraStarT ist ein unabhängiges, freies und kostenloses Projekt (MIT-Lizenz): Es steht in keiner Verbindung zu UltraStar Deluxe, Vocaluxe oder Performous. Beachte das Urheberrecht der Musik, Texte und Videos, die du verwendest. Mehr unter Ansicht → Über UltraStarT.
 
 # In 3 Schritten loslegen
 - 1. Erstelle auf dem Startbildschirm ein Projekt: «Neu aus einer Datei» oder «Neu von YouTube».

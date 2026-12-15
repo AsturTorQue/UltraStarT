@@ -59,15 +59,7 @@ fn main() -> eframe::Result<()> {
             viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnBottom);
         }
     }
-    #[allow(unused_mut)]
-    let mut options = eframe::NativeOptions { viewport, renderer: pick_renderer(), ..Default::default() };
-    #[cfg(target_os = "macos")]
-    if screenshot.is_some() {
-        options.event_loop_builder = Some(Box::new(|b| {
-            use eframe::egui_winit::winit::platform::macos::EventLoopBuilderExtMacOS;
-            b.with_activate_ignoring_other_apps(false);
-        }));
-    }
+    let options = eframe::NativeOptions { viewport, renderer: pick_renderer(), ..Default::default() };
     eframe::run_native(
         desktop::APP_NAME,
         options,

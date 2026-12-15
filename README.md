@@ -1,5 +1,7 @@
 # UltraStarT
 
+*Song creator for UltraStar*
+
 **English** · [Español](README.es.md)
 
 **UltraStarT** turns any song into an **UltraStar** karaoke file (`.txt`). It finds the notes, the
@@ -127,4 +129,11 @@ serde_json and cpal (MIT or Apache-2.0), and Symphonia (MPL-2.0). Tools installe
 (ffmpeg, yt-dlp, Demucs, Whisper) and the LibreOffice dictionaries downloaded for the spell checker
 have their own licenses and are not part of this program.
 
-UltraStarT is an independent project and is not affiliated with the UltraStar Deluxe team.
+## Notices
+
+- **Independent project.** UltraStarT is not affiliated with or endorsed by UltraStar Deluxe,
+  Vocaluxe, Performous or their authors. The name «UltraStar» only says which karaoke programs the
+  songs it makes work with.
+- **Song rights.** Music, lyrics, videos and covers have their own copyright. Use them only when you
+  have permission, and respect the terms of the sites you download them from (for example YouTube).
+- **No warranty.** Provided as is, without warranty of any kind, as the MIT license says.
