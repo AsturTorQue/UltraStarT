@@ -368,9 +368,12 @@ impl App {
                 painter.galley(at + Vec2::new(4.0, 2.0), g, Color32::BLACK);
             }
         }
-        if self.player.playing && self.follow && !self.follow_hold {
+        if self.player.playing && self.follow > 0 && !self.follow_hold {
             let w = ((full.max.x - x0) / v.px_per_beat) as f64;
-            if px > full.max.x - 60.0 || px < x0 {
+            if self.follow == 2 {
+                // continuous: the cursor stays at 20 % and the map slides, so you see what's coming
+                self.view.scroll_beat = pb - w * 0.2;
+            } else if px > full.max.x - 60.0 || px < x0 {
                 self.view.scroll_beat = pb - w * 0.15;
             }
         }

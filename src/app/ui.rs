@@ -218,12 +218,22 @@ impl App {
                         ui.close_menu();
                         self.fit_pending = true;
                     }
-                    if ui.checkbox(&mut self.follow, t("Seguir la reproducción")).changed() {
-                        self.follow_hold = false;
-                        self.save_config();
+                    ui.label(t("Seguir la reproducción"));
+                    for (m, name) in [(1u8, t("Seguir: por páginas")), (2, t("Seguir: continuo")), (0, t("No seguir"))] {
+                        if ui.radio_value(&mut self.follow, m, name).changed() {
+                            self.follow_hold = false;
+                            self.save_config();
+                        }
                     }
                     if adv {
                         ui.checkbox(&mut self.show_words, t("Mostrar las palabras de Whisper sobre la onda"));
+                    }
+                    if ui
+                        .checkbox(&mut self.lyric_zoom, t("Letra que crece al cantar"))
+                        .on_hover_text(t("La sílaba que suena va creciendo durante toda la nota mientras se rellena de color, y al terminar vuelve enseguida a su tamaño."))
+                        .changed()
+                    {
+                        self.save_config();
                     }
                     if ui.button(t("📖 Manual de uso  (F1)")).clicked() {
                         ui.close_menu();
@@ -536,6 +546,15 @@ impl App {
                     self.requantize();
                 }
             });
+            if !self.song.notes.is_empty() {
+                if ui
+                    .checkbox(&mut self.keep_grid, tf("Mantener el BPM ({}) y el GAP de la canción", &[format!("{:.2}", self.song.bpm)]))
+                    .on_hover_text(t("Al analizar, las notas nuevas se colocan en la rejilla de la canción que ya tienes, con la misma resolución, en vez de cambiar el BPM por el que detecte el análisis. Si solo quieres corregir tonos sin tocar los tiempos, usa «Recalcular solo los tonos»."))
+                    .changed()
+                {
+                    self.save_config();
+                }
+            }
             // a song that already has notes: check / fix only the pitch
             let can_pitch = self.audio.is_some() && !self.song.notes.is_empty() && !self.busy();
             ui.horizontal_wrapped(|ui| {
@@ -593,6 +612,12 @@ impl App {
                 ui.label("#BPM").on_hover_text(t("En UltraStar un pulso dura 15/BPM segundos"));
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut self.bpm_edit).speed(0.1).range(10.0..=2000.0).max_decimals(2));
+                    let (step, tempo) = super::listen::metronome_step(self.song.bpm);
+                    if step != 4.0 {
+                        ui.label(RichText::new(tf("metrónomo a {} ppm", &[format!("{tempo:.1}")])).small().color(self.th.dim)).on_hover_text(t(
+                            "Este BPM es un múltiplo del ritmo real (muchas canciones lo usan para colocar las notas con más detalle). No hace falta cambiarlo: el metrónomo marca el ritmo real.",
+                        ));
+                    }
                     if (self.bpm_edit - self.song.bpm).abs() > 1e-6 {
                         if ui.small_button(t("aplicar")).on_hover_text(t("Cambia solo el BPM: las notas se desplazan en el tiempo")).clicked() {
                             self.song.bpm = self.bpm_edit;
@@ -1245,6 +1270,13 @@ impl App {
                     ui.label(RichText::new(" ").size(size));
                     continue;
                 };
+                if k == 0 {
+                    // painted by hand so the syllable being sung can fill with colour and grow
+                    let (rect, _) = ui.allocate_exact_size(egui::Vec2::new(ui.available_width(), size * 1.5), Sense::hover());
+                    let p = ui.painter_at(rect.expand2(egui::Vec2::new(0.0, 6.0)));
+                    self.paint_lyric_line(ui, &p, line, beat, size, rect.min.x, rect.center().y, [GOLD, self.th.accent, Color32::WHITE], false);
+                    continue;
+                }
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     for &i in line {

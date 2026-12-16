@@ -129,6 +129,23 @@ impl Timbre {
     }
 }
 
+/// Many UltraStar files use a #BPM that is 2, 4 or 8 times the real tempo, so the notes can be
+/// placed more finely. The metronome brings it back to a tempo people can follow (up to 200 per
+/// minute): returns how many UltraStar beats go between clicks and the clicks per minute.
+pub(crate) fn metronome_step(bpm: f64) -> (f64, f64) {
+    let mut step = 4.0;
+    let mut tempo = bpm.max(1.0);
+    while tempo > 200.0 && step < 256.0 {
+        tempo /= 2.0;
+        step *= 2.0;
+    }
+    while tempo < 50.0 && step > 1.0 {
+        tempo *= 2.0;
+        step /= 2.0;
+    }
+    (step, tempo)
+}
+
 /// What to hear when comparing a note.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Listen {
@@ -266,7 +283,8 @@ impl App {
             }
         }
         if layers.click && self.vol_click > 0.0 {
-            let mut b = (self.song.sec_to_beat(t0) / 4.0).floor() * 4.0;
+            let (step, _) = metronome_step(self.song.bpm);
+            let mut b = (self.song.sec_to_beat(t0) / step).floor() * step;
             loop {
                 let tb = self.song.beat_to_sec(b);
                 if tb > t1 {
@@ -274,7 +292,7 @@ impl App {
                 }
                 if tb >= t0 {
                     let s0 = ((tb - t0) * sr as f64) as usize;
-                    let f = if (b / 4.0).round() as i64 % 4 == 0 { 1500.0 } else { 1000.0 };
+                    let f = if (b / step).round() as i64 % 4 == 0 { 1500.0 } else { 1000.0 };
                     for k in 0..(0.03 * sr as f64) as usize {
                         if s0 + k >= frames {
                             break;
@@ -287,7 +305,7 @@ impl App {
                         }
                     }
                 }
-                b += 4.0;
+                b += step;
             }
         }
         out
@@ -354,21 +372,36 @@ impl App {
 
     /// Whether the map moves with the playback cursor.
     pub(super) fn follow_button(&mut self, ui: &mut egui::Ui) {
-        let active = self.follow && !self.follow_hold;
-        let label = if self.follow && self.follow_hold { t("Seguir cursor (en pausa)") } else { t("Seguir cursor") };
-        let b = egui::Button::new(RichText::new(label).color(if active { Color32::WHITE } else { self.th.dim })).fill(if active { self.th.accent.linear_multiply(0.45) } else { self.th.panel });
+        let active = self.follow > 0 && !self.follow_hold;
+        let name = |m: u8| match m {
+            0 => t("No seguir"),
+            2 => t("Seguir: continuo"),
+            _ => t("Seguir: por páginas"),
+        };
+        let label = if self.follow > 0 && self.follow_hold { t("Seguir cursor (en pausa)").to_string() } else { name(self.follow).to_string() };
         let tip = if self.follow_hold {
             t("Has movido el mapa a mano: no te lleva al cursor hasta que pulses reproducir otra vez o este botón")
         } else {
-            t("Si está encendido, el mapa avanza solo con la reproducción. Si mueves el mapa con la rueda mientras suena, deja de seguir hasta que vuelvas a pulsar reproducir.")
+            t("Cómo sigue el mapa a la reproducción. «Por páginas»: salta cuando el cursor llega al borde. «Continuo»: el cursor se queda al 20 % y el mapa se desplaza, para ver lo que viene. Si mueves el mapa con la rueda mientras suena, deja de seguir hasta que vuelvas a pulsar reproducir.")
         };
-        if ui.add(b).on_hover_text(tip).clicked() {
-            if self.follow_hold {
-                self.follow_hold = false;
-            } else {
-                self.follow = !self.follow;
-                self.save_config();
+        let mut pick = None;
+        let r = ui.menu_button(RichText::new(format!("{label} ⏷")).color(if active { self.th.accent } else { self.th.dim }), |ui| {
+            if self.follow_hold && ui.button(t("Volver a seguir ahora")).clicked() {
+                pick = Some(self.follow);
+                ui.close_menu();
             }
+            for m in [1u8, 2, 0] {
+                if ui.selectable_label(self.follow == m, name(m)).clicked() {
+                    pick = Some(m);
+                    ui.close_menu();
+                }
+            }
+        });
+        r.response.on_hover_text(tip);
+        if let Some(m) = pick {
+            self.follow = m;
+            self.follow_hold = false;
+            self.save_config();
         }
     }
 
@@ -754,6 +787,16 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metronome_keeps_a_normal_tempo_with_doubled_bpm() {
+        assert_eq!(metronome_step(120.0), (4.0, 120.0));
+        assert_eq!(metronome_step(300.0), (8.0, 150.0));
+        let (step, bpm) = metronome_step(656.4);
+        assert_eq!(step, 16.0);
+        assert!((bpm - 164.1).abs() < 1e-9);
+        assert_eq!(metronome_step(40.0), (2.0, 80.0));
+    }
 
     #[test]
     fn every_tone_sound_plays_the_right_note() {

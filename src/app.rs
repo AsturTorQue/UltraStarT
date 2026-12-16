@@ -242,12 +242,20 @@ pub struct App {
     safety: safety::Safety,
     brush: bool,
     show_words: bool,
+    /// karaoke lyrics: the syllable being sung grows and shrinks back while it fills with colour
+    lyric_zoom: bool,
+    /// re-analysing a song that already has notes keeps its #BPM and GAP
+    keep_grid: bool,
+    /// the grid the running analysis has to use (set when it starts)
+    analysis_grid: Option<(f64, f64)>,
     phrase_review: fixes::PhraseReview,
     audition: Option<Audition>,
     audition_loop: bool,
     audition_on_change: bool,
     last_listen: Listen,
-    follow: bool,
+    /// how the map follows the playback cursor: 0 = it doesn't, 1 = page by page, 2 = continuous
+    /// (the cursor stays at 20 % of the map and the notes scroll under it)
+    follow: u8,
     /// the person scrolled the map while it played: stop following until play is pressed again
     follow_hold: bool,
     view: View,
@@ -421,13 +429,20 @@ impl App {
             lyric_shift_phrase: false,
             brush: false,
             show_words: config.get("palabras_en_onda") != Some("0"),
+            lyric_zoom: config.get("letra_zoom") != Some("0"),
+            keep_grid: config.get("mantener_bpm") != Some("0"),
+            analysis_grid: None,
             phrase_review: Default::default(),
             safety: safety::Safety { recovery: if screenshot.is_none() { safety::find_recovery() } else { None }, ..Default::default() },
             audition: None,
             audition_loop: false,
             audition_on_change: true,
             last_listen: Listen::Both,
-            follow: config.get("seguir_cursor") != Some("0"),
+            follow: match config.get("seguir_cursor") {
+                Some("0") => 0,
+                Some("2") => 2,
+                _ => 1,
+            },
             follow_hold: false,
             view: View { scroll_beat: -8.0, px_per_beat: 14.0, pitch_top: 80.0, px_per_semi: 14.0 },
             fit_pending: true,
@@ -689,18 +704,25 @@ impl App {
             }
             JobMsg::Analysis(res) => {
                 self.push_undo();
-                self.song.bpm = (res.bpm * 100.0).round() / 100.0;
+                let notes = if let Some((bpm, gap)) = self.analysis_grid.take() {
+                    self.song.bpm = bpm;
+                    self.song.gap = gap;
+                    analysis::quantize(&analysis::segment_notes(&res.track, &self.settings), bpm, gap, &self.settings)
+                } else {
+                    self.song.bpm = (res.bpm * 100.0).round() / 100.0;
+                    self.song.gap = res.gap_ms.round();
+                    res.notes.clone()
+                };
                 self.bpm_edit = self.song.bpm;
-                self.song.gap = res.gap_ms.round();
                 let p = self.active_player;
                 self.song.notes.retain(|n| n.player != p);
-                for mut n in res.notes.clone() {
+                let count = notes.len();
+                for mut n in notes {
                     n.player = p;
                     self.song.notes.push(n);
                 }
                 self.song.sort_notes();
                 self.selected.clear();
-                let count = res.notes.len();
                 let msg = tf("Análisis listo: {} notas · tempo {} · #BPM {} · GAP {} ms · tonalidad {}", &[(count).to_string(), format!("{:.1}", res.tempo), format!("{:.2}", self.song.bpm), (self.song.gap).to_string(), (res.key_name).to_string()]);
                 self.analysis = Some(res);
                 if self.auto_assign && !self.lyrics.trim().is_empty() {
@@ -1052,12 +1074,14 @@ impl App {
         self.config.set("formato_audio", self.media.acodec.key());
         self.config.set("altura_video", self.media.max_height);
         self.config.set("palabras_en_onda", if self.show_words { "1" } else { "0" });
+        self.config.set("letra_zoom", if self.lyric_zoom { "1" } else { "0" });
+        self.config.set("mantener_bpm", if self.keep_grid { "1" } else { "0" });
         self.config.set("colores_afinacion", if self.pitch_colors { "1" } else { "0" });
         self.config.set("yt_cookies_navegador", self.yt_auth.browser.as_str());
         self.config.set("yt_cookies_archivo", self.yt_auth.cookies_file.as_str());
         self.config.set("yt_po_token", self.yt_auth.po_token.as_str());
         self.config.set("microfono", self.mic_device.as_str());
-        self.config.set("seguir_cursor", if self.follow { "1" } else { "0" });
+        self.config.set("seguir_cursor", self.follow);
         self.config.set("modo_interfaz", if self.simple { "sencillo" } else { "avanzado" });
         tools::set_yt_auth(self.yt_auth.clone());
         self.config.set("canciones_quitadas",self.libview.hidden.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("|"));
@@ -1078,6 +1102,8 @@ impl App {
             return;
         };
         let v = if self.use_vocal { self.vocal.clone() } else { None };
+        // a song that already has notes keeps its own #BPM and GAP (and so its resolution)
+        self.analysis_grid = if self.keep_grid && !self.song.notes.is_empty() && self.song.bpm > 1.0 { Some((self.song.bpm, self.song.gap)) } else { None };
         let mut s = self.settings.clone();
         s.tempo_override = if self.tempo_override_on { Some(self.tempo_override_val) } else { None };
         let crepe = if self.pitch_engine != "integrado" && self.has_crepe { Some(self.pitch_engine.clone()) } else { None };

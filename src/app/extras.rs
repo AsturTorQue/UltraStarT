@@ -5,6 +5,42 @@ use super::*;
 use egui::{Align2, FontId, Rect, RichText, Stroke, StrokeKind};
 use std::path::Path;
 
+/// The text a note shows in the karaoke lyrics ("~" holds show nothing).
+fn lyric_text(n: &crate::song::Note) -> String {
+    if n.text.trim() == "~" {
+        String::new()
+    } else {
+        n.text.replace(' ', "\u{00a0}")
+    }
+}
+
+/// How much of a syllable has been sung (0..1) and how big to draw it: it grows quickly when the note
+/// starts and shrinks back little by little until the note ends. Longer notes grow a bit more.
+pub(super) fn syllable_zoom(song: &crate::song::Song, n: &crate::song::Note, beat: f64) -> (f32, f32) {
+    let (s, e) = (n.start as f64, n.end() as f64);
+    if beat < s {
+        return (0.0, 1.0);
+    }
+    let secs = (song.beat_to_sec(e) - song.beat_to_sec(s)) as f32;
+    let amount = 0.32 * (secs / 0.6).clamp(0.35, 1.0);
+    if beat >= e {
+        // after the note: shrink back quickly to the normal size
+        let after = (song.beat_to_sec(beat) - song.beat_to_sec(e)) as f32;
+        if after >= ZOOM_RELEASE_S {
+            return (1.0, 1.0);
+        }
+        let x = 1.0 - after / ZOOM_RELEASE_S;
+        return (1.0, 1.0 + amount * x * x);
+    }
+    // during the note: grows slowly for as long as the note lasts
+    let p = ((beat - s) / (e - s).max(1e-6)) as f32;
+    let env = 1.0 - (1.0 - p) * (1.0 - p);
+    (p, 1.0 + amount * env)
+}
+
+/// How long a syllable takes to go back to its normal size once its note has ended.
+const ZOOM_RELEASE_S: f32 = 0.18;
+
 // ================================================================ MIDI
 
 pub(crate) struct MidiImport {
@@ -565,31 +601,11 @@ impl App {
             for (k, li) in [cur, cur + 1].iter().enumerate() {
                 let Some(line) = lines.get(*li) else { continue };
                 let size = if k == 0 { 46.0 } else { 30.0 };
-                let font = FontId::proportional(size);
-                let parts: Vec<(String, Color32)> = line
-                    .iter()
-                    .map(|&i| {
-                        let n = &self.song.notes[i];
-                        let txt = if n.text.trim() == "~" { String::new() } else { n.text.clone() };
-                        let c = if k > 0 {
-                            dim
-                        } else if (n.start as f64) <= beat {
-                            self.th.accent
-                        } else {
-                            white
-                        };
-                        (txt, c)
-                    })
-                    .collect();
-                let widths: Vec<f32> = parts.iter().map(|(s, _)| ui.fonts(|f| f.layout_no_wrap(s.clone(), font.clone(), white).size().x)).collect();
-                let total: f32 = widths.iter().sum();
-                let mut xx = full.center().x - total / 2.0;
+                let total = self.lyric_line_width(ui, line, size);
                 let yy = full.min.y + full.height() * if k == 0 { 0.72 } else { 0.82 };
-                for ((s, c), w) in parts.iter().zip(&widths) {
-                    p.text(Pos2::new(xx + 2.0, yy + 2.0), Align2::LEFT_CENTER, s, font.clone(), Color32::from_black_alpha(180));
-                    p.text(Pos2::new(xx, yy), Align2::LEFT_CENTER, s, font.clone(), *c);
-                    xx += w;
-                }
+                let colors = if k == 0 { [self.th.accent, self.th.accent, white] } else { [dim, dim, dim] };
+                let b = if k == 0 { beat } else { f64::MIN };
+                self.paint_lyric_line(ui, &p, line, b, size, full.center().x - total / 2.0, yy, colors, true);
             }
             p.text(
                 Pos2::new(full.center().x, full.max.y - 24.0),
@@ -603,6 +619,73 @@ impl App {
     }
 
     /// Keys while the preview is open. Returns true when they were handled.
+    /// Width of a karaoke line drawn with `paint_lyric_line` at its normal size.
+    pub(super) fn lyric_line_width(&self, ui: &egui::Ui, line: &[usize], size: f32) -> f32 {
+        let font = FontId::proportional(size);
+        line.iter().map(|&i| ui.fonts(|f| f.layout_no_wrap(lyric_text(&self.song.notes[i]), font.clone(), Color32::WHITE).size().x)).sum()
+    }
+
+    /// Draw one karaoke line starting at `left`, centred on `y`. Sung syllables use `colors[0]`, the one
+    /// being sung fills from left to right with `colors[1]` (and grows and shrinks back if «Letra que
+    /// crece al cantar» is on), the rest use `colors[2]`.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn paint_lyric_line(&self, ui: &egui::Ui, p: &egui::Painter, line: &[usize], beat: f64, size: f32, left: f32, y: f32, colors: [Color32; 3], shadow: bool) {
+        let font = FontId::proportional(size);
+        let mut x = left;
+        // syllables drawn on top: the one shrinking back after its note, then the one being sung
+        let mut big_ones: Vec<(crate::song::Note, f32, f32, String, bool)> = vec![];
+        let shadow_col = Color32::from_black_alpha(180);
+        let off = Vec2::splat((size / 20.0).max(1.0));
+        let is_hold = |i: usize| self.song.notes[i].text.trim() == "~";
+        for (k, &i) in line.iter().enumerate() {
+            let n = &self.song.notes[i];
+            let txt = lyric_text(n);
+            let w = ui.fonts(|f| f.layout_no_wrap(txt.clone(), font.clone(), Color32::WHITE).size().x);
+            if is_hold(i) {
+                // «~» continues the syllable before it: it is drawn together with that syllable
+                continue;
+            }
+            // a melisma: the syllable lasts until the end of the «~» notes that follow it
+            let mut span = n.clone();
+            for &j in line[k + 1..].iter().take_while(|&&j| is_hold(j)) {
+                span.len = self.song.notes[j].end() - span.start;
+            }
+            let (s, e) = (span.start as f64, span.end() as f64);
+            let active = s <= beat && beat < e;
+            let shrinking = !active && e <= beat && self.lyric_zoom && syllable_zoom(&self.song, &span, beat).1 > 1.001;
+            if active || shrinking {
+                big_ones.push((span, x, w, txt.clone(), active));
+            } else {
+                let c = if e <= beat { colors[0] } else { colors[2] };
+                if shadow {
+                    p.text(Pos2::new(x, y) + off, Align2::LEFT_CENTER, &txt, font.clone(), shadow_col);
+                }
+                p.text(Pos2::new(x, y), Align2::LEFT_CENTER, &txt, font.clone(), c);
+            }
+            if matches!(n.kind, NoteKind::Golden | NoteKind::RapGolden) && !txt.trim().is_empty() {
+                p.line_segment([Pos2::new(x, y + size * 0.62), Pos2::new(x + w, y + size * 0.62)], Stroke::new(2.0_f32, GOLD));
+            }
+            x += w;
+        }
+        // the syllable being sung goes last so it sits on top of its neighbours when it grows
+        big_ones.sort_by_key(|b| b.4);
+        for (span, x, w, txt, active) in big_ones {
+            let (prog, scale) = syllable_zoom(&self.song, &span, beat);
+            // a syllable that already ended keeps the «sung» colour while it shrinks
+            let colors = if active { colors } else { [colors[0], colors[0], colors[0]] };
+            let scale = if self.lyric_zoom { scale } else { 1.0 };
+            let big = FontId::proportional(size * scale);
+            let ws = ui.fonts(|f| f.layout_no_wrap(txt.clone(), big.clone(), Color32::WHITE).size().x);
+            let xl = x + w / 2.0 - ws / 2.0;
+            if shadow || scale > 1.01 {
+                p.text(Pos2::new(xl, y) + off * scale, Align2::LEFT_CENTER, &txt, big.clone(), shadow_col);
+            }
+            p.text(Pos2::new(xl, y), Align2::LEFT_CENTER, &txt, big.clone(), colors[2]);
+            let clip = Rect::from_min_max(Pos2::new(xl - 2.0, y - size * scale), Pos2::new(xl + ws * prog, y + size * scale));
+            p.with_clip_rect(clip.intersect(p.clip_rect())).text(Pos2::new(xl, y), Align2::LEFT_CENTER, &txt, big, colors[1]);
+        }
+    }
+
     pub(super) fn preview_keys(&mut self, ctx: &egui::Context) {
         let pressed = |k: Key| ctx.input(|i| i.key_pressed(k));
         if pressed(Key::Escape) {
@@ -831,3 +914,25 @@ pub(super) const TOUR: [(&str, &str, &str); 14] = [
     ("save", "Guardar y cantar", "En el último paso guardas el .txt y, con «Enviar a UltraStar», la canción se copia directamente a tu carpeta de canciones."),
     ("", "¡Listo!", "Ya sabes lo básico. Crea tu primer proyecto y, si te atascas, pulsa F1 para abrir el manual."),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sung_syllable_grows_then_shrinks_back() {
+        let song = crate::song::Song::default();
+        let n = crate::song::Note::new(0, 16, 0, "la");
+        assert_eq!(syllable_zoom(&song, &n, -1.0), (0.0, 1.0));
+        // grows for the whole note
+        let early = syllable_zoom(&song, &n, 2.4);
+        let mid = syllable_zoom(&song, &n, 8.0);
+        let late = syllable_zoom(&song, &n, 15.9);
+        assert!(early.1 > 1.0 && early.1 < mid.1 && mid.1 < late.1 && late.1 > 1.3, "{early:?} {mid:?} {late:?}");
+        assert!(early.0 < mid.0 && mid.0 < late.0);
+        // then shrinks back quickly (300 BPM: a beat is 0.05 s)
+        let just_after = syllable_zoom(&song, &n, 17.0);
+        assert!(just_after.1 > 1.0 && just_after.1 < late.1, "{just_after:?}");
+        assert_eq!(syllable_zoom(&song, &n, 20.0), (1.0, 1.0));
+    }
+}
