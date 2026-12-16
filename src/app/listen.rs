@@ -11,16 +11,68 @@ pub(crate) enum Timbre {
     Piano,
     Organ,
     Bright,
+    VoiceA,
+    VoiceO,
+    VoiceU,
+    Flute,
+    Clarinet,
+    Guitar,
+    Strings,
+    Synth,
+    Vibes,
+}
+
+/// Vowel formants (frequency Hz, bandwidth Hz, gain): what makes a tone sound like a sung vowel.
+const VOWEL_A: [(f64, f64, f64); 4] = [(780.0, 110.0, 1.0), (1180.0, 120.0, 0.6), (2600.0, 160.0, 0.3), (3300.0, 200.0, 0.15)];
+const VOWEL_O: [(f64, f64, f64); 4] = [(470.0, 90.0, 1.0), (820.0, 110.0, 0.55), (2700.0, 160.0, 0.12), (3300.0, 200.0, 0.06)];
+const VOWEL_U: [(f64, f64, f64); 4] = [(330.0, 80.0, 1.0), (720.0, 100.0, 0.3), (2500.0, 150.0, 0.05), (3300.0, 200.0, 0.03)];
+
+fn vowel(ph: f64, f0: f64, tt: f64, formants: &[(f64, f64, f64); 4]) -> f64 {
+    // gentle vibrato that starts after a moment, like a singer holding a note
+    let vib = 0.35 * ((tt - 0.25) / 0.3).clamp(0.0, 1.0) * (2.0 * std::f64::consts::PI * 5.5 * tt).sin();
+    let n = ((4500.0 / f0.max(40.0)) as usize).clamp(1, 40);
+    let mut v = 0.0;
+    let mut norm = 0.0;
+    for k in 1..=n {
+        let h = k as f64 * f0;
+        let g: f64 = formants.iter().map(|&(f, bw, a)| a / (1.0 + ((h - f) / bw).powi(2))).sum::<f64>() + 0.04 / k as f64;
+        v += g * (k as f64 * (ph + vib)).sin();
+        norm += g;
+    }
+    v / norm.max(1e-6) * 1.6
 }
 
 impl Timbre {
-    pub const ALL: [Timbre; 4] = [Timbre::Soft, Timbre::Piano, Timbre::Organ, Timbre::Bright];
+    pub const ALL: [Timbre; 13] = [
+        Timbre::Soft,
+        Timbre::Piano,
+        Timbre::Organ,
+        Timbre::Bright,
+        Timbre::VoiceA,
+        Timbre::VoiceO,
+        Timbre::VoiceU,
+        Timbre::Flute,
+        Timbre::Clarinet,
+        Timbre::Guitar,
+        Timbre::Strings,
+        Timbre::Synth,
+        Timbre::Vibes,
+    ];
     pub fn key(self) -> &'static str {
         match self {
             Timbre::Soft => "suave",
             Timbre::Piano => "piano",
             Timbre::Organ => "organo",
             Timbre::Bright => "brillante",
+            Timbre::VoiceA => "voz_a",
+            Timbre::VoiceO => "voz_o",
+            Timbre::VoiceU => "voz_u",
+            Timbre::Flute => "flauta",
+            Timbre::Clarinet => "clarinete",
+            Timbre::Guitar => "guitarra",
+            Timbre::Strings => "cuerdas",
+            Timbre::Synth => "sintetizador",
+            Timbre::Vibes => "vibrafono",
         }
     }
     pub fn from_key(s: &str) -> Timbre {
@@ -32,16 +84,47 @@ impl Timbre {
             Timbre::Piano => t("Piano"),
             Timbre::Organ => t("Órgano"),
             Timbre::Bright => t("Brillante (se oye sobre la música)"),
+            Timbre::VoiceA => t("Voz humana «aaa»"),
+            Timbre::VoiceO => t("Voz humana «ooo»"),
+            Timbre::VoiceU => t("Voz humana «uuu» (tarareo)"),
+            Timbre::Flute => t("Flauta"),
+            Timbre::Clarinet => t("Clarinete"),
+            Timbre::Guitar => t("Guitarra"),
+            Timbre::Strings => t("Cuerdas (violín)"),
+            Timbre::Synth => t("Sintetizador"),
+            Timbre::Vibes => t("Vibráfono"),
         }
     }
-    /// One sample at phase `ph` (radians) and `tt` seconds after the note starts.
-    fn sample(self, ph: f64, tt: f64) -> f64 {
+    /// One sample at phase `ph` (radians), `tt` seconds after the note starts, for a tone of `f0` Hz.
+    fn sample(self, ph: f64, tt: f64, f0: f64) -> f64 {
         let s = |k: f64| (ph * k).sin();
         match self {
             Timbre::Soft => s(1.0),
             Timbre::Piano => (s(1.0) + 0.5 * s(2.0) + 0.3 * s(3.0) + 0.15 * s(4.0)) * 0.65 * (0.35 + 0.65 * (-tt * 3.0).exp()),
             Timbre::Organ => (s(1.0) + 0.6 * s(2.0) + 0.4 * s(3.0) + 0.25 * s(4.0) + 0.15 * s(6.0)) * 0.5,
             Timbre::Bright => (1..=10).map(|k| s(k as f64) / k as f64).sum::<f64>() * 0.55,
+            Timbre::VoiceA => vowel(ph, f0, tt, &VOWEL_A),
+            Timbre::VoiceO => vowel(ph, f0, tt, &VOWEL_O),
+            Timbre::VoiceU => vowel(ph, f0, tt, &VOWEL_U),
+            Timbre::Flute => {
+                let vib = 0.15 * ((tt - 0.2) / 0.3).clamp(0.0, 1.0) * (2.0 * std::f64::consts::PI * 5.0 * tt).sin();
+                (ph + vib).sin() * 0.9 + 0.12 * (2.0 * (ph + vib)).sin() + 0.05 * (3.0 * (ph + vib)).sin()
+            }
+            // only odd harmonics: the hollow sound of a clarinet
+            Timbre::Clarinet => (s(1.0) + 0.45 * s(3.0) + 0.3 * s(5.0) + 0.18 * s(7.0) + 0.1 * s(9.0)) * 0.6,
+            // plucked: bright at first, then softer and quieter
+            Timbre::Guitar => {
+                let d = (-tt * 2.5).exp();
+                (1..=8).map(|k| s(k as f64) / k as f64 * (-(k as f64 - 1.0) * tt * 4.0).exp()).sum::<f64>() * 0.7 * (0.15 + 0.85 * d)
+            }
+            Timbre::Strings => {
+                let vib = 0.25 * ((tt - 0.15) / 0.3).clamp(0.0, 1.0) * (2.0 * std::f64::consts::PI * 6.0 * tt).sin();
+                let att = (tt / 0.12).min(1.0);
+                (1..=12).map(|k| (k as f64 * (ph + vib)).sin() / k as f64).sum::<f64>() * 0.5 * att
+            }
+            // square-ish wave
+            Timbre::Synth => (0..6).map(|i| s((2 * i + 1) as f64) / (2 * i + 1) as f64).sum::<f64>() * 0.75,
+            Timbre::Vibes => (s(1.0) + 0.25 * s(4.0) * (-tt * 6.0).exp()) * (0.25 + 0.75 * (-tt * 1.5).exp()) * (1.0 + 0.25 * (2.0 * std::f64::consts::PI * 4.5 * tt).sin()) * 0.8,
         }
     }
 }
@@ -177,7 +260,7 @@ impl App {
                     let tt = k as f64 / sr as f64;
                     let env = (tt / 0.01).min(1.0) * (((len - k) as f64 / sr as f64) / 0.03).min(1.0);
                     ph += 2.0 * std::f64::consts::PI * f / sr as f64;
-                    let v = if rap { (ph * 0.5).sin().signum() * 0.3 * (-tt * 20.0).exp() } else { self.timbre.sample(ph, tt) };
+                    let v = if rap { (ph * 0.5).sin().signum() * 0.3 * (-tt * 20.0).exp() } else { self.timbre.sample(ph, tt, f) };
                     add(&mut out, fi as usize, 1, (v * env) as f32 * self.vol_notes * 0.45);
                 }
             }
@@ -255,6 +338,40 @@ impl App {
     }
 
     /// After changing a volume or sound: keep playing from the same place with the new mix.
+    /// Metronome on/off for the transport bar: a click on every beat, stronger at the start of each bar.
+    pub(super) fn metronome_button(&mut self, ui: &mut egui::Ui) {
+        let on = self.vol_click > 0.0;
+        let b = egui::Button::new(RichText::new(t("Metrónomo")).color(if on { Color32::WHITE } else { self.th.dim })).fill(if on { GOLD.linear_multiply(0.55) } else { self.th.panel });
+        if ui
+            .add(b)
+            .on_hover_text(tf("Suena un clic en cada tiempo según el BPM de la canción ({}), más fuerte al empezar cada compás. El volumen se cambia en «Mezcla».", &[format!("{:.0}", self.song.bpm / 4.0)]))
+            .clicked()
+        {
+            self.vol_click = if on { 0.0 } else { 0.6 };
+            self.mix_changed();
+        }
+    }
+
+    /// Whether the map moves with the playback cursor.
+    pub(super) fn follow_button(&mut self, ui: &mut egui::Ui) {
+        let active = self.follow && !self.follow_hold;
+        let label = if self.follow && self.follow_hold { t("Seguir cursor (en pausa)") } else { t("Seguir cursor") };
+        let b = egui::Button::new(RichText::new(label).color(if active { Color32::WHITE } else { self.th.dim })).fill(if active { self.th.accent.linear_multiply(0.45) } else { self.th.panel });
+        let tip = if self.follow_hold {
+            t("Has movido el mapa a mano: no te lleva al cursor hasta que pulses reproducir otra vez o este botón")
+        } else {
+            t("Si está encendido, el mapa avanza solo con la reproducción. Si mueves el mapa con la rueda mientras suena, deja de seguir hasta que vuelvas a pulsar reproducir.")
+        };
+        if ui.add(b).on_hover_text(tip).clicked() {
+            if self.follow_hold {
+                self.follow_hold = false;
+            } else {
+                self.follow = !self.follow;
+                self.save_config();
+            }
+        }
+    }
+
     pub(super) fn mix_changed(&mut self) {
         self.save_config();
         if self.player.playing && self.audition.is_none() {
@@ -353,7 +470,7 @@ impl App {
             let tt = k as f64 / sr as f64;
             ph += 2.0 * std::f64::consts::PI * f / sr as f64;
             let env = (tt / 0.01).min(1.0) * ((dur - tt) / 0.08).min(1.0);
-            let v = (self.timbre.sample(ph, tt) * env) as f32 * g;
+            let v = (self.timbre.sample(ph, tt, f) * env) as f32 * g;
             for c in 0..ch {
                 buf[k * ch + c] = v;
             }
@@ -467,7 +584,7 @@ impl App {
                     row(ui, t("👥 Coros"), &mut self.vol_backing, true);
                 }
                 row(ui, t("🎹 Tonos de las notas"), &mut self.vol_notes, true);
-                row(ui, t("Clic del ritmo"), &mut self.vol_click, true);
+                row(ui, t("Metrónomo"), &mut self.vol_click, true);
 
                 ui.label(t("Sonido de los tonos"));
                 egui::ComboBox::from_id_salt("timbre").selected_text(self.timbre.label()).show_ui(ui, |ui| {
@@ -631,5 +748,38 @@ impl App {
                 self.set_selected_pitch(pitch + 12);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_tone_sound_plays_the_right_note() {
+        let sr = 22050u32;
+        for tb in Timbre::ALL {
+            for midi in [52.0f64, 60.0, 69.0] {
+                let f = audio::midi_to_hz(midi);
+                let mut ph = 0.0;
+                let x: Vec<f32> = (0..sr as usize)
+                    .map(|k| {
+                        ph += 2.0 * std::f64::consts::PI * f / sr as f64;
+                        tb.sample(ph, k as f64 / sr as f64, f) as f32 * 0.5
+                    })
+                    .collect();
+                let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+                assert!(peak > 0.05 && peak < 1.0, "{:?} {midi}: peak {peak}", tb.key());
+                let p = Progress::new();
+                let mut s = AnalysisSettings::default();
+                s.vocal_focus = false;
+                let tr = analysis::voice_track(&[x], sr, &s, &p);
+                let mut v: Vec<f32> = tr.midi.iter().cloned().filter(|m| !m.is_nan()).collect();
+                assert!(v.len() > 20, "{:?} {midi}: no pitch heard", tb.key());
+                v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                let m = v[v.len() / 2];
+                assert!((m - midi as f32).abs() < 0.5, "{:?} {midi}: heard {m}", tb.key());
+            }
+        }
     }
 }

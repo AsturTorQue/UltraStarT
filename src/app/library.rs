@@ -55,7 +55,7 @@ pub(crate) fn files_to_delete(txt: &Path, library: &Path) -> Vec<PathBuf> {
         vec![dir.to_path_buf()]
     } else {
         let mut v = vec![txt.to_path_buf()];
-        for extra in [txt.with_extension("txt.bak"), fixes::words_path(txt)] {
+        for extra in [txt.with_extension("txt.bak"), fixes::words_path(txt), fixes::reviewed_path(txt)] {
             if extra.exists() {
                 v.push(extra);
             }

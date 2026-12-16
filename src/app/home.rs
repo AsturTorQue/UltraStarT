@@ -134,8 +134,10 @@ impl App {
                             ui.checkbox(&mut app.yt_video, t("Vídeo"));
                             ui.checkbox(&mut app.yt_cover, t("Portada"));
                         });
-                        app.media_formats(ui, busy);
-                        app.yt_advanced(ui, busy);
+                        if !app.simple {
+                            app.media_formats(ui, busy);
+                            app.yt_advanced(ui, busy);
+                        }
                         if app.has_ytdlp {
                             let ok = app.yt_url.trim().starts_with("http");
                             if ui.add_enabled(!busy && ok, egui::Button::new(RichText::new(t("Descargar y crear proyecto")).strong()).fill(app.th.accent.linear_multiply(0.5))).clicked() {
@@ -158,6 +160,9 @@ impl App {
                             app.load_demo();
                             app.screen = Screen::Editor;
                             app.step = 1;
+                        }
+                        if ui.button(t("📝 Transcribir audio a texto…")).on_hover_text(t("Saca el texto de cualquier audio o vídeo (aislando la voz y con Whisper), sin crear una canción")).clicked() {
+                            app.open_transcribe();
                         }
                         if ui.add_enabled(!busy, egui::Button::new(t("🎹 Importar MIDI…"))).on_hover_text(t("Empieza desde la melodía de un archivo MIDI o karaoke .kar")).clicked() {
                             app.open_midi_dialog();

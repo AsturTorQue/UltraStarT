@@ -311,25 +311,31 @@ impl App {
     pub(super) fn doubtful_notes(&self) -> Vec<(usize, Doubt)> {
         let mut out = vec![];
         let idx = self.player_note_indices();
+        let trusted = self.pitch_track().map(|tr| pitchcheck::trusted_runs(&self.song, tr, &idx)).unwrap_or_default();
         for (k, &i) in idx.iter().enumerate() {
             let n = &self.song.notes[i];
+            if self.reviewed.contains(&fixes::review_key(n)) {
+                continue;
+            }
             let t0 = self.song.beat_to_sec(n.start as f64);
             let t1 = self.song.beat_to_sec(n.end() as f64);
-            if n.kind != NoteKind::Freestyle && !matches!(n.kind, NoteKind::Rap | NoteKind::RapGolden) {
+            if n.kind != NoteKind::Freestyle && !matches!(n.kind, NoteKind::Rap | NoteKind::RapGolden) && !trusted.contains(&i) {
                 if let Some(tr) = self.pitch_track() {
-                    match pitchcheck::note_voice(&self.song, tr, n) {
-                        Some(m) => {
+                    let (voiced, agree) = pitchcheck::note_agreement(&self.song, tr, n);
+                    if voiced < 0.1 {
+                        // short syllables with consonants often have almost no clear voice: only long ones count
+                        if t1 - t0 > 0.3 {
+                            out.push((i, Doubt::NoVoice));
+                            continue;
+                        }
+                    } else if agree < 0.35 {
+                        if let Some(m) = pitchcheck::note_voice(&self.song, tr, n) {
                             let d = pitchcheck::fold_near(m, (n.pitch + 60) as f32).round() as i32 - 60 - n.pitch;
                             if d.abs() >= 2 {
                                 out.push((i, Doubt::Pitch(d)));
                                 continue;
                             }
                         }
-                        None if t1 - t0 > 0.12 => {
-                            out.push((i, Doubt::NoVoice));
-                            continue;
-                        }
-                        None => {}
                     }
                 }
             }
@@ -382,6 +388,7 @@ impl App {
         ui.heading(t("Revisión"));
         if list.is_empty() {
             ui.colored_label(RAP, t("✔ No hay notas sospechosas"));
+            self.reviewed_reset_button(ui);
             return;
         }
         ui.horizontal(|ui| {
@@ -390,7 +397,26 @@ impl App {
                 self.next_doubt(&list);
             }
         });
-        ui.label(RichText::new(t("Marcadas en naranja en el editor. Para cada una: escúchala y elige el tono, o pulsa «Usar el tono detectado».")).small().color(self.th.dim));
+        ui.label(RichText::new(t("Marcadas en naranja en el editor. Son avisos, no errores seguros: escúchala con «A/B» y, si está bien, pulsa «✔ Está bien así».")).small().color(self.th.dim));
+        // the selected note is one of them: why, and a way to say it's fine
+        let sel = self.sel_vec();
+        if sel.len() == 1 {
+            if let Some((i, why)) = list.iter().find(|x| x.0 == sel[0]).cloned() {
+                ui.label(RichText::new(tf("Esta nota: {}", &[why.text()])).color(GOLD));
+                if ui.button(t("✔ Está bien así")).on_hover_text(t("Quita la marca naranja de esta nota (se guarda con la canción)")).clicked() {
+                    self.reviewed.insert(fixes::review_key(&self.song.notes[i]));
+                    self.dirty = true;
+                }
+            }
+        }
+        self.reviewed_reset_button(ui);
+    }
+
+    fn reviewed_reset_button(&mut self, ui: &mut egui::Ui) {
+        if !self.reviewed.is_empty() && ui.small_button(tf("Volver a marcar las {} revisadas", &[self.reviewed.len().to_string()])).clicked() {
+            self.reviewed.clear();
+            self.dirty = true;
+        }
     }
 
     // ------------------------------------------------------------ manual

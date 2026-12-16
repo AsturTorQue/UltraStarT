@@ -28,6 +28,7 @@ mod spelling;
 mod lyricscheck;
 mod pitchcheck;
 mod cleanup;
+mod transcribe;
 pub(crate) use extras::MidiImport;
 mod home;
 mod listen;
@@ -92,6 +93,7 @@ enum JobMsg {
     Analysis(AnalysisResult),
     Whisper(Result<(Vec<String>, Vec<Word>), String>),
     GapTrack(analysis::PitchTrack),
+    Transcript(Result<(Vec<String>, Vec<Word>), String>),
     VoicePitch(usize, analysis::PitchTrack, pitchcheck::PitchThen),
     Duet(Result<(Vec<Note>, Vec<Note>), String>),
     LibScan(Vec<quality::LibRow>),
@@ -212,6 +214,13 @@ pub struct App {
     show_manual: bool,
     midi_import: Option<MidiImport>,
     mic: Option<crate::mic::Mic>,
+    /// chosen audio input ("" = system default) and the list last seen
+    mic_device: String,
+    mic_inputs: Vec<crate::mic::InputDevice>,
+    /// simple interface: only the essential buttons
+    simple: bool,
+    /// notes marked «it's fine» so they're no longer flagged for review
+    reviewed: std::collections::HashSet<fixes::ReviewKey>,
     /// What the microphone heard while playing: (song time, MIDI pitch), in time order.
     sing: Vec<(f64, f32)>,
     mic_latency_ms: f32,
@@ -239,6 +248,8 @@ pub struct App {
     audition_on_change: bool,
     last_listen: Listen,
     follow: bool,
+    /// the person scrolled the map while it played: stop following until play is pressed again
+    follow_hold: bool,
     view: View,
     fit_pending: bool,
     /// Vertical fit waiting for the editor's size: Some(true) = only the notes used, Some(false) = every note.
@@ -276,6 +287,7 @@ pub struct App {
     pitch_colors: bool,
     score_state: pitchcheck::ScoreState,
     cleanup: cleanup::CleanupState,
+    transcribe: transcribe::TranscribeState,
     /// karaoke: play the music without the voice (the instrumental from «Aislar voz»)
     karaoke: bool,
 }
@@ -386,6 +398,10 @@ impl App {
             show_manual: false,
             midi_import: None,
             mic: None,
+            mic_device: config.get("microfono").unwrap_or("").to_string(),
+            mic_inputs: vec![],
+            simple: config.get("modo_interfaz") == Some("sencillo"),
+            reviewed: Default::default(),
             sing: vec![],
             mic_latency_ms: config.get_f32("retardo_micro", 120.0),
             sing_tolerance: config.get_f32("tolerancia_canto", 1.0),
@@ -411,7 +427,8 @@ impl App {
             audition_loop: false,
             audition_on_change: true,
             last_listen: Listen::Both,
-            follow: true,
+            follow: config.get("seguir_cursor") != Some("0"),
+            follow_hold: false,
             view: View { scroll_beat: -8.0, px_per_beat: 14.0, pitch_top: 80.0, px_per_semi: 14.0 },
             fit_pending: true,
             vfit: None,
@@ -451,6 +468,7 @@ impl App {
             pitch_colors: config.get("colores_afinacion") != Some("0"),
             score_state: pitchcheck::ScoreState { show: false, level: 1 },
             cleanup: Default::default(),
+            transcribe: Default::default(),
             karaoke: false,
             config,
         };
@@ -708,6 +726,7 @@ impl App {
                 }
             }
             JobMsg::GapTrack(track) => self.gap_from_track(&track),
+            JobMsg::Transcript(r) => self.transcript_done(r),
             JobMsg::VoicePitch(k, track, then) => self.voice_pitch_done(k, track, then),
             JobMsg::Duet(r) => self.duet_done(r),
             JobMsg::LibScan(rows) => self.lib_scan_done(rows),
@@ -726,6 +745,7 @@ impl App {
 
     fn load_demo(&mut self) {
         let demo = audio::make_demo();
+        self.reviewed.clear();
         self.song = Song::default();
         self.reset_history();
         self.song.title = "Asturias, patria querida".into();
@@ -1036,6 +1056,9 @@ impl App {
         self.config.set("yt_cookies_navegador", self.yt_auth.browser.as_str());
         self.config.set("yt_cookies_archivo", self.yt_auth.cookies_file.as_str());
         self.config.set("yt_po_token", self.yt_auth.po_token.as_str());
+        self.config.set("microfono", self.mic_device.as_str());
+        self.config.set("seguir_cursor", if self.follow { "1" } else { "0" });
+        self.config.set("modo_interfaz", if self.simple { "sencillo" } else { "avanzado" });
         tools::set_yt_auth(self.yt_auth.clone());
         self.config.set("canciones_quitadas",self.libview.hidden.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("|"));
         self.config.set("recientes",self.recents.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("|"));
@@ -1270,6 +1293,8 @@ impl App {
         } else {
             let pos = self.player.position();
             let pos = if pos >= self.duration() { 0.0 } else { pos };
+            // pressing play again: the view follows the cursor again
+            self.follow_hold = false;
             self.play_song(pos);
         }
     }
@@ -1327,6 +1352,7 @@ impl App {
                 self.project_dir = p.parent().map(|d| d.to_path_buf());
                 // the words Whisper heard, if they were kept with the song
                 self.whisper_words = fixes::load_words(&p);
+                self.reviewed = fixes::load_reviewed(&p);
                 self.add_recent(p.clone());
                 self.screen = Screen::Editor;
                 self.step = 1;
@@ -1407,6 +1433,7 @@ impl App {
                 self.clear_recovery();
                 self.status = tf("Guardado: {}", &[(path.display()).to_string()]);
                 fixes::save_words(&path, &self.whisper_words);
+                fixes::save_reviewed(&path, &self.reviewed);
                 self.add_recent(path.clone());
                 self.txt_path = Some(path);
                 self.dirty = false;
@@ -1949,6 +1976,9 @@ impl eframe::App for App {
         }
         if self.score_state.show {
             self.score_window(ctx);
+        }
+        if self.transcribe.show {
+            self.transcribe_window(ctx);
         }
         if self.cleanup.show {
             self.cleanup_window(ctx);

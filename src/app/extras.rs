@@ -224,7 +224,7 @@ impl App {
             self.status = t("Micrófono apagado").into();
             return;
         }
-        match crate::mic::Mic::start() {
+        match crate::mic::Mic::start(&self.mic_device) {
             Ok(m) => {
                 self.status = tf("Micrófono encendido ({}). Pulsa reproducir y canta.", &[m.source.clone()]);
                 self.mic = Some(m);
@@ -323,6 +323,48 @@ impl App {
         let b = egui::Button::new(RichText::new(label).color(if on { Color32::WHITE } else { self.th.text })).fill(if on { RAP.linear_multiply(0.7) } else { self.th.panel });
         if ui.add(b).on_hover_text(t("Canta con el micrófono mientras suena la canción: verás tu tono sobre las notas y una puntuación")).clicked() {
             self.toggle_mic();
+        }
+        // which audio input to use
+        let mut pick: Option<String> = None;
+        let menu = ui.menu_button("⏷", |ui| {
+            ui.label(RichText::new(t("Entrada de audio")).strong());
+            if self.mic_inputs.is_empty() {
+                self.mic_inputs = crate::mic::list_inputs();
+            }
+            if ui.selectable_label(self.mic_device.is_empty(), t("Predeterminada del sistema")).clicked() {
+                pick = Some(String::new());
+                ui.close_menu();
+            }
+            for d in self.mic_inputs.clone() {
+                if ui.selectable_label(self.mic_device == d.id, &d.name).on_hover_text(&d.id).clicked() {
+                    pick = Some(d.id.clone());
+                    ui.close_menu();
+                }
+            }
+            if self.mic_inputs.is_empty() {
+                ui.label(RichText::new(t("No se pudo ver la lista: se usa la entrada predeterminada (cámbiala en los ajustes de sonido del sistema).")).small().color(self.th.dim));
+            }
+            ui.separator();
+            if ui.button(t("↻ Buscar entradas otra vez")).on_hover_text(t("Por si acabas de conectar un micrófono")).clicked() {
+                self.mic_inputs = crate::mic::list_inputs();
+            }
+        });
+        let current = if self.mic_device.is_empty() {
+            t("Predeterminada del sistema").to_string()
+        } else {
+            self.mic_inputs.iter().find(|d| d.id == self.mic_device).map(|d| d.name.clone()).unwrap_or_else(|| self.mic_device.clone())
+        };
+        menu.response.on_hover_text(tf("Entrada de audio: {}", &[current]));
+        if let Some(id) = pick {
+            if id != self.mic_device {
+                self.mic_device = id;
+                self.save_config();
+                // switch right away if it was on
+                if self.mic.is_some() {
+                    self.mic = None;
+                    self.toggle_mic();
+                }
+            }
         }
         if on {
             let lvl = ((self.mic_level + 60.0) / 50.0).clamp(0.0, 1.0);

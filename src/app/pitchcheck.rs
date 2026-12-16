@@ -95,6 +95,59 @@ pub(super) fn note_voice(song: &Song, track: &analysis::PitchTrack, n: &Note) ->
     voice_between(track, t0 + m, t1 - m, 0.3)
 }
 
+/// For the middle 80 % of a note: which part has a clear voice, and which part of that
+/// voice sings the note (±1 semitone, any octave). A note can be right even if its median
+/// is off: consonants, breaths or the music can pull the median away.
+pub(super) fn note_agreement(song: &Song, track: &analysis::PitchTrack, n: &Note) -> (f32, f32) {
+    let t0 = song.beat_to_sec(n.start as f64);
+    let t1 = song.beat_to_sec(n.end() as f64);
+    let m = (t1 - t0) * 0.1;
+    let f = |t: f64| (frame_of(t).round().max(0.0) as usize).min(track.midi.len());
+    let (a, b) = (f(t0 + m), f(t1 - m));
+    if a >= b {
+        return (0.0, 0.0);
+    }
+    let target = (n.pitch + 60) as f32;
+    let voiced: Vec<f32> = track.midi[a..b].iter().cloned().filter(|x| !x.is_nan()).collect();
+    if voiced.is_empty() {
+        return (0.0, 0.0);
+    }
+    let agree = voiced.iter().filter(|&&x| (fold_near(x, target) - target).abs() <= 1.0).count();
+    (voiced.len() as f32 / (b - a) as f32, agree as f32 / voiced.len() as f32)
+}
+
+/// Notes inside a block of 3 or more notes on the same pitch where most of the block
+/// matches the voice: the block is trusted as a whole (a repeated note in the melody).
+pub(super) fn trusted_runs(song: &Song, track: &analysis::PitchTrack, idx: &[usize]) -> std::collections::HashSet<usize> {
+    let mut out = std::collections::HashSet::new();
+    let mut k = 0;
+    while k < idx.len() {
+        let first = &song.notes[idx[k]];
+        let mut e = k + 1;
+        while e < idx.len() {
+            let (prev, cur) = (&song.notes[idx[e - 1]], &song.notes[idx[e]]);
+            if cur.pitch != first.pitch || cur.start - prev.end() > 2 || !pitched(cur.kind) {
+                break;
+            }
+            e += 1;
+        }
+        if e - k >= 3 && pitched(first.kind) {
+            let good = idx[k..e]
+                .iter()
+                .filter(|&&i| {
+                    let (v, a) = note_agreement(song, track, &song.notes[i]);
+                    v >= 0.1 && a >= 0.35
+                })
+                .count();
+            if good * 2 >= e - k {
+                out.extend(idx[k..e].iter().cloned());
+            }
+        }
+        k = e;
+    }
+    out
+}
+
 fn pitched(k: NoteKind) -> bool {
     matches!(k, NoteKind::Normal | NoteKind::Golden)
 }
@@ -772,6 +825,37 @@ mod tests {
             }
         }
         analysis::PitchTrack { conf: vec![1.0; n], db: vec![-10.0; n], midi }
+    }
+
+    #[test]
+    fn trusts_a_block_of_the_same_note_that_mostly_matches() {
+        let mut song = Song::default();
+        song.bpm = 240.0; // a beat = 1/16 s
+        song.gap = 0.0;
+        // six notes on A3 (pitch -3); the voice sings A3 but on the 1st and 5th the detector heard something else
+        song.notes = (0..6).map(|k| Note::new(k * 8, 7, -3, "la ")).collect();
+        let s = |k: i32| k as f64 * 0.5;
+        let tr = track_of(&[(s(0), s(0) + 0.44, 52.0), (s(1), s(4), 57.0), (s(4), s(4) + 0.44, 50.0), (s(5), s(6), 57.0)], 4.0);
+        let idx: Vec<usize> = (0..6).collect();
+        assert!(note_agreement(&song, &tr, &song.notes[0]).1 < 0.35);
+        assert!(note_agreement(&song, &tr, &song.notes[1]).1 > 0.9);
+        let trusted = trusted_runs(&song, &tr, &idx);
+        assert_eq!(trusted.len(), 6);
+        // but not when most of the block disagrees
+        let bad = track_of(&[(0.0, 2.2, 52.0), (s(5), s(6), 57.0)], 4.0);
+        assert!(trusted_runs(&song, &bad, &idx).is_empty());
+    }
+
+    #[test]
+    fn reviewed_notes_are_kept_with_the_song() {
+        let dir = std::env::temp_dir().join(format!("ust-rev-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let txt = dir.join("Canción.txt");
+        let mut set = std::collections::HashSet::new();
+        set.insert(fixes::review_key(&Note::new(8, 4, -3, "la")));
+        fixes::save_reviewed(&txt, &set);
+        assert_eq!(fixes::load_reviewed(&txt), set);
+        assert!(fixes::reviewed_path(&txt).ends_with("Canción.revisadas.json"));
     }
 
     #[test]

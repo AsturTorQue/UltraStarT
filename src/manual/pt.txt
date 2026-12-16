@@ -3,6 +3,7 @@ O UltraStarT transforma uma música (um áudio ou um vídeo) numa música de kar
 Uma música de UltraStar é uma pasta com um ficheiro de texto (.txt) que diz que nota se canta, quando e com que sílaba, junto ao áudio, à capa e, se quiser, ao vídeo.
 Não é preciso saber música: a app ouve a voz, encontra as notas e o ritmo, reconhece a letra e avisa do que convém rever.
 O UltraStarT é um projeto independente, livre e gratuito (licença MIT): não está ligado ao UltraStar Deluxe, Vocaluxe nem Performous. Respeita os direitos de autor da música, letras e vídeos que usares. Mais informação em Ver → Sobre o UltraStarT.
+Em cima há dois modos: «Simples» deixa só o essencial para criar uma canção e «Avançado» mostra todas as ferramentas. Podes mudar quando quiseres.
 
 # Começar em 3 passos
 - 1. No ecrã Início, crie um projeto: «Novo a partir de um arquivo» ou «Novo a partir do YouTube».
@@ -81,6 +82,7 @@ Clique em «🔍 Analisar áudio». São detetados o tempo (BPM), o início (GAP
 - Reconhecer a letra (Whisper): escreve a letra a partir da voz, com o momento de cada palavra. Depois «Colocar a letra por tempos».
 - Modo toque: enquanto a música toca, mantenha a tecla T premida durante cada sílaba.
 - Uma nota com «~» continua a sílaba anterior.
+- Ferramentas → «📝 Transcrever áudio para texto…»: tira o texto de qualquer áudio ou vídeo sem criar uma canção (isola a voz com o Demucs e reconhece-a com o Whisper). Pode copiar-se ou guardar como .txt, .srt ou .lrc.
 
 # Passo 4: Dados da música
 Título, artista, idioma, género, ano, capa, fundo e vídeo.

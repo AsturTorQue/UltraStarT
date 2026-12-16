@@ -100,6 +100,7 @@ mod tests {
             include_str!("app/lyricscheck.rs"),
             include_str!("app/pitchcheck.rs"),
             include_str!("app/cleanup.rs"),
+            include_str!("app/transcribe.rs"),
             include_str!("spell.rs"),
             include_str!("check.rs"),
             include_str!("mic.rs"),

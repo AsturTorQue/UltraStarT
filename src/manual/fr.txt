@@ -3,6 +3,7 @@ UltraStarT transforme une chanson (un fichier audio ou une vidéo) en chanson ka
 Une chanson UltraStar est un dossier avec un fichier texte (.txt) qui indique quelle note est chantée, quand et sur quelle syllabe, à côté de l'audio, de la pochette et, si vous voulez, de la vidéo.
 Pas besoin de connaître la musique : l'application écoute la voix, trouve les notes et le rythme, reconnaît les paroles et vous signale ce qu'il faut vérifier.
 UltraStarT est un projet indépendant, libre et gratuit (licence MIT) : il n'est pas affilié à UltraStar Deluxe, Vocaluxe ni Performous. Respectez les droits d'auteur de la musique, des paroles et des vidéos que vous utilisez. Plus d'informations dans Affichage → À propos d'UltraStarT.
+En haut, deux modes : «Simple» garde l'essentiel pour créer une chanson et «Avancé» montre tous les outils. Changez quand vous voulez.
 
 # Commencer en 3 étapes
 - 1. Sur l'écran d'Accueil, créez un projet : «Nouveau depuis un fichier» ou «Nouveau depuis YouTube».
@@ -79,6 +80,7 @@ Cliquez sur «🔍 Analyser l'audio». Le tempo (BPM), le début (GAP), la tonal
 - Reconnaître les paroles (Whisper) : écrit les paroles à partir de la voix, avec le moment de chaque mot. Puis «Placer les paroles selon le temps».
 - Mode tapotement : pendant la lecture, maintenez la touche T pendant chaque syllabe.
 - Une note avec «~» prolonge la syllabe précédente.
+- Outils → «📝 Transcrire l'audio en texte…» : extrait le texte de n'importe quel audio ou vidéo sans créer de chanson (isole la voix avec Demucs et la reconnaît avec Whisper). Copier ou enregistrer en .txt, .srt ou .lrc.
 
 # Étape 4 : Infos de la chanson
 Titre, artiste, langue, genre, année, pochette, fond et vidéo.

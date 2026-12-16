@@ -22,6 +22,35 @@ pub(crate) fn save_words(txt: &Path, words: &[Word]) {
     let _ = std::fs::write(words_path(txt), serde_json::to_string(&v).unwrap_or_default());
 }
 
+/// Notes the person checked and said are fine: (singer, start, pitch, length).
+pub(crate) type ReviewKey = (u8, i32, i32, i32);
+
+pub(crate) fn review_key(n: &Note) -> ReviewKey {
+    (n.player, n.start, n.pitch, n.len)
+}
+
+pub(crate) fn reviewed_path(txt: &Path) -> PathBuf {
+    let stem = txt.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    txt.with_file_name(format!("{stem}.revisadas.json"))
+}
+
+pub(crate) fn save_reviewed(txt: &Path, set: &std::collections::HashSet<ReviewKey>) {
+    if set.is_empty() {
+        return;
+    }
+    let mut v: Vec<&ReviewKey> = set.iter().collect();
+    v.sort();
+    let _ = std::fs::write(reviewed_path(txt), serde_json::to_string(&v).unwrap_or_default());
+}
+
+pub(crate) fn load_reviewed(txt: &Path) -> std::collections::HashSet<ReviewKey> {
+    std::fs::read_to_string(reviewed_path(txt))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Vec<ReviewKey>>(&s).ok())
+        .map(|v| v.into_iter().collect())
+        .unwrap_or_default()
+}
+
 pub(crate) fn load_words(txt: &Path) -> Vec<Word> {
     let Ok(s) = std::fs::read_to_string(words_path(txt)) else { return vec![] };
     let Ok(serde_json::Value::Array(a)) = serde_json::from_str::<serde_json::Value>(&s) else { return vec![] };

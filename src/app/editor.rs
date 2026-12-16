@@ -3,7 +3,7 @@
 use crate::i18n::{t, tf};
 
 use super::*;
-use egui::{Align2, FontId, Rect, Sense, Stroke, StrokeKind};
+use egui::{Align2, FontId, Rect, RichText, Sense, Stroke, StrokeKind};
 
 impl App {
     /// Make the notes from `lo` to `hi` (MIDI) fill the height of the roll, with one row to spare.
@@ -368,7 +368,7 @@ impl App {
                 painter.galley(at + Vec2::new(4.0, 2.0), g, Color32::BLACK);
             }
         }
-        if self.player.playing && self.follow {
+        if self.player.playing && self.follow && !self.follow_hold {
             let w = ((full.max.x - x0) / v.px_per_beat) as f64;
             if px > full.max.x - 60.0 || px < x0 {
                 self.view.scroll_beat = pb - w * 0.15;
@@ -438,12 +438,19 @@ impl App {
                 self.view.px_per_semi = (self.view.px_per_semi * zoom).clamp(4.0, 60.0);
                 self.view.pitch_top = anchor + (h.y - roll.min.y) / self.view.px_per_semi;
             } else if zoom != 1.0 {
+                if self.player.playing {
+                    self.follow_hold = true;
+                }
                 let anchor = xb(h.x);
                 self.view.px_per_beat = (self.view.px_per_beat * zoom).clamp(1.0, 120.0);
                 self.view.scroll_beat = anchor - ((h.x - x0) / self.view.px_per_beat) as f64;
             } else if alt {
                 self.view.pitch_top += (scroll.y + scroll.x) / self.view.px_per_semi;
             } else if scroll != Vec2::ZERO {
+                // scrolling by hand while it plays: leave the view where the person put it
+                if self.player.playing {
+                    self.follow_hold = true;
+                }
                 self.view.scroll_beat -= ((scroll.y + scroll.x) / self.view.px_per_beat) as f64;
             }
         }
@@ -626,6 +633,22 @@ impl App {
                     self.repitch(true);
                     ui.close_menu();
                 }
+                if self.selected.iter().any(|i| doubts.contains(i)) && ui.button(t("✔ Está bien así")).on_hover_text(t("Quita la marca naranja de esta nota (se guarda con la canción)")).clicked() {
+                    for i in self.sel_vec() {
+                        self.reviewed.insert(fixes::review_key(&self.song.notes[i]));
+                    }
+                    self.dirty = true;
+                    ui.close_menu();
+                }
+                ui.separator();
+                if ui.button(t("🎤 Escuchar solo esta parte del audio")).clicked() {
+                    self.audition_selected(Listen::AudioOnly);
+                    ui.close_menu();
+                }
+                if ui.button(t("A/B: audio, nota y los dos")).clicked() {
+                    self.audition_selected(Listen::Alternate);
+                    ui.close_menu();
+                }
                 if self.song.duet && ui.button(t("Pasar al otro cantante")).clicked() {
                     self.push_undo();
                     for i in self.sel_vec() {
@@ -679,6 +702,62 @@ impl App {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar2).layout(egui::Layout::left_to_right(egui::Align::Center)));
             child.spacing_mut().item_spacing.x = 3.0;
             self.pitch_check_bar(&mut child);
+        }
+        // one note selected: small bar above it to hear only that piece of audio and compare
+        if self.selected.len() == 1 && !resp.dragged() {
+            let i = *self.selected.iter().next().unwrap();
+            if let Some((_, r)) = note_rects.iter().find(|x| x.0 == i) {
+                let w = 318.0;
+                let mut x = (r.center().x - w / 2.0).clamp(x0 + 2.0, (full.max.x - w - 4.0).max(x0 + 2.0));
+                if !x.is_finite() {
+                    x = x0 + 2.0;
+                }
+                let mut y = r.min.y - 46.0;
+                if y < roll.min.y + 2.0 {
+                    y = r.max.y + 8.0;
+                }
+                let bar3 = Rect::from_min_size(Pos2::new(x, y), Vec2::new(w, 24.0));
+                if roll.contains(bar3.center()) {
+                    painter.rect_filled(bar3.expand(3.0), 6.0, th.panel.gamma_multiply(0.95));
+                    painter.rect_stroke(bar3.expand(3.0), 6.0, Stroke::new(1.0_f32, th.dim.linear_multiply(0.6)), StrokeKind::Outside);
+                    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar3).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                    child.spacing_mut().item_spacing.x = 3.0;
+                    self.note_listen_bar(&mut child, i);
+                }
+            }
+        }
+    }
+
+    /// Hear only this note's piece of the song, its tone, or both, right on the map.
+    fn note_listen_bar(&mut self, ui: &mut egui::Ui, i: usize) {
+        let mut mode = None;
+        if ui.small_button(t("🎤 Audio")).on_hover_text(t("Solo lo que suena en la canción durante esta nota")).clicked() {
+            mode = Some(Listen::AudioOnly);
+        }
+        if ui.small_button(t("🎹 Nota")).on_hover_text(t("Solo el tono en el que está la nota en el mapa")).clicked() {
+            mode = Some(Listen::ToneOnly);
+        }
+        if ui.small_button("A/B").on_hover_text(t("Primero el audio, después el tono y luego los dos juntos (tecla B)")).clicked() {
+            mode = Some(Listen::Alternate);
+        }
+        if ui.small_button(t("▶ Juntos")).on_hover_text(t("La nota suena sobre la canción (tecla E)")).clicked() {
+            mode = Some(Listen::Both);
+        }
+        if let Some(m) = mode {
+            self.audition_selected(m);
+        }
+        // verdict from the voice, if it has been listened to
+        let (text, c) = match self.note_match(i) {
+            Some(pitchcheck::Match::Good) => (t("✔ casa").to_string(), pitchcheck::MATCH_GOOD),
+            Some(pitchcheck::Match::NoVoice) => (t("sin voz").to_string(), pitchcheck::MATCH_NONE),
+            Some(m) => {
+                let d = m.diff();
+                (if d > 0 { format!("+{d}") } else { format!("\u{2212}{}", -d) }, m.color())
+            }
+            None => (String::new(), self.th.dim),
+        };
+        if !text.is_empty() {
+            ui.label(RichText::new(text).strong().color(c)).on_hover_text(t("Comparación con la voz: «+2» = la voz canta 2 semitonos más agudo que la nota"));
         }
     }
 }

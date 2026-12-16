@@ -119,17 +119,76 @@ pub fn yin(x: &[f32]) -> (Option<f32>, f32) {
     (Some(69.0 + 12.0 * (hz / 440.0).log2()), db)
 }
 
+/// An audio input the person can choose (microphone, USB interface…).
+#[derive(Clone, Debug, PartialEq)]
+pub struct InputDevice {
+    /// what is passed to the recorder / searched for
+    pub id: String,
+    /// what is shown
+    pub name: String,
+}
+
+/// Parse `pactl list sources` (in English): inputs, without the "monitor" of each output.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn parse_pactl_sources(text: &str) -> Vec<InputDevice> {
+    let mut out = vec![];
+    let mut name: Option<String> = None;
+    for line in text.lines() {
+        let l = line.trim();
+        if let Some(v) = l.strip_prefix("Name:") {
+            name = Some(v.trim().to_string());
+        } else if let Some(v) = l.strip_prefix("Description:") {
+            if let Some(id) = name.take() {
+                if !id.ends_with(".monitor") {
+                    out.push(InputDevice { id, name: v.trim().to_string() });
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The audio inputs of this computer (empty if they can't be listed: the default one is used).
+pub fn list_inputs() -> Vec<InputDevice> {
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("pactl")
+            .args(["list", "sources"])
+            .env("LC_ALL", "C")
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| parse_pactl_sources(&String::from_utf8_lossy(&o.stdout)))
+            .unwrap_or_default()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        use cpal::traits::{DeviceTrait, HostTrait};
+        cpal::default_host()
+            .input_devices()
+            .map(|it| it.filter_map(|d| d.name().ok()).map(|n| InputDevice { id: n.clone(), name: n }).collect())
+            .unwrap_or_default()
+    }
+}
+
 impl Mic {
-    /// Start listening to the default microphone.
-    pub fn start() -> Result<Mic, String> {
+    /// Start listening to the chosen input ("" = the system's default microphone).
+    pub fn start(device: &str) -> Result<Mic, String> {
         #[cfg(target_os = "linux")]
         {
             let rate = MIC_SR.to_string();
-            let candidates: Vec<(&str, Vec<String>)> = vec![
-                ("parec", vec!["--raw".into(), "--format=float32le".into(), format!("--rate={rate}"), "--channels=1".into(), "--latency-msec=20".into()]),
-                ("pw-record", vec!["--rate".into(), rate.clone(), "--channels".into(), "1".into(), "--format".into(), "f32".into(), "-".into()]),
-                ("arecord", vec!["-q".into(), "-f".into(), "FLOAT_LE".into(), "-r".into(), rate.clone(), "-c".into(), "1".into(), "-t".into(), "raw".into()]),
-            ];
+            let mut parec = vec!["--raw".into(), "--format=float32le".to_string(), format!("--rate={rate}"), "--channels=1".into(), "--latency-msec=20".into()];
+            let mut pw = vec!["--rate".to_string(), rate.clone(), "--channels".into(), "1".into(), "--format".into(), "f32".into()];
+            if !device.is_empty() {
+                parec.push(format!("--device={device}"));
+                pw.push("--target".into());
+                pw.push(device.into());
+            }
+            pw.push("-".into());
+            let mut candidates: Vec<(&str, Vec<String>)> = vec![("parec", parec), ("pw-record", pw)];
+            if device.is_empty() {
+                candidates.push(("arecord", vec!["-q".into(), "-f".into(), "FLOAT_LE".into(), "-r".into(), rate.clone(), "-c".into(), "1".into(), "-t".into(), "raw".into()]));
+            }
             for (cmd, args) in candidates {
                 let mut c = std::process::Command::new(cmd);
                 c.args(&args);
@@ -141,7 +200,7 @@ impl Mic {
         }
         #[cfg(not(target_os = "linux"))]
         {
-            native_start()
+            native_start(device)
         }
     }
 
@@ -183,10 +242,15 @@ impl Mic {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn native_start() -> Result<Mic, String> {
+fn native_start(device: &str) -> Result<Mic, String> {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     let host = cpal::default_host();
-    let dev = host.default_input_device().ok_or(t("No se encontró ningún micrófono"))?;
+    let chosen = if device.is_empty() {
+        None
+    } else {
+        host.input_devices().ok().and_then(|mut it| it.find(|d| d.name().map(|n| n == device).unwrap_or(false)))
+    };
+    let dev = chosen.or_else(|| host.default_input_device()).ok_or(t("No se encontró ningún micrófono"))?;
     let cfg = dev.default_input_config().map_err(|e| e.to_string())?;
     let ch = cfg.channels() as usize;
     let sr = cfg.sample_rate().0 as f64;
@@ -265,6 +329,15 @@ fn native_start() -> Result<Mic, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lists_inputs_without_monitors() {
+        let text = "Source #1\n\tState: SUSPENDED\n\tName: alsa_output.pci.analog-stereo.monitor\n\tDescription: Monitor of Built-in Audio\nSource #2\n\tName: alsa_input.usb-Focusrite.analog-stereo\n\tDescription: Scarlett 2i2 USB\n\tDriver: x\nSource #3\n\tName: alsa_input.pci.analog-stereo\n\tDescription: Built-in Audio Analog Stereo\n";
+        let v = parse_pactl_sources(text);
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0], InputDevice { id: "alsa_input.usb-Focusrite.analog-stereo".into(), name: "Scarlett 2i2 USB".into() });
+        assert_eq!(v[1].name, "Built-in Audio Analog Stereo");
+    }
+
     #[test]
     fn yin_finds_a_sung_pitch() {
         for midi in [48.0f32, 57.0, 64.0, 69.0, 76.0] {

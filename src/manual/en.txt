@@ -3,6 +3,7 @@ UltraStarT turns a song (an audio file or a video) into a karaoke song for Ultra
 An UltraStar song is a folder with a text file (.txt) that says which note is sung, when and with which syllable, next to the audio, the cover and, if you like, the video.
 You don't need to know music: the app listens to the voice, finds the notes and the rhythm, recognises the lyrics and tells you what is worth checking.
 UltraStarT is an independent, free and open-source project (MIT license): it is not affiliated with UltraStar Deluxe, Vocaluxe or Performous. Respect the copyright of the music, lyrics and videos you use. More in View → About UltraStarT.
+At the top there are two modes: «Simple» keeps only the essentials to make a song (fewer buttons and settings) and «Advanced» shows every tool. Switch whenever you like; the program remembers it.
 
 # Start in 3 steps
 - 1. On the Home screen, create a project: «New from a file» or «New from YouTube».
@@ -84,6 +85,7 @@ This is the most important part. There are many helpers:
 - Recognise lyrics (Whisper): writes the lyrics from the voice, with the time of each word. Then «Place lyrics by timing».
 - Tap mode: while the song plays, hold the T key during each syllable and notes are created.
 - A note with «~» continues the previous syllable (for example a held vowel).
+- Tools → «📝 Transcribe audio to text…» (also on the home screen): gets the text from any audio or video without making a song. It isolates the voice with Demucs (optional) and recognises it with Whisper or WhisperX. The result can be copied, saved as .txt, .srt subtitles or .lrc synced lyrics, or used as the open song's lyrics.
 
 # Step 4: Song details
 Title, artist, language, genre, year, cover, background and video.

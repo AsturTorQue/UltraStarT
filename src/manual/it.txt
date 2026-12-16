@@ -3,6 +3,7 @@ UltraStarT trasforma una canzone (un audio o un video) in una canzone karaoke pe
 Una canzone UltraStar è una cartella con un file di testo (.txt) che dice quale nota si canta, quando e con quale sillaba, insieme all'audio, alla copertina e, se vuoi, al video.
 Non serve sapere di musica: l'app ascolta la voce, trova le note e il ritmo, riconosce il testo e ti segnala cosa conviene controllare.
 UltraStarT è un progetto indipendente, libero e gratuito (licenza MIT): non è collegato a UltraStar Deluxe, Vocaluxe o Performous. Rispetta i diritti d'autore di musica, testi e video che usi. Altre informazioni in Visualizza → Informazioni su UltraStarT.
+In alto ci sono due modalità: «Semplice» lascia solo l'essenziale per creare una canzone e «Avanzato» mostra tutti gli strumenti. Puoi cambiare quando vuoi.
 
 # Iniziare in 3 passi
 - 1. Nella schermata Home, crea un progetto: «Nuovo da un file» o «Nuovo da YouTube».
@@ -79,6 +80,7 @@ Premi «🔍 Analizza audio». Vengono rilevati tempo (BPM), inizio (GAP), tonal
 - Riconosci il testo (Whisper): scrive il testo dalla voce, con il momento di ogni parola. Poi «Posiziona il testo per tempi».
 - Modalità tocco: mentre suona la canzone, tieni premuto il tasto T durante ogni sillaba.
 - Una nota con «~» continua la sillaba precedente.
+- Strumenti → «📝 Trascrivi audio in testo…»: estrae il testo da qualsiasi audio o video senza creare una canzone (isola la voce con Demucs e la riconosce con Whisper). Copia o salva come .txt, .srt o .lrc.
 
 # Passo 4: Dati della canzone
 Titolo, artista, lingua, genere, anno, copertina, sfondo e video.
