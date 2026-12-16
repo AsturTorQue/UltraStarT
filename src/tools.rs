@@ -181,7 +181,12 @@ pub fn install_karaoke(log: &Log, progress: &Progress) -> Result<(), String> {
 }
 
 fn pip_install(pkgs: &[&str], log: &Log, progress: &Progress) -> Result<(), String> {
-    let dir = venv_dir();
+    pip_install_in(&venv_dir(), pkgs, log, progress)
+}
+
+/// Create (or reuse) a Python 3.12 environment in `dir` and install `pkgs` there.
+fn pip_install_in(dir: &Path, pkgs: &[&str], log: &Log, progress: &Progress) -> Result<(), String> {
+    let dir = dir.to_path_buf();
     let _ = std::fs::create_dir_all(data_dir());
     push_log(log, &tf("Carpeta de instalación: {}", &[dir.display().to_string()]));
     progress.set(0.03);
@@ -191,7 +196,7 @@ fn pip_install(pkgs: &[&str], log: &Log, progress: &Progress) -> Result<(), Stri
         c.args(["venv", "--allow-existing", "--python", "3.12"]).arg(&dir);
         run_streaming(c, log, None).map_err(|e| tf("No se pudo crear el entorno: {}", &[e]))?;
         progress.set(0.15);
-        push_log(log, t("Descargando e instalando Demucs, Whisper y PyTorch (varios GB, puede tardar)…"));
+        push_log(log, &tf("Descargando e instalando {} (puede tardar varios minutos)…", &[pkgs.join(", ")]));
         let mut c = Command::new(&uv);
         c.args(["pip", "install", "--upgrade", "--python"]).arg(&dir).args(pkgs);
         run_streaming(c, log, Some((progress, 0.15, 0.95))).map_err(|e| tf("La instalación falló: {}", &[e]))?;
@@ -209,13 +214,160 @@ fn pip_install(pkgs: &[&str], log: &Log, progress: &Progress) -> Result<(), Stri
         let mut c = Command::new(&vpy);
         c.args(["-m", "pip", "install", "--upgrade", "pip"]);
         let _ = run_streaming(c, log, None);
-        push_log(log, t("Descargando e instalando Demucs, Whisper y PyTorch (varios GB, puede tardar)…"));
+        push_log(log, &tf("Descargando e instalando {} (puede tardar varios minutos)…", &[pkgs.join(", ")]));
         let mut c = Command::new(&vpy);
         c.args(["-m", "pip", "install", "--upgrade"]).args(pkgs);
         run_streaming(c, log, Some((progress, 0.15, 0.95))).map_err(|e| tf("La instalación falló: {}", &[e]))?;
     }
     progress.set(1.0);
     Ok(())
+}
+
+// ---------------------------------------------------------------- CREPE and WhisperX
+
+/// Python of the app's AI environment.
+fn venv_python() -> PathBuf {
+    if cfg!(windows) {
+        venv_dir().join("Scripts").join("python.exe")
+    } else {
+        venv_dir().join("bin").join("python")
+    }
+}
+
+fn crepe_marker() -> PathBuf {
+    venv_dir().join("crepe-instalado.txt")
+}
+
+/// CREPE (torchcrepe) is installed in the AI environment.
+pub fn has_crepe() -> bool {
+    crepe_marker().is_file() && venv_python().is_file()
+}
+
+/// Install CREPE in the same environment as Demucs (it uses the same PyTorch).
+pub fn install_crepe(log: &Log, progress: &Progress) -> Result<(), String> {
+    // keep PyTorch inside the versions Demucs works with
+    pip_install(&["torchcrepe", "soundfile", "torch<2.9", "torchaudio<2.9"], log, progress)?;
+    let mut c = Command::new(venv_python());
+    c.args(["-c", "import torchcrepe; print('torchcrepe', torchcrepe.__name__)"]);
+    run_streaming(c, log, None).map_err(|e| tf("La instalación falló: {}", &[e]))?;
+    std::fs::write(crepe_marker(), "ok").map_err(|e| e.to_string())?;
+    push_log(log, t("✔ Listo: CREPE instalado"));
+    Ok(())
+}
+
+/// Pitch of the voice found by CREPE.
+pub struct CrepePitch {
+    /// Hz per frame (0 = nothing)
+    pub hz: Vec<f32>,
+    /// how sure CREPE is that there is a clear pitch (0..1)
+    pub periodicity: Vec<f32>,
+    /// seconds between frames (frame k is centred at k * hop)
+    pub hop: f64,
+}
+
+const CREPE_SCRIPT: &str = r#"
+import sys, numpy as np, soundfile as sf, torch, torchcrepe
+wav, out, model = sys.argv[1], sys.argv[2], sys.argv[3]
+audio, sr = sf.read(wav, dtype='float32', always_2d=True)
+audio = audio.mean(axis=1)
+device = 'cuda' if torch.cuda.is_available() else 'cpu'
+hop = sr // 100
+chunk = sr * 20
+pitches, pers = [], []
+n = len(audio)
+pos = 0
+while pos < n:
+    piece = audio[pos:pos + chunk]
+    x = torch.tensor(piece)[None]
+    p, per = torchcrepe.predict(x, sr, hop, 50.0, 1100.0, model, return_periodicity=True,
+                                batch_size=512, device=device, pad=True,
+                                decoder=torchcrepe.decode.viterbi)
+    per = torchcrepe.filter.median(per, 3)
+    k = (len(piece) + hop - 1) // hop
+    pitches.append(p[0].cpu().numpy()[:k]); pers.append(per[0].cpu().numpy()[:k])
+    pos += chunk
+    print('%d%%' % min(100, pos * 100 // max(n, 1)), flush=True)
+p = np.concatenate(pitches); per = np.concatenate(pers)
+with open(out, 'w') as f:
+    for a, b in zip(p, per):
+        f.write('%.2f %.3f\n' % (a, b))
+"#;
+
+/// Run CREPE on a mono voice; `model` is "tiny" (fast) or "full" (most accurate).
+pub fn crepe(mono: &[f32], sr: u32, model: &str, log: &Log, progress: &Progress) -> Result<CrepePitch, String> {
+    if !has_crepe() {
+        return Err(t("CREPE no está instalado. Instálalo en Herramientas → Herramientas de IA.").to_string());
+    }
+    let dir = work_dir("crepe");
+    let wav = dir.join("voz.wav");
+    let out = dir.join("tono.txt");
+    let script = dir.join("crepe_tono.py");
+    // CREPE works at 16 kHz: send it that, it's much smaller
+    let x = crate::analysis::resample_to(mono, sr, 16000);
+    crate::audio::write_wav(&wav, &x, 16000).map_err(|e| e.to_string())?;
+    std::fs::write(&script, CREPE_SCRIPT).map_err(|e| e.to_string())?;
+    let mut c = Command::new(venv_python());
+    c.arg(&script).arg(&wav).arg(&out).arg(model);
+    push_log(log, &tf("Detectando el tono con CREPE ({})…", &[model.to_string()]));
+    run_streaming_with(c, log, Some((progress, 0.0, 1.0)), &parse_percent, false).map_err(|e| tf("CREPE falló: {}", &[e]))?;
+    let txt = std::fs::read_to_string(&out).map_err(|e| tf("No se encontró el resultado de CREPE: {}", &[e.to_string()]))?;
+    let _ = std::fs::remove_dir_all(&dir);
+    let res = parse_crepe(&txt);
+    if res.hz.is_empty() {
+        return Err(t("CREPE no devolvió ningún tono").to_string());
+    }
+    Ok(res)
+}
+
+fn parse_crepe(txt: &str) -> CrepePitch {
+    let mut hz = vec![];
+    let mut periodicity = vec![];
+    for l in txt.lines() {
+        let mut it = l.split_whitespace().map(|v| v.parse::<f32>().unwrap_or(0.0));
+        if let (Some(a), Some(b)) = (it.next(), it.next()) {
+            hz.push(if a.is_finite() { a } else { 0.0 });
+            periodicity.push(if b.is_finite() { b } else { 0.0 });
+        }
+    }
+    CrepePitch { hz, periodicity, hop: 0.01 }
+}
+
+pub fn whisperx_dir() -> PathBuf {
+    data_dir().join("ai-whisperx")
+}
+
+/// WhisperX: the app's own installation (it has its own environment), then the PATH.
+pub fn find_whisperx() -> Option<PathBuf> {
+    let v = if cfg!(windows) { whisperx_dir().join("Scripts").join("whisperx.exe") } else { whisperx_dir().join("bin").join("whisperx") };
+    if v.is_file() {
+        return Some(v);
+    }
+    in_path("whisperx")
+}
+
+/// Install WhisperX in an environment of its own, so its PyTorch can't break Demucs.
+pub fn install_whisperx(log: &Log, progress: &Progress) -> Result<(), String> {
+    pip_install_in(&whisperx_dir(), &["whisperx"], log, progress)?;
+    if find_whisperx().is_some() {
+        push_log(log, t("✔ Listo: WhisperX instalado"));
+        Ok(())
+    } else {
+        Err(t("La instalación terminó pero no se encuentran los programas").to_string())
+    }
+}
+
+/// Let Whisper / WhisperX find the app's own ffmpeg (they read the audio with it).
+fn add_ffmpeg_to_path(cmd: &mut Command) {
+    let dir = ffmpeg_local_dir();
+    if dir.join(exe_name("ffmpeg")).is_file() {
+        let mut paths = vec![dir];
+        if let Some(p) = std::env::var_os("PATH") {
+            paths.extend(std::env::split_paths(&p));
+        }
+        if let Ok(joined) = std::env::join_paths(paths) {
+            cmd.env("PATH", joined);
+        }
+    }
 }
 
 /// AI models that separate the lead voice from backing vocals / choirs.
@@ -276,18 +428,31 @@ fn is_whisper_hallucination(text: &str) -> bool {
     .any(|k| l.contains(k))
 }
 
-pub fn whisper(audio: &Path, model: &str, lang: &str, log: &Log, progress: &Progress) -> Result<(Vec<String>, Vec<Word>), String> {
-    let exe = find_tool("whisper").ok_or_else(|| t("Whisper no está instalado. Usa «Instalar herramientas de IA».").to_string())?;
+pub fn whisper(audio: &Path, model: &str, lang: &str, x: bool, log: &Log, progress: &Progress) -> Result<(Vec<String>, Vec<Word>), String> {
     let out = work_dir("whisper");
-    let mut cmd = Command::new(exe);
-    cmd.arg(audio)
-        .args(["--model", model, "--word_timestamps", "True", "--output_format", "json", "--verbose", "False", "--output_dir"])
-        .arg(&out);
+    let mut cmd = if x {
+        // WhisperX: faster-whisper + forced alignment, so every word gets its exact time
+        let exe = find_whisperx().ok_or_else(|| t("WhisperX no está instalado. Instálalo en Herramientas → Herramientas de IA.").to_string())?;
+        let mut c = Command::new(exe);
+        c.arg(audio)
+            .args(["--model", model, "--output_format", "json", "--compute_type", "default", "--print_progress", "True", "--output_dir"])
+            .arg(&out);
+        c
+    } else {
+        let exe = find_tool("whisper").ok_or_else(|| t("Whisper no está instalado. Usa «Instalar herramientas de IA».").to_string())?;
+        let mut c = Command::new(exe);
+        c.arg(audio)
+            .args(["--model", model, "--word_timestamps", "True", "--output_format", "json", "--verbose", "False", "--output_dir"])
+            .arg(&out);
+        c
+    };
     if let Some(code) = language_code(lang) {
         cmd.args(["--language", code]);
     }
-    push_log(log, &tf("Transcribiendo con el modelo {} (la primera vez se descarga)…", &[model.to_string()]));
-    run_streaming(cmd, log, Some((progress, 0.05, 0.98))).map_err(|e| tf("Whisper falló: {}", &[e]))?;
+    add_ffmpeg_to_path(&mut cmd);
+    let name = if x { "WhisperX" } else { "Whisper" };
+    push_log(log, &tf("Transcribiendo con {} y el modelo {} (la primera vez se descarga)…", &[name.to_string(), model.to_string()]));
+    run_streaming(cmd, log, Some((progress, 0.05, 0.98))).map_err(|e| tf("{} falló: {}", &[name.to_string(), e]))?;
     let stem = audio.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let json_path = out.join(format!("{stem}.json"));
     let txt = std::fs::read_to_string(&json_path).map_err(|e| tf("No se encontró el resultado de Whisper: {}", &[e.to_string()]))?;
@@ -310,8 +475,8 @@ pub fn whisper(audio: &Path, model: &str, lang: &str, log: &Log, progress: &Prog
                 for w in ws {
                     words.push(Word {
                         text: w["word"].as_str().unwrap_or("").trim().to_string(),
-                        start: w["start"].as_f64().unwrap_or(0.0),
-                        end: w["end"].as_f64().unwrap_or(0.0),
+                        start: w["start"].as_f64().unwrap_or(f64::NAN),
+                        end: w["end"].as_f64().unwrap_or(f64::NAN),
                         line_end: false,
                     });
                 }
@@ -322,7 +487,21 @@ pub fn whisper(audio: &Path, model: &str, lang: &str, log: &Log, progress: &Prog
         }
     }
     let _ = std::fs::remove_dir_all(&out);
+    fill_missing_times(&mut words);
     Ok((lines, words))
+}
+
+/// Words with no time (WhisperX can't align numbers or symbols) go right after the word before.
+fn fill_missing_times(words: &mut [Word]) {
+    for i in 0..words.len() {
+        if words[i].start.is_nan() || words[i].end.is_nan() {
+            let prev = if i > 0 { words[i - 1].end } else { 0.0 };
+            let next = words[i + 1..].iter().find(|w| !w.start.is_nan()).map(|w| w.start).unwrap_or(prev + 0.3);
+            let a = if prev.is_nan() { 0.0 } else { prev };
+            words[i].start = a;
+            words[i].end = next.max(a + 0.05).min(a + 1.0);
+        }
+    }
 }
 
 /// Run Demucs to isolate the vocals; returns (vocals.wav, no_vocals.wav).
@@ -410,6 +589,63 @@ fn js_runtime_args() -> Vec<String> {
     v
 }
 
+/// Extra login data for YouTube: cookies (private, age-restricted or members-only videos)
+/// and a PO Token (when YouTube refuses the download with 403 errors).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct YtAuth {
+    /// "" = none, or a browser name understood by yt-dlp (firefox, chrome…)
+    pub browser: String,
+    /// a cookies.txt file (Netscape format); used instead of the browser when set
+    pub cookies_file: String,
+    pub po_token: String,
+}
+
+pub const YT_BROWSERS: [&str; 9] = ["firefox", "chrome", "chromium", "edge", "brave", "opera", "vivaldi", "whale", "safari"];
+
+static YT_AUTH: Mutex<YtAuth> = Mutex::new(YtAuth { browser: String::new(), cookies_file: String::new(), po_token: String::new() });
+
+pub fn set_yt_auth(a: YtAuth) {
+    *YT_AUTH.lock().unwrap() = a;
+}
+
+/// yt-dlp arguments for the cookies and the PO Token.
+pub fn yt_auth_args(a: &YtAuth) -> Vec<String> {
+    let mut v = vec![];
+    let file = a.cookies_file.trim();
+    if !file.is_empty() {
+        v.push("--cookies".into());
+        v.push(file.into());
+    } else if !a.browser.trim().is_empty() {
+        v.push("--cookies-from-browser".into());
+        v.push(a.browser.trim().into());
+    }
+    let tok = a.po_token.trim();
+    if !tok.is_empty() {
+        v.push("--extractor-args".into());
+        if tok.contains('+') {
+            // already in yt-dlp's form, e.g. "web.gvs+XXXX"
+            v.push(format!("youtube:po_token={tok}"));
+        } else if !file.is_empty() || !a.browser.trim().is_empty() {
+            v.push(format!("youtube:player_client=default,web;po_token=web.gvs+{tok}"));
+        } else {
+            v.push(format!("youtube:player_client=default,mweb;po_token=mweb.gvs+{tok}"));
+        }
+    }
+    v
+}
+
+/// Add a hint to YouTube errors that cookies or a PO Token would solve.
+fn yt_hint(e: String) -> String {
+    let l = e.to_lowercase();
+    if ["sign in", "cookies", "private", "members", "age", "confirm your age", "login"].iter().any(|k| l.contains(k)) {
+        format!("{e}\n{}", t("Consejo: este vídeo pide iniciar sesión. Usa «Opciones avanzadas» → Cookies (del navegador donde tienes abierta la sesión de YouTube o un archivo cookies.txt)."))
+    } else if ["403", "forbidden", "po token", "po_token", "bot"].iter().any(|k| l.contains(k)) {
+        format!("{e}\n{}", t("Consejo: YouTube está bloqueando la descarga. Actualiza yt-dlp (menú Herramientas) y, si sigue fallando, prueba con cookies o con un PO Token en «Opciones avanzadas»."))
+    } else {
+        e
+    }
+}
+
 fn ytdlp_cmd() -> Result<Command, String> {
     let exe = find_ytdlp().ok_or_else(|| t("yt-dlp no está instalado. Pulsa «Instalar yt-dlp».").to_string())?;
     let mut c = Command::new(exe);
@@ -417,6 +653,7 @@ fn ytdlp_cmd() -> Result<Command, String> {
     if let Some(f) = find_ffmpeg() {
         c.arg("--ffmpeg-location").arg(f);
     }
+    c.args(yt_auth_args(&YT_AUTH.lock().unwrap()));
     Ok(c)
 }
 
@@ -438,7 +675,7 @@ pub fn yt_info(url: &str) -> Result<YtInfo, String> {
     let out = c.output().map_err(|e| e.to_string())?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(err.lines().filter(|l| l.contains("ERROR")).last().unwrap_or("yt-dlp").to_string());
+        return Err(yt_hint(err.lines().filter(|l| l.contains("ERROR")).last().unwrap_or("yt-dlp").to_string()));
     }
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
     let s = |k: &str| v[k].as_str().unwrap_or("").trim().to_string();
@@ -536,7 +773,7 @@ pub fn yt_download(url: &str, dir: &Path, base: &str, video: bool, cover: bool, 
         c.args(["-f", "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio"]);
     }
     c.args(["-o", &tpl("")]).arg(url);
-    run_streaming(c, log, Some((progress, a0, a1))).map_err(|e| tf("No se pudo descargar el audio: {}", &[e]))?;
+    run_streaming(c, log, Some((progress, a0, a1))).map_err(|e| yt_hint(tf("No se pudo descargar el audio: {}", &[e])))?;
     files.audio = find_with_prefix(dir, base, &["mp3", "m4a", "ogg", "opus", "webm", "aac", "wav", "flac"]);
 
     if video {
@@ -1060,6 +1297,17 @@ mod media_tests {
     use super::*;
 
     #[test]
+    fn youtube_cookies_and_po_token_arguments() {
+        assert!(yt_auth_args(&YtAuth::default()).is_empty());
+        let a = YtAuth { browser: "firefox".into(), cookies_file: String::new(), po_token: "ABC".into() };
+        assert_eq!(yt_auth_args(&a), vec!["--cookies-from-browser", "firefox", "--extractor-args", "youtube:player_client=default,web;po_token=web.gvs+ABC"]);
+        let b = YtAuth { browser: "chrome".into(), cookies_file: "/tmp/c.txt".into(), po_token: "mweb.gvs+XYZ".into() };
+        assert_eq!(yt_auth_args(&b), vec!["--cookies", "/tmp/c.txt", "--extractor-args", "youtube:po_token=mweb.gvs+XYZ"]);
+        let c = YtAuth { po_token: "T".into(), ..Default::default() };
+        assert_eq!(yt_auth_args(&c)[1], "youtube:player_client=default,mweb;po_token=mweb.gvs+T");
+    }
+
+    #[test]
     fn converts_to_every_format() {
         let Some(ff) = find_ffmpeg() else { return };
         let dir = std::env::temp_dir().join(format!("usc_media_test_{}", std::process::id()));
@@ -1120,6 +1368,17 @@ mod media_tests {
             assert!(a.mono.len() as f32 / a.sr as f32 > 1.5, "{ac:?} decodes");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_crepe_and_fills_word_times() {
+        let p = parse_crepe("220.50 0.900\n0.00 0.010\nnan 0.5\n330.00 0.950\n");
+        assert_eq!(p.hz, vec![220.5, 0.0, 0.0, 330.0]);
+        assert_eq!(p.periodicity[3], 0.95);
+        let w = |s: f64, e: f64| Word { text: "x".into(), start: s, end: e, line_end: false };
+        let mut v = vec![w(1.0, 1.5), w(f64::NAN, f64::NAN), w(2.0, 2.4)];
+        fill_missing_times(&mut v);
+        assert_eq!((v[1].start, v[1].end), (1.5, 2.0));
     }
 
     #[test]

@@ -135,6 +135,7 @@ impl App {
                             ui.checkbox(&mut app.yt_cover, t("Portada"));
                         });
                         app.media_formats(ui, busy);
+                        app.yt_advanced(ui, busy);
                         if app.has_ytdlp {
                             let ok = app.yt_url.trim().starts_with("http");
                             if ui.add_enabled(!busy && ok, egui::Button::new(RichText::new(t("Descargar y crear proyecto")).strong()).fill(app.th.accent.linear_multiply(0.5))).clicked() {
@@ -185,9 +186,13 @@ impl App {
                     ui.label(RichText::new(t("Proyectos recientes")).size(20.0).strong());
                     ui.add_space(4.0);
                     let mut open = None;
+                    let mut remove = None;
                     for p in self.recents.clone() {
                         let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                         ui.horizontal(|ui| {
+                            if ui.add_enabled(!busy, egui::Button::new("✖").small()).on_hover_text(t("Quitar de la lista o borrar…")).clicked() {
+                                remove = Some(p.clone());
+                            }
                             if ui.add_enabled(!busy, egui::Button::new(RichText::new(format!("🎵 {name}")).size(15.0)).frame(false)).clicked() {
                                 open = Some(p.clone());
                             }
@@ -196,6 +201,9 @@ impl App {
                     }
                     if let Some(p) = open {
                         self.open_txt_path(p);
+                    }
+                    if let Some(p) = remove {
+                        self.libview.ask_remove = Some(library::RemoveAsk { txts: vec![p], from_library: false });
                     }
                     ui.add_space(18.0);
                 }
@@ -229,6 +237,83 @@ impl App {
     }
 
     /// Choice of video/audio formats for downloads (converted with ffmpeg).
+    /// Cookies (private / restricted videos) and PO Token (when downloads fail).
+    fn yt_advanced(&mut self, ui: &mut egui::Ui, busy: bool) {
+        let before = self.yt_auth.clone();
+        let on = !before.browser.is_empty() || !before.cookies_file.is_empty() || !before.po_token.is_empty();
+        let head = format!("{} {}{}", if self.yt_adv { "⏷" } else { "⏵" }, t("Opciones avanzadas (vídeos privados o que fallan)"), if on { " ✔" } else { "" });
+        if ui.add(egui::Button::new(RichText::new(head).small()).frame(false)).clicked() {
+            self.yt_adv = !self.yt_adv;
+        }
+        if !self.yt_adv {
+            return;
+        }
+        ui.add_enabled_ui(!busy, |ui| {
+            egui::Grid::new("yt_adv").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                ui.label(t("Cookies"));
+                let name = |b: &str| {
+                    if b.is_empty() {
+                        t("Sin cookies").to_string()
+                    } else {
+                        let nice = match b {
+                            "chrome" => "Google Chrome".to_string(),
+                            "edge" => "Microsoft Edge".to_string(),
+                            _ => b[..1].to_uppercase() + &b[1..],
+                        };
+                        tf("Del navegador: {}", &[nice])
+                    }
+                };
+                egui::ComboBox::from_id_salt("yt_browser")
+                    .selected_text(name(&self.yt_auth.browser))
+                    .width(190.0)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.yt_auth.browser, String::new(), name(""));
+                        for b in tools::YT_BROWSERS {
+                            ui.selectable_value(&mut self.yt_auth.browser, b.to_string(), name(b));
+                        }
+                    })
+                    .response
+                    .on_hover_text(t("Para vídeos privados, con restricción de edad o solo para miembros: yt-dlp usa la sesión de YouTube abierta en ese navegador. Si falla (Chrome en Windows suele bloquearlas), cierra el navegador o usa un archivo cookies.txt."));
+                ui.end_row();
+                ui.label(t("Archivo cookies.txt"));
+                ui.horizontal(|ui| {
+                    let shown = if self.yt_auth.cookies_file.is_empty() {
+                        t("ninguno").to_string()
+                    } else {
+                        std::path::Path::new(&self.yt_auth.cookies_file).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()
+                    };
+                    ui.label(RichText::new(shown).color(self.th.dim));
+                    if ui
+                        .small_button(t("Elegir…"))
+                        .on_hover_text(t("Un cookies.txt exportado del navegador (formato Netscape), por ejemplo con una extensión «Get cookies.txt». Si lo eliges, se usa en lugar del navegador."))
+                        .clicked()
+                    {
+                        if let Some(p) = rfd::FileDialog::new().add_filter("cookies.txt", &["txt"]).pick_file() {
+                            self.yt_auth.cookies_file = p.display().to_string();
+                        }
+                    }
+                    if !self.yt_auth.cookies_file.is_empty() && ui.small_button("✖").on_hover_text(t("No usar este archivo")).clicked() {
+                        self.yt_auth.cookies_file = String::new();
+                    }
+                });
+                ui.end_row();
+                ui.label("PO Token");
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.yt_auth.po_token).password(true).hint_text(t("solo si las descargas fallan")).desired_width(170.0))
+                        .on_hover_text(t("Si YouTube devuelve errores 403 o pide demostrar que no eres un robot, pega aquí un PO Token. Puedes pegar solo el código o la forma completa de yt-dlp (por ejemplo web.gvs+CÓDIGO)."));
+                    if ui.small_button("?").on_hover_text(t("Cómo conseguir un PO Token (guía de yt-dlp, en inglés)")).clicked() {
+                        crate::net::open_url("https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide");
+                    }
+                });
+                ui.end_row();
+            });
+            ui.label(RichText::new(t("Se guardan solo en este equipo. Las cookies dan acceso a tu cuenta: no compartas el archivo.")).small().color(self.th.dim));
+        });
+        if self.yt_auth != before {
+            self.save_config();
+        }
+    }
+
     fn media_formats(&mut self, ui: &mut egui::Ui, busy: bool) {
         let before = (self.media.vcodec, self.media.container, self.media.acodec, self.media.max_height);
         egui::Grid::new("media_formats").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {

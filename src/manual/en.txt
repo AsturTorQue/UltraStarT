@@ -23,6 +23,7 @@ Each song lives in its own folder inside the library (by default «UltraStar Cre
 - Container: Automatic, MP4, MKV (holds any format) or WebM.
 - Audio: MP3 (most compatible), AAC or Opus (best quality).
 - Converting needs ffmpeg; the app installs it with one button if you don't have it.
+- «Advanced options (private videos or failing downloads)» in the YouTube card: Cookies from the browser where you're signed in to YouTube (or a cookies.txt file) for private, age-restricted or members-only videos; and a PO Token if YouTube gives 403 errors or asks you to prove you're not a bot (the «?» button opens the yt-dlp guide). They are stored only on your computer.
 
 # Step 1: Audio and voice
 Detection works much better with the voice alone, without instruments.
@@ -64,6 +65,17 @@ This is the most important part. There are many helpers:
 - «🔊 Mix» in the right-hand bar: volume of the song, isolated voice, backing vocals, tones and click; tone sound (soft, piano, organ, bright); tone octave; and «Split stereo» to hear the song in one ear and the tones in the other (easiest with headphones).
 - Tip: if the note sounds «the same but higher or lower», it's an octave off: use «+1 octave» or «−1 octave».
 - Keys: E plays the note with the audio, B does the A/B comparison, up/down arrows raise or lower a semitone.
+
+## Does the note match the voice? (for those without a trained ear)
+- When you open a .txt with its audio, the program listens to the voice (or press «🎤 Listen to the voice» at the top right of the map). Each note gets a coloured line under it: green = matches what the voice sings; yellow = one semitone away; red = doesn't match; grey = no voice heard there. As in UltraStar, the octave doesn't matter.
+- Next to notes that don't match you see how far to move them: «+2» = raise it 2 semitones, «−1» = lower it 1. With the note selected, a dashed box shows where the voice sings.
+- In the note panel, the tuner shows a needle: in the green zone the note is right. «✔ Use the voice's pitch» puts it in place.
+- A note created with a double click is placed on the pitch the voice sings (untick «Matches the voice?» to turn it off).
+- Step 2 → «🎵 Recalculate only the pitches»: keeps the lyrics and timing of a finished .txt and gives each note the voice's pitch (notes without a clear voice are left alone; it can be undone).
+- Step 2 → «🎤 Test score»: the score someone singing exactly like the original voice would get (Easy, Normal or Hard). If it is low, it lists the notes and lines that don't match so you can jump to them.
+- Step 2 → «Pitch chart…»: saves a PNG picture with the voice curve (blue) over the coloured notes.
+- Step 2 → «🔧 Clean notes…»: removes ghost notes (very short, alone, without voice or far from the voice's pitch), fixes notes an octave too high or low and joins a long sung note the AI split into several. Before applying they get a purple border; it can be undone.
+- While playing, next to the cursor you see «Note C5 · voice D5 (+2)»: the written note against what the voice sings at that moment, green when it matches.
 
 # Step 3: Lyrics
 - Paste the lyrics: one phrase per line.
@@ -155,6 +167,7 @@ Title, artist, language, genre, year, cover, background and video.
 ## Library, spelling, difficulty and automatic fixes
 - Library (start screen): filter by genre, language, edition, year, songs with missing files or an old encoding. Tick several and press "🏷 Change data…" to change their genre, language, edition, year or author at once (a .txt.bak copy is kept).
 - "📄 PDF songbook…" saves the list of shown songs, sorted by artist, to print or share.
+- The ✖ next to a song (in the library or in «Recent projects») removes it from the list or deletes its files, as you choose. Deleting sends them to the system trash, where you can get them back; if a folder holds only that song, the whole folder goes. «Show the removed again» brings them back to the list.
 - Old .txt files in Windows-1252/Latin-1 or with broken accents ("canciÃ³n") are read correctly and saved in UTF-8.
 - 🔤 Check spelling (step 3 or Edit menu): marks in red the words that aren't in the dictionary of the song's language. The dictionary is downloaded the first time. "➕ It's right" adds the word to your own words.
 - 🔎 Check shows the difficulty (syllables per second, range and jumps) and warns about phrases almost impossible to sing, misplaced spaces, long pauses inside a phrase and too many golden notes; most are fixed with one click.
@@ -166,6 +179,7 @@ Everything is installed inside the app's folder, without admin rights.
 - yt-dlp: to download from YouTube (about 35 MB).
 - ffmpeg: to convert video and audio (about 80 MB).
 - Whisper has models of different sizes: «small» is a good balance; «medium» and «large» are more accurate but slower.
+- Extra AI (optional, in Tools → AI tools): CREPE finds the voice's pitch with AI, more accurate with background music; choose it in «Pitch detection» in step 2 (tiny is fast, full is the most accurate). WhisperX recognises the lyrics with the exact time of each word; turn it on in step 3 with «Use WhisperX».
 
 # Common problems
 - No sound: check the «Song» volume in the bottom bar or in the Mix window.

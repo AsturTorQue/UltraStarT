@@ -24,6 +24,44 @@ pub(crate) struct LibraryView {
     pub tag_year: String,
     pub tag_creator: String,
     pub to_utf8: bool,
+    /// songs taken off the list (their files stay where they are)
+    pub hidden: BTreeSet<PathBuf>,
+    /// waiting for the person to choose: take off the list, or delete the files too
+    pub ask_remove: Option<RemoveAsk>,
+}
+
+pub(crate) struct RemoveAsk {
+    pub txts: Vec<PathBuf>,
+    /// from the library (else from the recent projects)
+    pub from_library: bool,
+}
+
+/// What deleting a song sends to the trash: its whole folder when the folder holds only this
+/// song (and isn't the library itself or above it), else just its .txt (and the .txt.bak).
+pub(crate) fn files_to_delete(txt: &Path, library: &Path) -> Vec<PathBuf> {
+    let Some(dir) = txt.parent() else { return vec![txt.to_path_buf()] };
+    let other_songs = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.path())
+                .filter(|p| p != txt && p.extension().map(|x| x.eq_ignore_ascii_case("txt")).unwrap_or(false))
+                .count()
+        })
+        .unwrap_or(1);
+    let is_library_or_above = library.starts_with(dir);
+    let is_top = dir.parent().is_none() || dir.parent().map(|p| p.parent().is_none()).unwrap_or(true);
+    let is_home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|h| Path::new(&h) == dir).unwrap_or(false);
+    if other_songs == 0 && !is_library_or_above && !is_top && !is_home {
+        vec![dir.to_path_buf()]
+    } else {
+        let mut v = vec![txt.to_path_buf()];
+        for extra in [txt.with_extension("txt.bak"), fixes::words_path(txt)] {
+            if extra.exists() {
+                v.push(extra);
+            }
+        }
+        v
+    }
 }
 
 /// Set (or add) header tags in a .txt, keeping everything else as it is. The file is saved in
@@ -62,6 +100,9 @@ fn distinct(list: &[SongEntry], f: impl Fn(&SongEntry) -> &str) -> Vec<String> {
 impl App {
     fn library_matches(&self, e: &SongEntry) -> bool {
         let lv = &self.libview;
+        if lv.hidden.contains(&e.txt) {
+            return false;
+        }
         let f = self.library_filter.to_lowercase();
         let eq = |want: &str, have: &str| want.is_empty() || (want == "—" && have.trim().is_empty()) || want.eq_ignore_ascii_case(have.trim());
         (f.is_empty() || e.artist.to_lowercase().contains(&f) || e.title.to_lowercase().contains(&f) || e.creator.to_lowercase().contains(&f))
@@ -123,6 +164,23 @@ impl App {
                 self.libview.show_tags = true;
             }
             if ui
+                .add_enabled(n > 0 && !busy, egui::Button::new(tf("✖ Quitar {} canciones…", &[n.to_string()])))
+                .on_hover_text(t("Quítalas de la lista o bórralas (a la papelera)"))
+                .clicked()
+            {
+                self.libview.ask_remove = Some(RemoveAsk { txts: self.libview.picked.iter().cloned().collect(), from_library: true });
+            }
+            let hidden_here = list.iter().filter(|e| self.libview.hidden.contains(&e.txt)).count();
+            if hidden_here > 0
+                && ui
+                    .small_button(tf("Volver a mostrar las {} quitadas", &[hidden_here.to_string()]))
+                    .on_hover_text(t("Las canciones quitadas de la lista siguen en su carpeta; esto las vuelve a mostrar"))
+                    .clicked()
+            {
+                self.libview.hidden.clear();
+                self.save_config();
+            }
+            if ui
                 .add_enabled(!shown.is_empty(), egui::Button::new(t("📄 Cancionero PDF…")))
                 .on_hover_text(t("Guarda la lista de canciones que se ven (con los filtros) en un PDF para imprimir o compartir"))
                 .clicked()
@@ -131,7 +189,8 @@ impl App {
             }
         });
         let mut open = None;
-        egui::Grid::new("library").striped(true).num_columns(6).spacing([14.0, 6.0]).show(ui, |ui| {
+        let mut remove = None;
+        egui::Grid::new("library").striped(true).num_columns(7).spacing([14.0, 6.0]).show(ui, |ui| {
             for e in shown.iter().take(600) {
                 let mut on = self.libview.picked.contains(&e.txt);
                 if ui.checkbox(&mut on, "").changed() {
@@ -155,14 +214,97 @@ impl App {
                 } else {
                     ui.label("");
                 }
+                if ui.add_enabled(!busy, egui::Button::new("✖").small()).on_hover_text(t("Quitar de la lista o borrar…")).clicked() {
+                    remove = Some(e.txt.clone());
+                }
                 ui.end_row();
             }
         });
+        if let Some(p) = remove {
+            self.libview.ask_remove = Some(RemoveAsk { txts: vec![p], from_library: true });
+        }
         if shown.len() > 600 {
             ui.label(RichText::new(tf("… y {} más: usa la búsqueda o los filtros", &[(shown.len() - 600).to_string()])).color(self.th.dim));
         }
         if let Some(p) = open {
             self.open_txt_path(p);
+        }
+    }
+
+    /// Ask how to remove songs: only from the list, or their files too (to the trash).
+    pub(super) fn remove_window(&mut self, ctx: &egui::Context) {
+        let Some(ask) = &self.libview.ask_remove else { return };
+        let (txts, from_library) = (ask.txts.clone(), ask.from_library);
+        let mut open = true;
+        let mut choice = 0; // 1 = only from the list, 2 = files to the trash, 3 = cancel
+        let dim = self.th.dim;
+        let files: Vec<PathBuf> = txts.iter().flat_map(|p| files_to_delete(p, &self.library)).collect();
+        let title = if txts.len() == 1 { t("Quitar canción") } else { t("Quitar canciones") };
+        egui::Window::new(title).open(&mut open).collapsible(false).default_width(480.0).show(ctx, |ui| {
+            for p in txts.iter().take(8) {
+                ui.label(RichText::new(format!("🎵 {}", p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default())).strong());
+            }
+            if txts.len() > 8 {
+                ui.label(tf("… y {} más", &[(txts.len() - 8).to_string()]));
+            }
+            ui.add_space(6.0);
+            let list_text = if from_library {
+                t("Quitar de la lista: la canción deja de verse en la biblioteca, pero sus archivos no se tocan.")
+            } else {
+                t("Quitar de la lista: deja de salir en «Proyectos recientes», pero sus archivos no se tocan.")
+            };
+            ui.label(list_text);
+            if ui.button(RichText::new(t("Quitar solo de la lista")).strong()).clicked() {
+                choice = 1;
+            }
+            ui.separator();
+            ui.label(t("Borrar los archivos: se mandan a la papelera del sistema (puedes recuperarlos desde allí). Se borrará:"));
+            egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
+                for f in &files {
+                    let kind = if f.is_dir() { t("carpeta del proyecto") } else { t("archivo") };
+                    ui.label(RichText::new(format!("{kind}: {}", f.display())).small().color(dim));
+                }
+            });
+            if ui.button(RichText::new(t("🗑 Borrar los archivos (a la papelera)")).color(GOLD)).clicked() {
+                choice = 2;
+            }
+            ui.add_space(4.0);
+            if ui.button(t("Cancelar")).clicked() {
+                choice = 3;
+            }
+        });
+        match choice {
+            1 => {
+                if from_library {
+                    self.libview.hidden.extend(txts.iter().cloned());
+                } else {
+                    self.recents.retain(|r| !txts.contains(r));
+                }
+                for p in &txts {
+                    self.libview.picked.remove(p);
+                }
+                self.status = tf("Quitadas de la lista: {}", &[txts.len().to_string()]);
+                self.save_config();
+            }
+            2 => match trash::delete_all(&files) {
+                Ok(()) => {
+                    self.recents.retain(|r| !txts.contains(r));
+                    for p in &txts {
+                        self.libview.picked.remove(p);
+                        self.libview.hidden.remove(p);
+                    }
+                    self.library_list = None;
+                    self.status = tf("Enviadas a la papelera: {}", &[txts.len().to_string()]);
+                    self.save_config();
+                }
+                Err(e) => {
+                    self.status = tf("No se pudieron mandar a la papelera (no se ha borrado nada): {}", &[e.to_string()]);
+                }
+            },
+            _ => {}
+        }
+        if choice != 0 || !open {
+            self.libview.ask_remove = None;
         }
     }
 
@@ -234,6 +376,28 @@ impl App {
             }
             Err(e) => self.status = tf("Error: {}", &[e.to_string()]),
         }
+    }
+}
+
+#[cfg(test)]
+mod remove_tests {
+    use super::*;
+
+    #[test]
+    fn deletes_the_folder_only_when_it_holds_just_this_song() {
+        let lib = std::env::temp_dir().join(format!("ust-del-{}", std::process::id()));
+        let one = lib.join("Ana - Una");
+        let shared = lib.join("Varias");
+        std::fs::create_dir_all(&one).unwrap();
+        std::fs::create_dir_all(&shared).unwrap();
+        for p in [one.join("a.txt"), shared.join("b.txt"), shared.join("c.txt"), lib.join("suelta.txt")] {
+            std::fs::write(&p, "#TITLE:x\n").unwrap();
+        }
+        assert_eq!(files_to_delete(&one.join("a.txt"), &lib), vec![one.clone()]);
+        assert_eq!(files_to_delete(&shared.join("b.txt"), &lib), vec![shared.join("b.txt")]);
+        // a song lying directly in the library folder never takes the library with it
+        assert_eq!(files_to_delete(&lib.join("suelta.txt"), &lib), vec![lib.join("suelta.txt")]);
+        let _ = std::fs::remove_dir_all(&lib);
     }
 }
 

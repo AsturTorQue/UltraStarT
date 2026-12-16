@@ -239,7 +239,7 @@ impl App {
                 }
                 AutoStage::Transcribe => {
                     self.set_auto_stage(AutoStage::Place);
-                    if run.transcribe && self.has_whisper && self.lyrics.trim().is_empty() {
+                    if run.transcribe && self.can_transcribe() && self.lyrics.trim().is_empty() {
                         self.start_whisper();
                         return;
                     }
@@ -287,8 +287,8 @@ impl App {
                     .color(self.th.dim),
             );
             ui.checkbox(&mut self.auto_choirs, t("Quitar coros y voces de fondo"));
-            let whisper_tip = if self.has_whisper { t("Usa Whisper si no has escrito la letra") } else { t("Necesita Whisper (Herramientas → Instalar IA); si no, pega tú la letra") };
-            ui.add_enabled(self.has_whisper, egui::Checkbox::new(&mut self.auto_lyrics, t("Reconocer la letra"))).on_hover_text(whisper_tip).on_disabled_hover_text(whisper_tip);
+            let whisper_tip = if self.can_transcribe() { t("Usa Whisper si no has escrito la letra") } else { t("Necesita Whisper (Herramientas → Instalar IA); si no, pega tú la letra") };
+            ui.add_enabled(self.can_transcribe(), egui::Checkbox::new(&mut self.auto_lyrics, t("Reconocer la letra"))).on_hover_text(whisper_tip).on_disabled_hover_text(whisper_tip);
             let label = match self.auto.as_ref().map(|a| a.stage) {
                 Some(_) => t("Trabajando…"),
                 None => t("✨ Empezar"),
@@ -316,10 +316,10 @@ impl App {
             let t0 = self.song.beat_to_sec(n.start as f64);
             let t1 = self.song.beat_to_sec(n.end() as f64);
             if n.kind != NoteKind::Freestyle && !matches!(n.kind, NoteKind::Rap | NoteKind::RapGolden) {
-                if let Some(a) = &self.analysis {
-                    match analysis::pitch_between(&a.track, t0, t1) {
+                if let Some(tr) = self.pitch_track() {
+                    match pitchcheck::note_voice(&self.song, tr, n) {
                         Some(m) => {
-                            let d = m.round() as i32 - 60 - n.pitch;
+                            let d = pitchcheck::fold_near(m, (n.pitch + 60) as f32).round() as i32 - 60 - n.pitch;
                             if d.abs() >= 2 {
                                 out.push((i, Doubt::Pitch(d)));
                                 continue;

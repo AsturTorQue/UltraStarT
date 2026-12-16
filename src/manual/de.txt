@@ -22,6 +22,7 @@ Jedes Lied hat einen eigenen Ordner in der Bibliothek (standardmäßig «UltraSt
 - Container: Automatisch, MP4, MKV (nimmt alles auf) oder WebM.
 - Audio: MP3 (am kompatibelsten), AAC oder Opus (beste Qualität).
 - Zum Umwandeln braucht es ffmpeg; die App installiert es per Knopfdruck.
+- «Erweiterte Optionen» in der YouTube-Karte: Cookies aus dem Browser mit YouTube-Anmeldung (oder eine cookies.txt) für private oder beschränkte Videos; und ein PO Token, wenn YouTube 403-Fehler liefert (die Schaltfläche «?» öffnet die yt-dlp-Anleitung).
 
 # Schritt 1: Audio und Stimme
 Die Erkennung klappt viel besser mit der Stimme allein, ohne Instrumente.
@@ -59,6 +60,17 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 - «🔊 Mischung» in der rechten Leiste: Lautstärke von Lied, isolierter Stimme, Chören, Tönen und Klick; Klang der Töne; Oktave der Töne; und «Stereo trennen», um das Lied auf einem Ohr und die Töne auf dem anderen zu hören (mit Kopfhörern).
 - Tipp: Klingt die Note «gleich, aber höher oder tiefer», ist sie eine Oktave verschoben: nutze «+1 Oktave» oder «−1 Oktave».
 - Tasten: E spielt die Note mit dem Audio, B macht den A/B-Vergleich, Pfeil hoch/runter verschiebt um einen Halbton.
+
+## Passt die Note zur Stimme? (für alle ohne geschultes Gehör)
+- Beim Öffnen einer .txt mit Audio hört das Programm die Stimme ab (oder klicke oben rechts auf der Notenkarte auf «🎤 Stimme erfassen»). Jede Note bekommt darunter einen farbigen Strich: grün = passt zum Gesang; gelb = ein Halbton daneben; rot = passt nicht; grau = dort ist keine Stimme zu hören. Wie in UltraStar spielt die Oktave keine Rolle.
+- Neben falschen Noten steht, wie weit sie verschoben werden müssen: «+2» = 2 Halbtöne höher, «−1» = 1 tiefer. Bei ausgewählter Note zeigt ein gestrichelter Rahmen, wo die Stimme singt.
+- Im Notenbereich zeigt das Stimmgerät eine Nadel: im grünen Bereich stimmt die Note. «✔ Tonhöhe der Stimme übernehmen» setzt sie richtig.
+- Eine per Doppelklick erstellte Note bekommt die gesungene Tonhöhe (abschaltbar über «Passt zur Stimme?»).
+- Schritt 2 → «🎵 Nur Tonhöhen neu berechnen»: behält Text und Timing einer fertigen .txt und gibt jeder Note die Tonhöhe der Stimme (Noten ohne klare Stimme bleiben; rückgängig machbar).
+- Schritt 2 → «🎤 Test-Punktzahl»: die Punktzahl für jemanden, der genau wie die Originalstimme singt (Leicht, Normal, Schwer). Ist sie niedrig, werden die unpassenden Noten und Zeilen aufgelistet.
+- Schritt 2 → «Tonhöhen-Grafik…»: speichert ein PNG-Bild mit der Stimmkurve (blau) über den farbigen Noten.
+- Schritt 2 → «🔧 Noten bereinigen…»: entfernt Geisternoten, korrigiert Noten eine Oktave zu hoch oder tief und verbindet einen langen Ton, den die KI zerteilt hat. Vor dem Anwenden sind sie lila umrandet; rückgängig machbar.
+- Beim Abspielen steht neben dem Cursor die geschriebene Note gegenüber dem, was die Stimme gerade singt, grün wenn es passt.
 
 # Schritt 3: Text
 - Text einfügen: eine Zeile pro Phrase.
@@ -146,6 +158,7 @@ Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
 ## Bibliothek, Rechtschreibung, Schwierigkeit und automatische Korrekturen
 - Bibliothek (Startseite): nach Genre, Sprache, Edition, Jahr, Liedern mit fehlenden Dateien oder alter Kodierung filtern. Mehrere anhaken und „🏷 Daten ändern…“ drücken, um Genre, Sprache, Edition, Jahr oder Autor auf einmal zu ändern (eine .txt.bak-Kopie bleibt erhalten).
 - „📄 Liederbuch als PDF…“ speichert die angezeigten Lieder nach Künstler sortiert zum Drucken oder Teilen.
+- Das ✖ neben einem Lied (in der Bibliothek oder unter „Letzte Projekte“) entfernt es aus der Liste oder löscht seine Dateien, wie du willst. Gelöschtes kommt in den Papierkorb des Systems, wo du es wiederherstellen kannst; enthält ein Ordner nur dieses Lied, wird der ganze Ordner verschoben. „Die entfernten wieder zeigen“ holt sie zurück in die Liste.
 - Alte .txt in Windows-1252/Latin-1 oder mit kaputten Umlauten („canciÃ³n“) werden richtig gelesen und in UTF-8 gespeichert.
 - 🔤 Rechtschreibung prüfen (Schritt 3 oder Menü Bearbeiten): unterstreicht rot die Wörter, die nicht im Wörterbuch der Liedsprache stehen. Das Wörterbuch wird beim ersten Mal heruntergeladen. „➕ Ist richtig“ fügt es deinen Wörtern hinzu.
 - 🔎 Prüfen zeigt die Schwierigkeit (Silben pro Sekunde, Umfang und Sprünge) und warnt vor fast unsingbaren Zeilen, falsch gesetzten Leerzeichen, langen Pausen in einer Zeile und zu vielen goldenen Noten; fast alles lässt sich mit einem Klick beheben.
@@ -156,6 +169,7 @@ Alles wird im Ordner der App installiert, ohne Administratorrechte.
 - KI-Werkzeuge (Demucs, Whisper und der Chor-Trenner): mehrere GB.
 - yt-dlp: zum Herunterladen von YouTube (etwa 35 MB).
 - ffmpeg: zum Umwandeln von Video und Audio (etwa 80 MB).
+- Zusätzliche KI (optional, unter Werkzeuge → KI-Werkzeuge): CREPE erkennt die Tonhöhe der Stimme mit KI, genauer bei Begleitmusik; wähle es in Schritt 2 unter „Tonhöhenerkennung“ (tiny ist schnell, full am genauesten). WhisperX erkennt den Text mit dem genauen Zeitpunkt jedes Wortes; aktiviere es in Schritt 3 mit „WhisperX verwenden“.
 
 # Häufige Probleme
 - Kein Ton: prüfe die Lautstärke «Lied» unten oder im Mischfenster.

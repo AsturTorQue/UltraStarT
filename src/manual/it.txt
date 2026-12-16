@@ -22,6 +22,7 @@ Ogni canzone ha la sua cartella dentro la libreria (di default «UltraStar Cread
 - Contenitore: Automatico, MP4, MKV (accetta tutto) o WebM.
 - Audio: MP3 (il più compatibile), AAC o Opus (la qualità migliore).
 - Per convertire serve ffmpeg; l'app lo installa con un pulsante.
+- «Opzioni avanzate» nella scheda YouTube: cookie dal browser con la sessione di YouTube (o un file cookies.txt) per video privati o con restrizioni; e PO Token se YouTube dà errori 403 (il pulsante «?» apre la guida di yt-dlp).
 
 # Passo 1: Audio e voce
 Il rilevamento funziona molto meglio con la sola voce, senza strumenti.
@@ -59,6 +60,17 @@ Premi «🔍 Analizza audio». Vengono rilevati tempo (BPM), inizio (GAP), tonal
 - «🔊 Mix» nella barra a destra: volume di canzone, voce isolata, cori, toni e clic; suono dei toni; ottava dei toni; e «Separa in stereo» per sentire la canzone da un orecchio e i toni dall'altro (con le cuffie).
 - Consiglio: se la nota suona «uguale ma più acuta o più grave», è spostata di un'ottava: usa «+1 ottava» o «−1 ottava».
 - Tasti: E ascolta la nota con l'audio, B fa il confronto A/B, frecce su/giù alzano o abbassano di un semitono.
+
+## La nota corrisponde alla voce? (per chi non ha l'orecchio allenato)
+- Aprendo un .txt con il suo audio, il programma ascolta la voce (oppure premi «🎤 Ascolta la voce» in alto a destra della mappa). Ogni nota ha sotto una linea colorata: verde = corrisponde a ciò che canta la voce; giallo = a un semitono; rosso = non corrisponde; grigio = lì non si sente la voce. Come in UltraStar, l'ottava non conta.
+- Accanto alle note sbagliate compare di quanto spostarle: «+2» = alzala di 2 semitoni, «−1» = abbassala di 1. Con la nota selezionata, un riquadro tratteggiato indica dove canta la voce.
+- Nel pannello della nota, l'accordatore mostra un ago: nella zona verde la nota è giusta. «✔ Metti l'intonazione della voce» la sistema.
+- Una nota creata con doppio clic prende l'intonazione cantata (togli la spunta a «Corrisponde alla voce?» per disattivarlo).
+- Passo 2 → «🎵 Ricalcola solo le intonazioni»: mantiene testo e tempi di un .txt già fatto e dà a ogni nota l'intonazione della voce (le note senza voce chiara restano; si può annullare).
+- Passo 2 → «🎤 Punteggio di prova»: il punteggio di chi cantasse esattamente come la voce originale (Facile, Normale o Difficile). Se è basso, elenca note e frasi che non corrispondono.
+- Passo 2 → «Grafico dell'intonazione…»: salva un'immagine PNG con la curva della voce (blu) sopra le note colorate.
+- Passo 2 → «🔧 Pulisci note…»: toglie le note fantasma, corregge le note un'ottava sopra o sotto e unisce una nota lunga che l'IA ha spezzato. Prima di applicare hanno un bordo viola; si può annullare.
+- Durante la riproduzione, accanto al cursore compare la nota scritta rispetto a ciò che canta la voce in quel momento, verde se corrisponde.
 
 # Passo 3: Testo
 - Incolla il testo: una frase per riga.
@@ -146,6 +158,7 @@ Titolo, artista, lingua, genere, anno, copertina, sfondo e video.
 ## Libreria, ortografia, difficoltà e correzioni automatiche
 - Libreria (schermata iniziale): filtra per genere, lingua, edizione, anno, canzoni con file mancanti o codifica vecchia. Spuntane diverse e premi «🏷 Cambia i dati…» per cambiare genere, lingua, edizione, anno o autore in una volta (resta una copia .txt.bak).
 - «📄 Canzoniere PDF…» salva l'elenco delle canzoni visibili, ordinato per artista, da stampare o condividere.
+- La ✖ accanto a una canzone (nella libreria o in «Progetti recenti») la toglie dalla lista o ne elimina i file, a tua scelta. Eliminare li sposta nel cestino del sistema, da cui puoi recuperarli; se una cartella contiene solo quella canzone, va tutta la cartella. «Mostra di nuovo le tolte» le riporta nella lista.
 - I vecchi .txt in Windows-1252/Latin-1 o con accenti rovinati («canciÃ³n») si leggono bene e si salvano in UTF-8.
 - 🔤 Controlla ortografia (passaggio 3 o menu Modifica): sottolinea in rosso le parole che non sono nel dizionario della lingua della canzone. Il dizionario si scarica la prima volta. «➕ È corretta» la aggiunge alle tue parole.
 - 🔎 Controlla mostra la difficoltà (sillabe al secondo, estensione e salti) e avvisa di frasi quasi impossibili da cantare, spazi messi male, pause lunghe dentro una frase e troppe note dorate; quasi tutto si sistema con un clic.
@@ -156,6 +169,7 @@ Tutto si installa nella cartella dell'app, senza permessi di amministratore.
 - Strumenti IA (Demucs, Whisper e il separatore di cori): diversi GB.
 - yt-dlp: per scaricare da YouTube (circa 35 MB).
 - ffmpeg: per convertire video e audio (circa 80 MB).
+- IA extra (facoltativa, in Strumenti → Strumenti IA): CREPE rileva l'altezza della voce con l'IA, più preciso con musica di sottofondo; sceglilo in «Rilevamento dell'altezza» al passo 2 (tiny è veloce, full è il più preciso). WhisperX riconosce il testo con il momento esatto di ogni parola; attivalo al passo 3 con «Usa WhisperX».
 
 # Problemi frequenti
 - Non si sente nulla: controlla il volume «Canzone» nella barra in basso o nella finestra Mix.

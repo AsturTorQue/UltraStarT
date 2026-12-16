@@ -23,6 +23,7 @@ Cada música fica na sua própria pasta dentro da biblioteca (por defeito «Ultr
 - Contentor: Automático, MP4, MKV (aceita qualquer formato) ou WebM.
 - Áudio: MP3 (o mais compatível), AAC ou Opus (a melhor qualidade).
 - Para converter é preciso o ffmpeg; a app instala-o com um botão.
+- «Opções avançadas» na cartão do YouTube: Cookies do navegador com a sessão do YouTube (ou um ficheiro cookies.txt) para vídeos privados ou restritos; e PO Token se o YouTube der erros 403 (o botão «?» abre a guia do yt-dlp).
 
 # Passo 1: Áudio e voz
 A deteção funciona muito melhor só com a voz, sem instrumentos.
@@ -61,6 +62,17 @@ Clique em «🔍 Analisar áudio». São detetados o tempo (BPM), o início (GAP
 - «🔊 Mistura» na barra da direita: volume da música, da voz isolada, dos coros, dos tons e do clique; som dos tons; oitava dos tons; e «Separar em estéreo» para ouvir a música num ouvido e os tons no outro (com auscultadores).
 - Dica: se a nota soa «igual mas mais aguda ou grave», está deslocada uma oitava: use «+1 oitava» ou «−1 oitava».
 - Teclas: E ouve a nota com o áudio, B faz a comparação A/B, setas para cima/baixo sobem ou descem um semitom.
+
+## A nota coincide com a voz? (para quem não tem o ouvido afinado)
+- Ao abrir um .txt com o seu áudio, o programa ouve a voz (ou clique em «🎤 Ouvir a voz» no canto superior direito do mapa). Cada nota tem por baixo uma risca de cor: verde = coincide com o que a voz canta; amarelo = a um semitom; vermelho = não coincide; cinzento = aí não se ouve a voz. Como no UltraStar, a oitava não importa.
+- Junto às notas que não coincidem aparece quanto as mover: «+2» = sobe 2 semitons, «−1» = desce 1. Com a nota selecionada, um retângulo tracejado marca onde a voz canta.
+- No painel da nota, o afinador mostra uma agulha: na zona verde a nota está bem. «✔ Pôr o tom da voz» coloca-a no sítio.
+- Uma nota criada com duplo clique fica no tom que a voz canta (desmarca «Coincide com a voz?» para desligar).
+- Passo 2 → «🎵 Recalcular só os tons»: mantém a letra e os tempos de um .txt já feito e dá a cada nota o tom da voz (as notas sem voz clara não mudam; pode-se desfazer).
+- Passo 2 → «🎤 Pontuação de teste»: a pontuação de quem cantasse exatamente como a voz original (Fácil, Normal ou Difícil). Se for baixa, lista as notas e frases que não coincidem.
+- Passo 2 → «Gráfico do tom…»: guarda uma imagem PNG com a curva da voz (azul) sobre as notas coloridas.
+- Passo 2 → «🔧 Limpar notas…»: remove notas fantasma, corrige notas uma oitava acima ou abaixo e une um canto longo que a IA partiu em várias notas. Antes de aplicar ficam com borda roxa; pode-se desfazer.
+- Durante a reprodução, junto ao cursor aparece a nota escrita frente ao que a voz canta nesse momento, a verde se coincide.
 
 # Passo 3: Letra
 - Cole a letra: uma frase por linha.
@@ -148,6 +160,7 @@ Título, artista, idioma, género, ano, capa, fundo e vídeo.
 ## Biblioteca, ortografia, dificuldade e correções automáticas
 - Biblioteca (início): filtre por género, idioma, edição, ano, músicas a que faltam ficheiros ou com codificação antiga. Marque várias e carregue em «🏷 Alterar dados…» para mudar o género, idioma, edição, ano ou autor de uma vez (fica uma cópia .txt.bak).
 - «📄 Cancioneiro PDF…» guarda a lista das músicas visíveis, ordenada por artista, para imprimir ou partilhar.
+- O ✖ ao lado de uma música (na biblioteca ou em «Projetos recentes») tira-a da lista ou apaga os seus ficheiros, como preferires. Apagar envia-os para o lixo do sistema, de onde os podes recuperar; se uma pasta só tem essa música, vai a pasta inteira. «Voltar a mostrar as tiradas» devolve-as à lista.
 - Os .txt antigos em Windows-1252/Latin-1 ou com acentos estragados («canciÃ³n») leem-se bem e guardam-se em UTF-8.
 - 🔤 Rever ortografia (passo 3 ou menu Editar): marca a vermelho as palavras que não estão no dicionário do idioma da música. O dicionário descarrega-se na primeira vez. «➕ Está correta» junta-a às suas palavras.
 - 🔎 Comprovar mostra a dificuldade (sílabas por segundo, registo e saltos) e avisa de frases quase impossíveis de cantar, espaços mal postos, pausas longas dentro de uma frase e demasiadas notas douradas; quase tudo se arranja com um clique.
@@ -158,6 +171,7 @@ Tudo se instala dentro da pasta da app, sem permissões de administrador.
 - Ferramentas de IA (Demucs, Whisper e o separador de coros): vários GB.
 - yt-dlp: para descarregar do YouTube (cerca de 35 MB).
 - ffmpeg: para converter vídeo e áudio (cerca de 80 MB).
+- IA extra (opcional, em Ferramentas → Ferramentas de IA): o CREPE deteta o tom da voz com IA, mais preciso com música de fundo; escolhe-o em «Deteção de tom» no passo 2 (tiny é rápido, full é o mais preciso). O WhisperX reconhece a letra com o momento exato de cada palavra; ativa-o no passo 3 com «Usar o WhisperX».
 
 # Problemas frequentes
 - Não se ouve nada: verifique o volume de «Música» na barra de baixo ou na janela de Mistura.

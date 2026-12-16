@@ -158,6 +158,18 @@ impl App {
                         ui.close_menu();
                         self.repitch(false);
                     }
+                    if ui.button(t("🔧 Limpiar notas…")).clicked() {
+                        ui.close_menu();
+                        self.cleanup.show = true;
+                    }
+                    if ui.button(t("🎤 Puntuación de prueba")).clicked() {
+                        ui.close_menu();
+                        self.open_score();
+                    }
+                    if ui.button(t("Gráfico del tono…")).clicked() {
+                        ui.close_menu();
+                        self.save_pitch_picture();
+                    }
                     if ui.button(t("Empezar la primera nota en el pulso 0")).clicked() {
                         ui.close_menu();
                         self.normalize_start();
@@ -494,6 +506,38 @@ impl App {
                     self.requantize();
                 }
             });
+            // a song that already has notes: check / fix only the pitch
+            let can_pitch = self.audio.is_some() && !self.song.notes.is_empty() && !self.busy();
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(can_pitch, egui::Button::new(t("🎵 Recalcular solo los tonos")))
+                    .on_hover_text(t("Mantiene la letra y los tiempos y pone a cada nota el tono que canta la voz (en la octava más cercana a la que tenía)"))
+                    .clicked()
+                {
+                    self.repitch(false);
+                }
+                if ui
+                    .add_enabled(can_pitch, egui::Button::new(t("🎤 Puntuación de prueba")))
+                    .on_hover_text(t("Qué puntuación sacaría alguien que cantase exactamente como la voz original. Si sale baja, hay notas que no casan."))
+                    .clicked()
+                {
+                    self.open_score();
+                }
+                if ui
+                    .add_enabled(can_pitch, egui::Button::new(t("Gráfico del tono…")))
+                    .on_hover_text(t("Guarda una imagen con la curva de la voz sobre las notas"))
+                    .clicked()
+                {
+                    self.save_pitch_picture();
+                }
+                if ui
+                    .add_enabled(!self.song.notes.is_empty(), egui::Button::new(t("🔧 Limpiar notas…")))
+                    .on_hover_text(t("Quita notas fantasma, corrige saltos de octava y une cantos alargados partidos en varias notas"))
+                    .clicked()
+                {
+                    self.cleanup.show = true;
+                }
+            });
             if let Some(a) = &self.analysis {
                 egui::Grid::new("res").num_columns(2).show(ui, |ui| {
                     ui.label(t("Tempo detectado"));
@@ -601,6 +645,35 @@ impl App {
                     }
                 });
                 ui.end_row();
+                ui.label(t("Detección de tono"));
+                ui.horizontal(|ui| {
+                    let name = |k: &str| match k {
+                        "tiny" => t("IA rápida (CREPE tiny)"),
+                        "full" => t("IA precisa (CREPE full)"),
+                        _ => t("Integrada (rápida)"),
+                    };
+                    let before = self.pitch_engine.clone();
+                    egui::ComboBox::from_id_salt("pitch_engine").selected_text(name(&self.pitch_engine)).show_ui(ui, |ui| {
+                        for k in ["integrado", "tiny", "full"] {
+                            ui.add_enabled_ui(k == "integrado" || self.has_crepe, |ui| {
+                                ui.selectable_value(&mut self.pitch_engine, k.to_string(), name(k));
+                            });
+                        }
+                    })
+                    .response
+                    .on_hover_text(t("CREPE es una IA que sigue el tono de la voz mejor que la detección integrada, sobre todo con música de fondo. «tiny» es rápida; «full» es la más precisa pero lenta sin tarjeta gráfica. Se usa al analizar."));
+                    if self.pitch_engine != before {
+                        self.save_config();
+                    }
+                });
+                ui.end_row();
+                if !self.has_crepe {
+                    ui.label("");
+                    if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar CREPE…")).small()).clicked() {
+                        self.show_tools = true;
+                    }
+                    ui.end_row();
+                }
                 ui.label(t("Filtro de notas falsas"));
                 let r = ui
                     .add(egui::Slider::new(&mut self.settings.strictness, 0.0..=1.0).show_value(true).custom_formatter(|v, _| {
@@ -707,13 +780,26 @@ impl App {
                         ui.selectable_value(&mut self.whisper_model, m.to_string(), m);
                     }
                 });
-                let can = self.has_whisper && !self.busy() && self.audio.is_some();
-                if ui.add_enabled(can, egui::Button::new(t("Transcribir"))).on_hover_text(t("Usa la voz aislada si la hay; el idioma es el de «Datos de la canción»")).clicked() {
+                let can = self.can_transcribe() && !self.busy() && self.audio.is_some();
+                if ui
+                    .add_enabled(can, egui::Button::new(RichText::new(t("Transcribir")).strong()).fill(self.th.accent.linear_multiply(0.45)))
+                    .on_hover_text(t("Usa la voz aislada si la hay; el idioma es el de «Datos de la canción»")).clicked() {
                     self.save_config();
                     self.start_whisper();
                 }
             });
-            if !self.has_whisper {
+            ui.horizontal_wrapped(|ui| {
+                let r = ui
+                    .add_enabled(self.has_whisperx, egui::Checkbox::new(&mut self.use_whisperx, t("Usar WhisperX (cada palabra en su momento exacto)")))
+                    .on_hover_text(t("WhisperX alinea cada palabra con la voz: la letra cae mucho mejor en las notas. Usa los mismos modelos que Whisper."));
+                if r.changed() {
+                    self.save_config();
+                }
+                if !self.has_whisperx && ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar WhisperX…")).small()).clicked() {
+                    self.show_tools = true;
+                }
+            });
+            if !self.can_transcribe() {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(t("Whisper no está instalado.")).color(self.th.dim));
                     if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar herramientas de IA…"))).clicked() {
@@ -721,10 +807,33 @@ impl App {
                     }
                 });
             }
-            if !self.whisper_words.is_empty()
-                && ui.button(t("Colocar la letra por tiempos")).on_hover_text(t("Usa el momento en que se canta cada palabra")).clicked()
+            if !self.whisper_words.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(t("Colocar la letra por tiempos")).on_hover_text(t("Usa el momento en que se canta cada palabra")).clicked() {
+                        self.assign_by_time();
+                    }
+                    if ui
+                        .checkbox(&mut self.show_words, t("Ver las palabras sobre la onda"))
+                        .on_hover_text(t("Las palabras que reconoció Whisper, en el momento en que se cantan. Se guardan con el proyecto."))
+                        .changed()
+                    {
+                        self.save_config();
+                    }
+                });
+            }
+            let has_text = self.song.notes.iter().any(|n| n.player == self.active_player && !n.text.trim().is_empty() && n.text.trim() != "~");
+            let tip = if self.whisper_words.is_empty() {
+                t("Primero transcribe con Whisper (o busca la letra sincronizada): así se sabe qué se oye y cuándo")
+            } else {
+                t("Compara la letra de las notas con lo que se oye: palabras fuera de sitio o que no se cantan ahí")
+            };
+            if ui
+                .add_enabled(has_text && !self.whisper_words.is_empty(), egui::Button::new(t("🔎 ¿Casa la letra con lo que se oye?")))
+                .on_hover_text(tip)
+                .on_disabled_hover_text(tip)
+                .clicked()
             {
-                self.assign_by_time();
+                self.open_lyrics_check();
             }
         });
     }
@@ -1149,12 +1258,37 @@ impl App {
                 if ui.button(t("Volver a comprobar")).clicked() {
                     self.has_demucs = tools::find_tool("demucs").is_some();
                     self.has_whisper = tools::find_tool("whisper").is_some();
+                    self.has_crepe = tools::has_crepe();
+                    self.has_whisperx = tools::find_whisperx().is_some();
                 }
                 if ui.button(t("Ver registro")).clicked() {
                     self.show_log = true;
                 }
             });
             ui.label(RichText::new(t("«Reinstalar / actualizar» pone las últimas versiones de Demucs y Whisper. Los modelos ya descargados no cambian y no hace falta actualizarlos.")).small().color(self.th.dim));
+            ui.separator();
+            ui.label(RichText::new(t("IA extra (opcional)")).strong());
+            egui::Grid::new("tools_grid_ai2").num_columns(4).show(ui, |ui| {
+                let busy = self.busy();
+                let rows: [(&str, bool, &'static str, &str); 2] = [
+                    ("CREPE", self.has_crepe, "crepe", t("Detecta el tono de la voz con IA (más preciso). Poco más de espacio: usa el PyTorch de Demucs.")),
+                    ("WhisperX", self.has_whisperx, "whisperx", t("Reconoce la letra con el momento exacto de cada palabra. Unos 2–3 GB, en su propia carpeta.")),
+                ];
+                for (name, ok, key, help) in rows {
+                    ui.label(RichText::new(name).strong()).on_hover_text(help);
+                    if ok {
+                        ui.colored_label(RAP, t("✔ instalado"));
+                    } else {
+                        ui.colored_label(GOLD, t("no instalado"));
+                    }
+                    let label = if ok { tf("Actualizar {}", &[name.to_string()]) } else { tf("Instalar {}", &[name.to_string()]) };
+                    if ui.add_enabled(!busy, egui::Button::new(label)).on_hover_text(help).clicked() {
+                        self.start_install_extra(key);
+                    }
+                    ui.label(RichText::new(help).small().color(self.th.dim));
+                    ui.end_row();
+                }
+            });
             ui.separator();
             ui.label(RichText::new(t("Otras herramientas")).strong());
             ui.label(RichText::new(t("YouTube cambia a menudo: si una descarga falla, actualiza yt-dlp. ffmpeg solo hace falta actualizarlo si un formato no se convierte.")).color(self.th.dim));

@@ -25,6 +25,9 @@ mod fixes;
 mod online;
 mod library;
 mod spelling;
+mod lyricscheck;
+mod pitchcheck;
+mod cleanup;
 pub(crate) use extras::MidiImport;
 mod home;
 mod listen;
@@ -81,12 +84,15 @@ enum JobMsg {
     YtInstall(Result<(), String>),
     Lead(Result<(AudioData, Option<AudioData>), String>),
     KaraokeInstall(Result<(), String>),
+    /// CREPE or WhisperX installed (or failed)
+    ExtraInstall(Result<(), String>, &'static str),
     FfInstall(Result<(), String>),
     YtDone(Result<(PathBuf, tools::YtInfo, tools::YtFiles), String>),
     NewProject(Result<(PathBuf, PathBuf, Option<PathBuf>, String, String), String>),
     Analysis(AnalysisResult),
     Whisper(Result<(Vec<String>, Vec<Word>), String>),
     GapTrack(analysis::PitchTrack),
+    VoicePitch(usize, analysis::PitchTrack, pitchcheck::PitchThen),
     Duet(Result<(Vec<Note>, Vec<Note>), String>),
     LibScan(Vec<quality::LibRow>),
     Lrc(Result<Vec<crate::net::LrcResult>, String>),
@@ -165,6 +171,8 @@ pub struct App {
     yt_url: String,
     yt_video: bool,
     yt_cover: bool,
+    yt_auth: tools::YtAuth,
+    yt_adv: bool,
     has_ytdlp: bool,
     has_ffmpeg: bool,
     /// Video formats the installed ffmpeg can't make.
@@ -190,6 +198,12 @@ pub struct App {
     lead_strength: f32,
     karaoke_model: String,
     has_karaoke: bool,
+    has_crepe: bool,
+    has_whisperx: bool,
+    /// how to find the pitch: "integrado" (built-in), "tiny" or "full" (CREPE models)
+    pitch_engine: String,
+    /// recognise lyrics with WhisperX instead of Whisper
+    use_whisperx: bool,
     auto: Option<AutoRun>,
     auto_choirs: bool,
     auto_lyrics: bool,
@@ -257,6 +271,13 @@ pub struct App {
     pv: online::PreviewVideo,
     libview: library::LibraryView,
     spell: spelling::SpellState,
+    lyrics_check: lyricscheck::LyricsCheckState,
+    voice_pitch: Option<(usize, analysis::PitchTrack)>,
+    pitch_colors: bool,
+    score_state: pitchcheck::ScoreState,
+    cleanup: cleanup::CleanupState,
+    /// karaoke: play the music without the voice (the instrumental from «Aislar voz»)
+    karaoke: bool,
 }
 
 impl App {
@@ -321,6 +342,12 @@ impl App {
             yt_url: String::new(),
             yt_video: true,
             yt_cover: true,
+            yt_auth: tools::YtAuth {
+                browser: config.get("yt_cookies_navegador").unwrap_or("").to_string(),
+                cookies_file: config.get("yt_cookies_archivo").unwrap_or("").to_string(),
+                po_token: config.get("yt_po_token").unwrap_or("").to_string(),
+            },
+            yt_adv: false,
             has_ytdlp: tools::find_ytdlp().is_some(),
             has_ffmpeg: tools::has_ffmpeg(),
             ff_missing: tools::missing_encoders(),
@@ -347,6 +374,10 @@ impl App {
             lead_strength: config.get_f32("fuerza_coros", 0.5),
             karaoke_model: config.get("modelo_coros").unwrap_or(tools::KARAOKE_MODELS[0].0).to_string(),
             has_karaoke: tools::find_tool("audio-separator").is_some(),
+            has_crepe: tools::has_crepe(),
+            has_whisperx: tools::find_whisperx().is_some(),
+            pitch_engine: config.get("deteccion_tono").unwrap_or("integrado").to_string(),
+            use_whisperx: config.get("whisperx") == Some("1"),
             auto: None,
             auto_choirs: config.get("auto_coros") != Some("0"),
             auto_lyrics: config.get("auto_letra") != Some("0"),
@@ -373,7 +404,7 @@ impl App {
             show_mixer: config.get("mezcla_abierta") == Some("1"),
             lyric_shift_phrase: false,
             brush: false,
-            show_words: true,
+            show_words: config.get("palabras_en_onda") != Some("0"),
             phrase_review: Default::default(),
             safety: safety::Safety { recovery: if screenshot.is_none() { safety::find_recovery() } else { None }, ..Default::default() },
             audition: None,
@@ -409,10 +440,21 @@ impl App {
             lrc: online::LrcState { align_to_voice: true, ..Default::default() },
             update: Default::default(),
             pv: Default::default(),
-            libview: library::LibraryView { to_utf8: true, ..Default::default() },
+            libview: library::LibraryView {
+                to_utf8: true,
+                hidden: config.get("canciones_quitadas").unwrap_or("").split('|').filter(|s| !s.is_empty()).map(PathBuf::from).collect(),
+                ..Default::default()
+            },
             spell: Default::default(),
+            lyrics_check: Default::default(),
+            voice_pitch: None,
+            pitch_colors: config.get("colores_afinacion") != Some("0"),
+            score_state: pitchcheck::ScoreState { show: false, level: 1 },
+            cleanup: Default::default(),
+            karaoke: false,
             config,
         };
+        tools::set_yt_auth(app.yt_auth.clone());
         app.start_update_check(false);
         match open {
             Some(p) if p.extension().map(|e| e.eq_ignore_ascii_case("txt")).unwrap_or(false) => app.open_txt_path(p),
@@ -490,6 +532,9 @@ impl App {
                     self.start_auto();
                 } else if self.auto_analyze && !from_txt {
                     self.start_analysis();
+                } else if from_txt && self.pitch_colors && !self.song.notes.is_empty() {
+                    // a finished song: listen to the voice so each note shows whether it matches
+                    self.listen_voice(pitchcheck::PitchThen::Nothing, false);
                 }
                 self.pending_auto = false;
                 self.skip_analyze_once = false;
@@ -532,6 +577,28 @@ impl App {
                 // the automatic mode can go on with the full voice
                 if self.auto.is_some() {
                     self.auto_next();
+                }
+            }
+            JobMsg::ExtraInstall(r, what) => {
+                self.has_crepe = tools::has_crepe();
+                self.has_whisperx = tools::find_whisperx().is_some();
+                match r {
+                    Ok(()) => {
+                        if what == "crepe" {
+                            if self.pitch_engine == "integrado" {
+                                self.pitch_engine = "tiny".into();
+                            }
+                            self.status = t("CREPE instalado: el análisis detectará el tono con IA").into();
+                        } else {
+                            self.use_whisperx = true;
+                            self.status = t("WhisperX instalado: la letra se reconocerá con WhisperX").into();
+                        }
+                        self.save_config();
+                    }
+                    Err(e) => {
+                        self.status = tf("Error: {}", &[(e).to_string()]);
+                        self.show_log = true;
+                    }
                 }
             }
             JobMsg::KaraokeInstall(r) => {
@@ -633,11 +700,15 @@ impl App {
                 self.lyrics = song::hyphenate_text(&text, self.syl_lang);
                 self.status = tf("Letra transcrita: {} líneas, {} palabras con tiempo", &[(lines.len()).to_string(), (words.len()).to_string()]);
                 self.whisper_words = words;
+                if let Some(p) = &self.txt_path {
+                    fixes::save_words(p, &self.whisper_words);
+                }
                 if self.auto.is_some() {
                     self.auto_next();
                 }
             }
             JobMsg::GapTrack(track) => self.gap_from_track(&track),
+            JobMsg::VoicePitch(k, track, then) => self.voice_pitch_done(k, track, then),
             JobMsg::Duet(r) => self.duet_done(r),
             JobMsg::LibScan(rows) => self.lib_scan_done(rows),
             JobMsg::Lrc(r) => self.lrc_done(r),
@@ -862,6 +933,25 @@ impl App {
         self.screen = Screen::Home;
     }
 
+    /// Whisper or WhisperX is there to recognise the lyrics.
+    fn can_transcribe(&self) -> bool {
+        self.has_whisper || self.has_whisperx
+    }
+
+    /// Install CREPE ("crepe") or WhisperX ("whisperx").
+    fn start_install_extra(&mut self, what: &'static str) {
+        if self.busy() {
+            return;
+        }
+        let log = self.tool_log.clone();
+        self.show_log = true;
+        if what == "crepe" {
+            self.spawn_job(t("Instalando CREPE"), move |p| JobMsg::ExtraInstall(tools::install_crepe(&log, p), "crepe"));
+        } else {
+            self.spawn_job(t("Instalando WhisperX"), move |p| JobMsg::ExtraInstall(tools::install_whisperx(&log, p), "whisperx"));
+        }
+    }
+
     fn start_install(&mut self) {
         if self.busy() {
             return;
@@ -888,7 +978,9 @@ impl App {
         let model = self.whisper_model.clone();
         let lang = self.song.language.clone();
         let log = self.tool_log.clone();
-        self.spawn_job(t("Transcribiendo la letra con Whisper"), move |pr| JobMsg::Whisper(tools::whisper(&path, &model, &lang, &log, pr)));
+        let x = self.has_whisperx && (self.use_whisperx || !self.has_whisper);
+        let label = if x { t("Transcribiendo la letra con WhisperX") } else { t("Transcribiendo la letra con Whisper") };
+        self.spawn_job(label, move |pr| JobMsg::Whisper(tools::whisper(&path, &model, &lang, x, &log, pr)));
     }
 
     fn save_track(&mut self, vocal: bool) {
@@ -909,6 +1001,8 @@ impl App {
         self.config.set("idioma", lang);
         self.config.set("tema", self.theme_id.key());
         self.config.set("modelo_whisper", &self.whisper_model);
+        self.config.set("deteccion_tono", &self.pitch_engine);
+        self.config.set("whisperx", if self.use_whisperx { "1" } else { "0" });
         self.config.set("modelo_demucs", &self.demucs_model);
         self.config.set("fuerza_aislado", self.sep_strength);
         self.config.set("biblioteca", self.library.display());
@@ -937,7 +1031,14 @@ impl App {
         self.config.set("contenedor_video", self.media.container.key());
         self.config.set("formato_audio", self.media.acodec.key());
         self.config.set("altura_video", self.media.max_height);
-        self.config.set("recientes", self.recents.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("|"));
+        self.config.set("palabras_en_onda", if self.show_words { "1" } else { "0" });
+        self.config.set("colores_afinacion", if self.pitch_colors { "1" } else { "0" });
+        self.config.set("yt_cookies_navegador", self.yt_auth.browser.as_str());
+        self.config.set("yt_cookies_archivo", self.yt_auth.cookies_file.as_str());
+        self.config.set("yt_po_token", self.yt_auth.po_token.as_str());
+        tools::set_yt_auth(self.yt_auth.clone());
+        self.config.set("canciones_quitadas",self.libview.hidden.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("|"));
+        self.config.set("recientes",self.recents.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("|"));
         self.config.save();
     }
 
@@ -956,8 +1057,22 @@ impl App {
         let v = if self.use_vocal { self.vocal.clone() } else { None };
         let mut s = self.settings.clone();
         s.tempo_override = if self.tempo_override_on { Some(self.tempo_override_val) } else { None };
-        self.spawn_job(t("Analizando tonos y ritmo"), move |p| {
-            let res = analysis::analyze(&a.channels, a.sr, v.as_ref().map(|v| (&v.channels[..], v.sr)), &s, p);
+        let crepe = if self.pitch_engine != "integrado" && self.has_crepe { Some(self.pitch_engine.clone()) } else { None };
+        let log = self.tool_log.clone();
+        let label = if crepe.is_some() { t("Analizando tonos (CREPE) y ritmo") } else { t("Analizando tonos y ritmo") };
+        self.spawn_job(label, move |p| {
+            // CREPE listens to the isolated voice if there is one
+            let ext = crepe.and_then(|model| {
+                let src = v.as_ref().unwrap_or(&a);
+                match tools::crepe(&src.mono, src.sr, &model, &log, p) {
+                    Ok(e) => Some(e),
+                    Err(e) => {
+                        tools::push_log(&log, &tf("CREPE no funcionó, se usa la detección integrada: {}", &[e]));
+                        None
+                    }
+                }
+            });
+            let res = analysis::analyze_with(&a.channels, a.sr, v.as_ref().map(|v| (&v.channels[..], v.sr)), &s, p, ext.as_ref());
             JobMsg::Analysis(res)
         });
     }
@@ -1210,6 +1325,8 @@ impl App {
                 self.lyrics = song::lyrics_from_notes(&self.song, 0);
                 self.txt_path = Some(p.clone());
                 self.project_dir = p.parent().map(|d| d.to_path_buf());
+                // the words Whisper heard, if they were kept with the song
+                self.whisper_words = fixes::load_words(&p);
                 self.add_recent(p.clone());
                 self.screen = Screen::Editor;
                 self.step = 1;
@@ -1289,6 +1406,7 @@ impl App {
             Ok(_) => {
                 self.clear_recovery();
                 self.status = tf("Guardado: {}", &[(path.display()).to_string()]);
+                fixes::save_words(&path, &self.whisper_words);
                 self.add_recent(path.clone());
                 self.txt_path = Some(path);
                 self.dirty = false;
@@ -1506,30 +1624,6 @@ impl App {
         self.song.notes.push(n.clone());
         self.song.sort_notes();
         self.selected = self.song.notes.iter().position(|x| *x == n).into_iter().collect();
-    }
-
-    fn repitch(&mut self, only_selected: bool) {
-        let Some(a) = &self.analysis else {
-            self.status = "Primero analiza el audio".into();
-            return;
-        };
-        let track = a.track.clone();
-        self.push_undo();
-        let idx: Vec<usize> = if only_selected && !self.selected.is_empty() { self.sel_vec() } else { (0..self.song.notes.len()).collect() };
-        let mut changed = 0;
-        for i in idx {
-            let n = &self.song.notes[i];
-            let t0 = self.song.beat_to_sec(n.start as f64);
-            let t1 = self.song.beat_to_sec(n.end() as f64);
-            if let Some(m) = analysis::pitch_between(&track, t0, t1) {
-                let p = m.round() as i32 - 60;
-                if p != self.song.notes[i].pitch {
-                    changed += 1;
-                }
-                self.song.notes[i].pitch = p;
-            }
-        }
-        self.status = tf("Tono recalculado desde el audio: {} notas cambiaron", &[(changed).to_string()]);
     }
 
     fn fix_overlaps(&mut self) {
@@ -1846,6 +1940,18 @@ impl eframe::App for App {
         }
         if self.libview.show_tags {
             self.tags_window(ctx);
+        }
+        if self.libview.ask_remove.is_some() {
+            self.remove_window(ctx);
+        }
+        if self.lyrics_check.show {
+            self.lyrics_check_window(ctx);
+        }
+        if self.score_state.show {
+            self.score_window(ctx);
+        }
+        if self.cleanup.show {
+            self.cleanup_window(ctx);
         }
         if self.spell.show {
             self.spelling_window(ctx);

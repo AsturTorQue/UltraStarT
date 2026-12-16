@@ -120,6 +120,12 @@ impl App {
                     tracks.push((b, self.vol_backing));
                 }
             }
+            // karaoke: only the music, the voice taken out
+            if self.karaoke {
+                if let Some(i) = &self.instrumental {
+                    tracks = vec![(i.as_ref(), self.vol_audio.max(0.05))];
+                }
+            }
             for (a, g) in tracks {
                 let ratio = a.sr as f64 / sr as f64;
                 let base = t0 * a.sr as f64;
@@ -430,6 +436,7 @@ impl App {
             ui.separator();
             return;
         }
+        let mut karaoke_changed = false;
         {
             ui.spacing_mut().slider_width = (ui.available_width() - 120.0).clamp(70.0, 200.0);
             egui::Grid::new("mixer").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
@@ -442,6 +449,18 @@ impl App {
                     ui.end_row();
                 };
                 row(ui, t("🎵 Canción"), &mut self.vol_audio, true);
+                ui.label(t("Karaoke"));
+                ui.horizontal(|ui| {
+                    let has_music = self.instrumental.is_some();
+                    let tip = t("Quita la voz y deja sonar solo la música, para cantar encima. Usa la música que sale al aislar la voz (paso 1).");
+                    if ui.add_enabled(has_music, egui::Checkbox::new(&mut self.karaoke, t("Solo música (sin voz)"))).on_hover_text(tip).on_disabled_hover_text(tip).changed() {
+                        karaoke_changed = true;
+                    }
+                    if !has_music && self.audio.is_some() && ui.add_enabled(!self.busy(), egui::Button::new(t("🎤 Aislar voz")).small()).on_hover_text(tip).clicked() {
+                        self.start_isolation();
+                    }
+                });
+                ui.end_row();
                 let has_voice = self.vocal.is_some();
                 row(ui, t("🎤 Voz aislada"), &mut self.vol_voice, has_voice);
                 if self.backing.is_some() {
@@ -514,7 +533,10 @@ impl App {
             ui.label(RichText::new(t("E: escuchar la nota con el audio · B: audio, tono y juntos · flechas arriba y abajo: subir o bajar un semitono · clic en el teclado: tono de referencia")).small().color(self.th.dim));
             ui.separator();
         }
-        if changed {
+        if changed || karaoke_changed {
+            if karaoke_changed {
+                self.status = if self.karaoke { t("Karaoke: suena solo la música, sin la voz").into() } else { t("Karaoke apagado: vuelve a sonar la canción completa").into() };
+            }
             self.mix_changed();
         }
     }
@@ -552,43 +574,18 @@ impl App {
         });
         let i = sel[0];
         let pitch = self.song.notes[i].pitch;
-        // what the audio really sings there
-        let detected = self.analysis.as_ref().and_then(|a| {
-            let n = &self.song.notes[i];
-            analysis::pitch_between(&a.track, self.song.beat_to_sec(n.start as f64), self.song.beat_to_sec(n.end() as f64))
-        });
-        egui::Grid::new("cmp").num_columns(2).show(ui, |ui| {
+        // what the voice really sings there (in the octave of the note)
+        let detected = self.note_voice_at(i).map(|m| pitchcheck::fold_near(m, (pitch + 60) as f32));
+        ui.horizontal(|ui| {
             ui.label(t("Nota"));
             ui.label(RichText::new(song::midi_name(pitch + 60)).strong());
-            ui.end_row();
-            ui.label(t("En el audio"));
-            match detected {
-                Some(m) => {
-                    let near = m.round() as i32;
-                    let cents = ((m - near as f32) * 100.0).round() as i32;
-                    let diff = near - 60 - pitch;
-                    let color = if diff == 0 { RAP } else { GOLD };
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("{} ({:+} ct)", song::midi_name(near), cents)).color(color).strong());
-                        if diff != 0 {
-                            ui.label(RichText::new(tf("{} semitonos", &[format!("{diff:+}")])).color(color));
-                        } else {
-                            ui.label(RichText::new("✔").color(color));
-                        }
-                    });
-                }
-                None => {
-                    ui.label(RichText::new(t("sin voz clara (analiza el audio)")).color(self.th.dim));
-                }
+            if let Some(m) = detected {
+                let near = m.round() as i32;
+                let cents = ((m - near as f32) * 100.0).round() as i32;
+                ui.label(RichText::new(tf("· la voz: {} ({} ct)", &[song::midi_name(near), format!("{cents:+}")])).color(self.th.dim));
             }
-            ui.end_row();
         });
-        if let Some(m) = detected {
-            let want = m.round() as i32 - 60;
-            if want != pitch && ui.button(t("Usar el tono detectado")).clicked() {
-                self.set_selected_pitch(want);
-            }
-        }
+        self.tuner(ui, i);
         ui.label(RichText::new(t("Prueba otros tonos (clic para elegir):")).color(self.th.dim));
         let mut pick = None;
         ui.horizontal_wrapped(|ui| {

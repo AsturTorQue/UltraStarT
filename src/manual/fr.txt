@@ -22,6 +22,7 @@ Chaque chanson a son propre dossier dans la bibliothèque (par défaut «UltraSt
 - Conteneur : Automatique, MP4, MKV (accepte tout) ou WebM.
 - Audio : MP3 (le plus compatible), AAC ou Opus (la meilleure qualité).
 - La conversion nécessite ffmpeg ; l'application l'installe d'un clic.
+- «Options avancées» dans la carte YouTube : cookies du navigateur connecté à YouTube (ou un fichier cookies.txt) pour les vidéos privées ou restreintes ; et PO Token si YouTube renvoie des erreurs 403 (le bouton «?» ouvre le guide de yt-dlp).
 
 # Étape 1 : Audio et voix
 La détection marche bien mieux avec la voix seule, sans instruments.
@@ -59,6 +60,17 @@ Cliquez sur «🔍 Analyser l'audio». Le tempo (BPM), le début (GAP), la tonal
 - « 🔊 Mixage » dans la barre de droite : volume de la chanson, de la voix isolée, des chœurs, des notes et du clic ; son des notes ; octave des notes ; et «Séparer en stéréo» pour entendre la chanson d'une oreille et les notes de l'autre (au casque).
 - Astuce : si la note sonne «pareil mais plus aigu ou plus grave», elle est décalée d'une octave : utilisez «+1 octave» ou «−1 octave».
 - Touches : E écoute la note avec l'audio, B fait la comparaison A/B, flèches haut/bas montent ou descendent d'un demi-ton.
+
+## La note correspond-elle à la voix ? (pour ceux qui n'ont pas l'oreille juste)
+- En ouvrant un .txt avec son audio, le programme écoute la voix (ou cliquez sur «🎤 Écouter la voix» en haut à droite de la carte). Chaque note a un trait de couleur en dessous : vert = correspond à ce que chante la voix ; jaune = à un demi-ton ; rouge = ne correspond pas ; gris = pas de voix à cet endroit. Comme dans UltraStar, l'octave n'a pas d'importance.
+- À côté des notes fausses s'affiche le déplacement : «+2» = monte-la de 2 demi-tons, «−1» = baisse-la de 1. Avec la note sélectionnée, un cadre en pointillés montre où chante la voix.
+- Dans le panneau de la note, l'accordeur affiche une aiguille : dans la zone verte la note est juste. «✔ Mettre la hauteur de la voix» la place correctement.
+- Une note créée par double clic prend la hauteur chantée (décochez «Correspond à la voix ?» pour désactiver).
+- Étape 2 → «🎵 Recalculer seulement les hauteurs» : garde les paroles et le timing d'un .txt existant et donne à chaque note la hauteur de la voix (les notes sans voix claire ne changent pas ; annulable).
+- Étape 2 → «🎤 Score d'essai» : le score de quelqu'un chantant exactement comme la voix originale (Facile, Normal ou Difficile). S'il est bas, il liste les notes et phrases fausses.
+- Étape 2 → «Graphique de hauteur…» : enregistre une image PNG avec la courbe de la voix (bleue) sur les notes colorées.
+- Étape 2 → «🔧 Nettoyer les notes…» : supprime les notes fantômes, corrige les notes une octave trop haut ou trop bas et réunit une note tenue coupée par l'IA. Avant d'appliquer, elles ont un bord violet ; annulable.
+- Pendant la lecture, près du curseur s'affiche la note écrite face à ce que chante la voix à cet instant, en vert si elle correspond.
 
 # Étape 3 : Paroles
 - Collez les paroles : une phrase par ligne.
@@ -146,6 +158,7 @@ Titre, artiste, langue, genre, année, pochette, fond et vidéo.
 ## Bibliothèque, orthographe, difficulté et corrections automatiques
 - Bibliothèque (accueil) : filtrez par genre, langue, édition, année, chansons avec des fichiers manquants ou un ancien encodage. Cochez-en plusieurs et appuyez sur « 🏷 Modifier les données… » pour changer genre, langue, édition, année ou auteur d'un coup (une copie .txt.bak est conservée).
 - « 📄 Recueil PDF… » enregistre la liste des chansons affichées, triée par artiste, pour l'imprimer ou la partager.
+- La ✖ à côté d'une chanson (dans la bibliothèque ou dans « Projets récents ») la retire de la liste ou supprime ses fichiers, au choix. La suppression les envoie dans la corbeille du système, d'où vous pouvez les récupérer ; si un dossier ne contient que cette chanson, tout le dossier part. « Réafficher les retirées » les remet dans la liste.
 - Les anciens .txt en Windows-1252/Latin-1 ou aux accents abîmés (« canciÃ³n ») sont lus correctement et enregistrés en UTF-8.
 - 🔤 Vérifier l'orthographe (étape 3 ou menu Éditer) : souligne en rouge les mots absents du dictionnaire de la langue de la chanson. Le dictionnaire est téléchargé la première fois. « ➕ Il est correct » l'ajoute à vos mots.
 - 🔎 Vérifier affiche la difficulté (syllabes par seconde, tessiture et sauts) et signale les phrases presque impossibles à chanter, les espaces mal placés, les longues pauses dans une phrase et les notes dorées trop nombreuses ; presque tout se corrige en un clic.
@@ -156,6 +169,7 @@ Tout s'installe dans le dossier de l'application, sans droits administrateur.
 - Outils d'IA (Demucs, Whisper et le séparateur de chœurs) : plusieurs Go.
 - yt-dlp : pour télécharger depuis YouTube (environ 35 Mo).
 - ffmpeg : pour convertir vidéo et audio (environ 80 Mo).
+- IA supplémentaire (facultatif, dans Outils → Outils d'IA) : CREPE détecte la hauteur de la voix avec l'IA, plus précis avec de la musique ; choisissez-le dans « Détection de la hauteur » à l'étape 2 (tiny est rapide, full est le plus précis). WhisperX reconnaît les paroles avec le moment exact de chaque mot ; activez-le à l'étape 3 avec « Utiliser WhisperX ».
 
 # Problèmes fréquents
 - Aucun son : vérifiez le volume «Chanson» dans la barre du bas ou dans la fenêtre de Mixage.

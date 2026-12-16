@@ -5,6 +5,37 @@
 
 use super::*;
 use egui::{Align2, FontId, Rect, RichText, Stroke};
+use std::path::Path;
+
+/// Where the words Whisper heard are kept, next to the song: «Song.palabras.json».
+pub(crate) fn words_path(txt: &Path) -> PathBuf {
+    let stem = txt.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    txt.with_file_name(format!("{stem}.palabras.json"))
+}
+
+/// Keep the words with the song, so they're still over the waveform next time it's opened.
+pub(crate) fn save_words(txt: &Path, words: &[Word]) {
+    if words.is_empty() {
+        return;
+    }
+    let v: Vec<serde_json::Value> = words.iter().map(|w| serde_json::json!({ "palabra": w.text, "inicio": w.start, "fin": w.end, "fin_de_linea": w.line_end })).collect();
+    let _ = std::fs::write(words_path(txt), serde_json::to_string(&v).unwrap_or_default());
+}
+
+pub(crate) fn load_words(txt: &Path) -> Vec<Word> {
+    let Ok(s) = std::fs::read_to_string(words_path(txt)) else { return vec![] };
+    let Ok(serde_json::Value::Array(a)) = serde_json::from_str::<serde_json::Value>(&s) else { return vec![] };
+    a.iter()
+        .filter_map(|w| {
+            Some(Word {
+                text: w["palabra"].as_str()?.to_string(),
+                start: w["inicio"].as_f64()?,
+                end: w["fin"].as_f64()?,
+                line_end: w["fin_de_linea"].as_bool().unwrap_or(false),
+            })
+        })
+        .collect()
+}
 
 pub(crate) struct PhraseReview {
     pub on: bool,
@@ -392,6 +423,21 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn whisper_words_are_kept_with_the_song() {
+        let dir = std::env::temp_dir().join(format!("ust-words-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let txt = dir.join("Ana - Prueba.txt");
+        let words = vec![Word { text: "hola".into(), start: 1.5, end: 2.0, line_end: true }];
+        save_words(&txt, &words);
+        assert!(dir.join("Ana - Prueba.palabras.json").is_file());
+        let back = load_words(&txt);
+        assert_eq!(back.len(), 1);
+        assert_eq!((back[0].text.as_str(), back[0].start, back[0].end, back[0].line_end), ("hola", 1.5, 2.0, true));
+        assert!(load_words(&dir.join("otra.txt")).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn octave_does_not_matter_for_the_distance() {
         assert_eq!(class_dist(60.0, 72.0), 0.0);

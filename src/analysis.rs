@@ -722,12 +722,46 @@ pub fn estimate_key(track: &PitchTrack) -> String {
     format!("{} {}", crate::song::note_name(best.1), if best.2 { crate::i18n::t("mayor") } else { crate::i18n::t("menor") })
 }
 
+#[allow(dead_code)]
 pub fn analyze(
     channels: &[Vec<f32>],
     sr: u32,
     vocal: Option<(&[Vec<f32>], u32)>,
     s: &AnalysisSettings,
     progress: &Progress,
+) -> AnalysisResult {
+    analyze_with(channels, sr, vocal, s, progress, None)
+}
+
+/// Replace the pitch of the built-in tracker with another one (CREPE), keeping its loudness:
+/// frames that are silent, or where the other tracker isn't sure, stay without pitch.
+pub fn use_external_pitch(track: &mut PitchTrack, ext: &crate::tools::CrepePitch, s: &AnalysisSettings) {
+    const MIN_PERIODICITY: f32 = 0.45;
+    let max_db = track.db.iter().cloned().fold(-120.0f32, f32::max);
+    for i in 0..track.midi.len() {
+        let t = FRAME_OFFSET_S + i as f64 * HOP_S;
+        let j = (t / ext.hop).round() as usize;
+        let (hz, per) = match (ext.hz.get(j), ext.periodicity.get(j)) {
+            (Some(&h), Some(&p)) => (h, p),
+            _ => (0.0, 0.0),
+        };
+        let quiet = track.db.get(i).map(|&d| d < max_db - s.energy_gate_db).unwrap_or(true);
+        let m = if hz > 0.0 { 69.0 + 12.0 * (hz / 440.0).log2() } else { f32::NAN };
+        track.midi[i] = if quiet || per < MIN_PERIODICITY || !(m >= s.min_midi - 1.0 && m <= s.max_midi + 1.0) { f32::NAN } else { m };
+        if let Some(c) = track.conf.get_mut(i) {
+            *c = per;
+        }
+    }
+}
+
+/// Like `analyze`, with an optional pitch from CREPE instead of the built-in tracker.
+pub fn analyze_with(
+    channels: &[Vec<f32>],
+    sr: u32,
+    vocal: Option<(&[Vec<f32>], u32)>,
+    s: &AnalysisSettings,
+    progress: &Progress,
+    ext: Option<&crate::tools::CrepePitch>,
 ) -> AnalysisResult {
     progress.set(0.02);
     let mono: Vec<f32> = {
@@ -746,7 +780,10 @@ pub fn analyze(
         None => mix16.clone(),
     };
     progress.set(0.2);
-    let track = track_pitch(&voice16, s, progress, 0.2, 0.75);
+    let mut track = track_pitch(&voice16, s, progress, 0.2, 0.75);
+    if let Some(e) = ext {
+        use_external_pitch(&mut track, e, s);
+    }
     progress.set(0.78);
     let onset = onset_envelope(&mix16);
     progress.set(0.88);
@@ -909,6 +946,29 @@ mod tests {
         let notes: Vec<(f64, f64, f32)> = r.notes.iter().map(|n| (s.beat_to_sec(n.start as f64), s.beat_to_sec(n.end() as f64), (n.pitch + 60) as f32)).collect();
         let (shift, ..) = best_shift(&r.track, &notes, 3.0).unwrap();
         assert!(shift.abs() < 0.04, "shift {shift}");
+    }
+
+    #[test]
+    fn external_pitch_replaces_the_built_in_one() {
+        let d = crate::audio::make_demo();
+        let s = AnalysisSettings::default();
+        let a = analyze(&d.audio.channels, d.audio.sr, None, &s, &Progress::new());
+        // a stand-in for CREPE: the same melody two semitones up, sure only where the voice is
+        let n = (d.audio.channels[0].len() as f64 / d.audio.sr as f64 / 0.01) as usize + 1;
+        let mut hz = vec![0.0f32; n];
+        let mut per = vec![0.0f32; n];
+        for (i, &m) in a.track.midi.iter().enumerate() {
+            let j = ((FRAME_OFFSET_S + i as f64 * HOP_S) / 0.01).round() as usize;
+            if !m.is_nan() && j < n {
+                hz[j] = crate::audio::midi_to_hz(m as f64 + 2.0) as f32;
+                per[j] = 0.9;
+            }
+        }
+        let ext = crate::tools::CrepePitch { hz, periodicity: per, hop: 0.01 };
+        let b = analyze_with(&d.audio.channels, d.audio.sr, None, &s, &Progress::new(), Some(&ext));
+        assert!((b.notes.len() as i32 - a.notes.len() as i32).abs() <= 3, "{} vs {}", b.notes.len(), a.notes.len());
+        let up = a.notes.iter().zip(&b.notes).filter(|(x, y)| y.pitch - x.pitch == 2).count();
+        assert!(up * 10 >= a.notes.len() * 9, "{up} of {}", a.notes.len());
     }
 
     #[test]

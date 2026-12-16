@@ -23,6 +23,7 @@ Cada canción vive en su propia carpeta dentro de la biblioteca (por defecto «U
 - Contenedor: Automático, MP4, MKV (admite cualquier formato) o WebM.
 - Audio: MP3 (el más compatible), AAC u Opus (la mejor calidad).
 - Para convertir hace falta ffmpeg; la app lo instala con un botón si no lo tienes.
+- «Opciones avanzadas (vídeos privados o que fallan)» en la tarjeta de YouTube: Cookies del navegador donde tienes abierta la sesión de YouTube (o un archivo cookies.txt) para vídeos privados, con restricción de edad o de miembros; y PO Token si YouTube da errores 403 o pide demostrar que no eres un robot (el botón «?» abre la guía de yt-dlp). Se guardan solo en tu equipo.
 
 # Paso 1: Audio y voz
 La detección funciona mucho mejor con la voz sola, sin instrumentos.
@@ -64,6 +65,17 @@ Esta es la parte más importante. Hay muchas ayudas:
 - «🔊 Mezcla» en la barra de la derecha: volumen de la canción, de la voz aislada, de los coros, de los tonos y del clic; sonido de los tonos (suave, piano, órgano, brillante); octava de los tonos; y «Separar en estéreo» para oír la canción por un oído y los tonos por el otro (con auriculares es lo más fácil).
 - Consejo: si la nota suena «igual pero más aguda o grave», está una octava desplazada: usa «+1 octava» o «−1 octava».
 - Teclas: E escucha la nota con el audio, B hace la comparación A/B, flechas arriba/abajo suben o bajan un semitono.
+
+## ¿Casa la nota con la voz? (para quien no tiene el oído afinado)
+- Al abrir un .txt con su audio, el programa escucha la voz (o pulsa «🎤 Escuchar la voz» arriba a la derecha del mapa). Cada nota lleva debajo una raya de color: verde = casa con lo que canta la voz; amarillo = a un semitono; rojo = no casa; gris = ahí no se oye la voz. Como en UltraStar, la octava da igual.
+- Junto a las notas que no casan aparece cuánto moverlas: «+2» = súbela 2 semitonos, «−1» = bájala 1. Con la nota seleccionada, un recuadro discontinuo marca dónde canta la voz.
+- En el panel de la nota, el afinador muestra una aguja: en la zona verde la nota está bien. «✔ Poner el tono de la voz» la coloca en su sitio.
+- Al crear una nota con doble clic se pone sola en el tono que canta la voz (se puede quitar desmarcando «¿Casa con la voz?»).
+- Paso 2 → «🎵 Recalcular solo los tonos»: mantiene la letra y los tiempos de un .txt ya hecho y pone a cada nota el tono de la voz (las notas sin voz clara no se tocan; se puede deshacer).
+- Paso 2 → «🎤 Puntuación de prueba»: la puntuación que sacaría alguien que cantase exactamente como la voz original (Fácil, Normal o Difícil). Si sale baja, lista las notas y frases que no casan para ir a ellas.
+- Paso 2 → «Gráfico del tono…»: guarda una imagen PNG con la curva de la voz (azul) sobre las notas coloreadas.
+- Paso 2 → «🔧 Limpiar notas…»: quita notas fantasma (muy cortas, sueltas, sin voz o muy lejos del tono de la voz), corrige notas que se van una octava arriba o abajo y une un canto alargado que la IA partió en varias notas. Antes de aplicar las marca con borde morado; se puede deshacer.
+- Durante la reproducción, junto al cursor aparece «Nota Do5 · voz Re5 (+2)»: la nota escrita frente a lo que canta la voz en ese momento, en verde si casa.
 
 # Paso 3: Letra
 - Pega la letra: una frase por línea.
@@ -155,6 +167,7 @@ Título, artista, idioma, género, año, portada, fondo y vídeo.
 ## Biblioteca, ortografía, dificultad y correcciones automáticas
 - Biblioteca (inicio): filtra por género, idioma, edición, año, canciones a las que les faltan archivos o con codificación antigua. Marca varias y pulsa «🏷 Cambiar datos…» para cambiarles el género, idioma, edición, año o autor de una vez (se guarda una copia .txt.bak).
 - «📄 Cancionero PDF…» guarda la lista de las canciones que se ven, ordenada por artista, para imprimirla o compartirla.
+- La ✖ junto a una canción (en la biblioteca o en «Proyectos recientes») la quita de la lista o borra sus archivos, a tu elección. Borrar los manda a la papelera del sistema, de donde puedes recuperarlos; si una carpeta solo tiene esa canción se borra la carpeta entera. «Volver a mostrar las quitadas» las recupera en la lista.
 - Los .txt antiguos en Windows-1252/Latin-1 o con acentos estropeados («canciÃ³n») se leen bien y se guardan en UTF-8.
 - 🔤 Revisar ortografía (paso 3 o menú Editar): marca en rojo las palabras que no están en el diccionario del idioma de la canción. El diccionario se descarga la primera vez. «➕ Es correcta» la añade a tus palabras.
 - 🔎 Comprobar muestra la dificultad (sílabas por segundo, registro y saltos) y avisa de frases casi imposibles de cantar, espacios mal puestos, pausas largas dentro de una frase y demasiadas notas doradas; casi todo se arregla con un clic.
@@ -166,6 +179,7 @@ Todo se instala dentro de la carpeta de la app, sin permisos de administrador.
 - yt-dlp: para descargar de YouTube (unos 35 MB).
 - ffmpeg: para convertir vídeo y audio (unos 80 MB).
 - Whisper tiene modelos de distinto tamaño: «small» es un buen equilibrio; «medium» y «large» aciertan más pero tardan más.
+- IA extra (opcional, en Herramientas → Herramientas de IA): CREPE detecta el tono de la voz con IA, más preciso con música de fondo; elígelo en «Detección de tono» del paso 2 (tiny es rápido, full es el más preciso). WhisperX reconoce la letra con el momento exacto de cada palabra; actívalo en el paso 3 con «Usar WhisperX».
 
 # Problemas frecuentes
 - No se oye nada: comprueba el volumen de «Canción» en la barra de abajo o en la ventana de Mezcla.

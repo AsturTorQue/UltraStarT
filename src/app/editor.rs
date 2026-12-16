@@ -15,6 +15,31 @@ impl App {
     }
 
     /// Buttons and slider for the height of the note map.
+    /// Mark how a note matches the voice: a coloured line under it, an arrow with the
+    /// semitones to move, and for the selected note a dashed box where the voice really is.
+    fn draw_match(&self, rp: &egui::Painter, r: Rect, mt: pitchcheck::Match, sel: bool, pitch: i32, my: &dyn Fn(f32) -> f32) {
+        let c = mt.color();
+        rp.rect_filled(Rect::from_min_max(Pos2::new(r.min.x, r.max.y + 1.0), Pos2::new(r.max.x, r.max.y + 3.5)), 1.0, c);
+        let d = mt.diff();
+        if d != 0 && r.width() > 6.0 {
+            let label = if d > 0 { format!("+{d}") } else { format!("−{}", -d) };
+            let pos = Pos2::new(r.max.x + 2.0, r.center().y);
+            let g = rp.layout_no_wrap(label, FontId::proportional(11.0), Color32::BLACK);
+            let br = Rect::from_min_size(Pos2::new(pos.x, pos.y - g.size().y / 2.0 - 1.0), g.size() + Vec2::new(4.0, 2.0));
+            rp.rect_filled(br, 3.0, c);
+            rp.galley(Pos2::new(br.min.x + 2.0, br.min.y + 1.0), g, Color32::BLACK);
+        }
+        if sel && d != 0 {
+            let m = (pitch + 60 + d) as f32;
+            let g = Rect::from_min_max(Pos2::new(r.min.x, my(m + 0.45)), Pos2::new(r.max.x, my(m - 0.45)));
+            let pts = vec![g.left_top(), g.right_top(), g.right_bottom(), g.left_bottom(), g.left_top()];
+            rp.extend(egui::Shape::dashed_line(&pts, Stroke::new(1.5_f32, c), 5.0, 3.0));
+            if g.width() > 30.0 {
+                rp.text(g.left_center() + Vec2::new(3.0, 0.0), Align2::LEFT_CENTER, t("voz"), FontId::proportional(10.0), c);
+            }
+        }
+    }
+
     pub(super) fn pitch_zoom_bar(&mut self, ui: &mut egui::Ui) {
         ui.label(t("Alto"));
         let before = self.view.px_per_semi;
@@ -203,18 +228,18 @@ impl App {
         let rp = ui.painter_at(roll_clip);
 
         // ---- detected pitch curve
-        if let Some(a) = &self.analysis {
+        if let Some(track) = self.pitch_track() {
             let t0 = self.song.beat_to_sec(vis_b0);
             let t1 = self.song.beat_to_sec(vis_b1);
             let f0 = (((t0 - analysis::FRAME_OFFSET_S) / analysis::HOP_S).max(0.0)) as usize;
-            let f1 = ((((t1 - analysis::FRAME_OFFSET_S) / analysis::HOP_S).max(0.0)) as usize + 1).min(a.track.midi.len());
+            let f1 = ((((t1 - analysis::FRAME_OFFSET_S) / analysis::HOP_S).max(0.0)) as usize + 1).min(track.midi.len());
             let px_per_frame = analysis::HOP_S as f32 / self.song.beat_secs() as f32 * v.px_per_beat;
             let stride = ((1.0 / px_per_frame.max(1e-3)) as usize).max(1);
             let mut prev: Option<Pos2> = None;
             let mut shapes = vec![];
             let mut f = f0;
             while f < f1 {
-                let m = a.track.midi[f];
+                let m = track.midi[f];
                 if m.is_nan() {
                     prev = None;
                 } else {
@@ -235,6 +260,7 @@ impl App {
         // ---- notes
         let mut note_rects: Vec<(usize, Rect)> = vec![];
         let doubts: std::collections::HashSet<usize> = self.doubtful_notes().into_iter().map(|d| d.0).collect();
+        let to_clean = if self.cleanup.show { self.cleanup_plan().touched() } else { Default::default() };
         for (i, n) in self.song.notes.iter().enumerate() {
             if (n.end() as f64) < vis_b0 || (n.start as f64) > vis_b1 {
                 continue;
@@ -257,6 +283,14 @@ impl App {
                     let hr = Rect::from_min_max(Pos2::new(r.min.x, r.max.y - 3.0), Pos2::new(r.min.x + r.width() * h, r.max.y));
                     rp.rect_filled(hr, 1.0, Color32::from_rgb(70, 230, 110));
                 }
+            }
+            if self.pitch_colors && !other {
+                if let Some(mt) = self.note_match(i) {
+                    self.draw_match(&rp, r, mt, sel, n.pitch, &my);
+                }
+            }
+            if to_clean.contains(&i) {
+                rp.rect_stroke(r.expand(3.0), 5.0, Stroke::new(2.5_f32, Color32::from_rgb(200, 90, 255)), StrokeKind::Outside);
             }
             if doubts.contains(&i) && !sel {
                 rp.rect_stroke(r.expand(1.5), 5.0, Stroke::new(2.0_f32, Color32::from_rgb(255, 150, 40)), StrokeKind::Outside);
@@ -322,6 +356,17 @@ impl App {
         let px = bx(pb);
         if px >= x0 && px <= full.max.x {
             painter.line_segment([Pos2::new(px, ruler.min.y), Pos2::new(px, full.max.y)], Stroke::new(2.0_f32, th.accent));
+            // live comparison: the note under the cursor against what the voice sings right now
+            if let Some((text, c)) = self.live_compare(pos) {
+                let g = painter.layout_no_wrap(text, FontId::proportional(13.0), Color32::BLACK);
+                let mut at = Pos2::new(px + 6.0, roll.max.y - g.size().y - 10.0);
+                if at.x + g.size().x + 8.0 > full.max.x {
+                    at.x = px - g.size().x - 14.0;
+                }
+                let br = Rect::from_min_size(at, g.size() + Vec2::new(8.0, 4.0));
+                painter.rect_filled(br, 4.0, c);
+                painter.galley(at + Vec2::new(4.0, 2.0), g, Color32::BLACK);
+            }
         }
         if self.player.playing && self.follow {
             let w = ((full.max.x - x0) / v.px_per_beat) as f64;
@@ -536,6 +581,7 @@ impl App {
             if let Some(p) = resp.interact_pointer_pos() {
                 if p.y > roll.min.y && p.x > x0 && hit(p).is_none() {
                     self.add_note_at(xb(p.x).floor() as i32, ym(p.y).round() as i32);
+                    self.snap_new_note_to_voice();
                 }
             }
         }
@@ -625,6 +671,14 @@ impl App {
             child.spacing_mut().item_spacing.x = 4.0;
             child.spacing_mut().slider_width = 70.0;
             self.pitch_zoom_bar(&mut child);
+        }
+        // does each note match the voice? legend / button just below
+        let bar2 = Rect::from_min_size(Pos2::new(roll.max.x - 372.0, roll.min.y + 34.0), Vec2::new(366.0, 22.0));
+        if bar2.min.x > x0 + 40.0 && self.audio.is_some() && !self.song.notes.is_empty() {
+            painter.rect_filled(bar2.expand(2.0), 6.0, th.panel.gamma_multiply(0.92));
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar2).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            child.spacing_mut().item_spacing.x = 3.0;
+            self.pitch_check_bar(&mut child);
         }
     }
 }
