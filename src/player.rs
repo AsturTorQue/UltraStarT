@@ -1,6 +1,7 @@
 //! Playback. Windows/macOS: native audio output (cpal). Linux: the system's
 //! command-line player (PipeWire / PulseAudio / ALSA / ffplay) fed a temporary WAV.
 
+#[cfg(target_os = "linux")]
 use crate::i18n::{t, tf};
 
 use std::time::Instant;
@@ -23,6 +24,11 @@ pub struct Player {
     child: Option<std::process::Child>,
     #[cfg(not(target_os = "linux"))]
     native: Option<native::Native>,
+    /// streaming: tells the threads preparing the song to stop
+    stream_stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// streaming: set when every block of the song has been handed to the output
+    #[allow(dead_code)]
+    stream_done: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Default for Player {
@@ -41,9 +47,14 @@ impl Default for Player {
             child: None,
             #[cfg(not(target_os = "linux"))]
             native: None,
+            stream_stop: Default::default(),
+            stream_done: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
         }
     }
 }
+
+/// How many one-second blocks are kept ready ahead of what is sounding.
+const STREAM_QUEUE: usize = 30;
 
 impl Player {
     pub fn position(&self) -> f64 {
@@ -139,7 +150,119 @@ impl Player {
         }
     }
 
+    /// Start playing a song little by little: `first` (interleaved, `ch` channels) begins at song
+    /// time `offset`, and `more` gives the next blocks (None when the song ends). The blocks are
+    /// prepared on their own thread, up to half a minute ahead, so the sound never runs out and
+    /// never falls behind the cursor, whatever the screen is doing.
+    pub fn play_stream(&mut self, first: Vec<f32>, sr: u32, ch: u16, offset: f64, more: Box<dyn FnMut() -> Option<Vec<f32>> + Send>) {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        self.stop_keep_pos();
+        self.last_error = None;
+        let ch = ch.max(1);
+        self.offset = offset;
+        self.cur_speed = 1.0;
+        self.buf_start = 0.0;
+        let stop = Arc::new(AtomicBool::new(false));
+        let done = Arc::new(AtomicBool::new(false));
+        #[cfg(target_os = "linux")]
+        {
+            use std::io::Write;
+            use std::process::{Command, Stdio};
+            let (r, c) = (sr.to_string(), ch.to_string());
+            let layout = if ch == 1 { "mono" } else { "stereo" };
+            let candidates: Vec<(&str, Vec<String>)> = vec![
+                ("pw-cat", vec!["--playback".into(), "--raw".into(), "--format".into(), "f32".into(), "--rate".into(), r.clone(), "--channels".into(), c.clone(), "-".into()]),
+                ("pacat", vec!["--playback".into(), "--raw".into(), "--format=float32le".into(), format!("--rate={r}"), format!("--channels={c}")]),
+                ("aplay", vec!["-q".into(), "-t".into(), "raw".into(), "-f".into(), "FLOAT_LE".into(), "-r".into(), r.clone(), "-c".into(), c.clone(), "-".into()]),
+                ("ffplay", vec!["-nodisp".into(), "-autoexit".into(), "-loglevel".into(), "quiet".into(), "-f".into(), "f32le".into(), "-ar".into(), r.clone(), "-ch_layout".into(), layout.into(), "-i".into(), "-".into()]),
+            ];
+            let mut more = Some(more);
+            for (cmd, args) in candidates {
+                let Ok(mut child) = Command::new(cmd).args(&args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { continue };
+                // a player that doesn't understand the options quits straight away: try the next one
+                std::thread::sleep(std::time::Duration::from_millis(40));
+                if let Ok(Some(_)) = child.try_wait() {
+                    continue;
+                }
+                let Some(mut stdin) = child.stdin.take() else { continue };
+                let Some(mut more) = more.take() else { break };
+                // one thread prepares blocks (up to STREAM_QUEUE ahead), another feeds the player
+                let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<f32>>(STREAM_QUEUE);
+                let stop2 = stop.clone();
+                std::thread::spawn(move || {
+                    while !stop2.load(Ordering::Relaxed) {
+                        match more() {
+                            Some(b) => {
+                                if tx.send(b).is_err() {
+                                    break;
+                                }
+                            }
+                            None => break,
+                        }
+                    }
+                });
+                let first_bytes: Vec<u8> = first.iter().flat_map(|v| v.to_le_bytes()).collect();
+                let stop3 = stop.clone();
+                std::thread::spawn(move || {
+                    if stdin.write_all(&first_bytes).is_err() {
+                        return;
+                    }
+                    for block in rx {
+                        if stop3.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        let bytes: Vec<u8> = block.iter().flat_map(|v| v.to_le_bytes()).collect();
+                        if stdin.write_all(&bytes).is_err() {
+                            return;
+                        }
+                    }
+                    // closing stdin lets the player finish what it has and quit
+                });
+                self.child = Some(child);
+                self.stream_stop = stop;
+                self.playing = true;
+                self.start_pos = offset;
+                self.start_instant = Instant::now();
+                return;
+            }
+            let _ = done;
+            self.last_error = Some(t("No se encontró ningún reproductor de audio (pw-play, paplay, aplay o ffplay)").into());
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            match native::Native::start(first, sr, ch as usize, 0) {
+                Ok(n) => {
+                    let feed = n.feed();
+                    let (stop2, done2) = (stop.clone(), done.clone());
+                    let mut more = more;
+                    std::thread::spawn(move || {
+                        while !stop2.load(Ordering::Relaxed) {
+                            if feed.ahead_s() < STREAM_QUEUE as f64 {
+                                match more() {
+                                    Some(b) => feed.append(b),
+                                    None => break,
+                                }
+                            } else {
+                                std::thread::sleep(std::time::Duration::from_millis(50));
+                            }
+                        }
+                        done2.store(true, Ordering::Relaxed);
+                    });
+                    self.native = Some(n);
+                    self.stream_stop = stop;
+                    self.stream_done = done;
+                    self.playing = true;
+                    self.start_pos = offset;
+                    self.start_instant = Instant::now();
+                }
+                Err(e) => self.last_error = Some(e),
+            }
+        }
+    }
+
     fn stop_keep_pos(&mut self) {
+        self.stream_stop.store(true, std::sync::atomic::Ordering::Relaxed);
         #[cfg(target_os = "linux")]
         if let Some(mut c) = self.child.take() {
             let _ = c.kill();
@@ -179,7 +302,7 @@ impl Player {
             }
         }
         #[cfg(not(target_os = "linux"))]
-        if self.native.as_ref().map(|n| n.finished()).unwrap_or(false) {
+        if self.stream_done.load(std::sync::atomic::Ordering::Relaxed) && self.native.as_ref().map(|n| n.finished()).unwrap_or(false) {
             self.native = None;
             self.playing = false;
             self.paused_pos = 0.0;
@@ -208,6 +331,24 @@ mod native {
         ch: usize,
         pos: f64,
         step: f64,
+    }
+
+    pub struct Feed {
+        state: Arc<Mutex<State>>,
+        src_sr: f64,
+    }
+
+    impl Feed {
+        /// Seconds of sound ready and not played yet.
+        pub fn ahead_s(&self) -> f64 {
+            self.state.lock().map(|s| (s.buf.len() / s.ch) as f64 - s.pos).unwrap_or(0.0).max(0.0) / self.src_sr
+        }
+
+        pub fn append(&self, block: Vec<f32>) {
+            if let Ok(mut s) = self.state.lock() {
+                s.buf.extend_from_slice(&block);
+            }
+        }
     }
 
     pub struct Native {
@@ -291,6 +432,11 @@ mod native {
             .map_err(|e| e.to_string())?;
             stream.play().map_err(|e| e.to_string())?;
             Ok(Native { _stream: stream, state, src_sr: sr as f64 })
+        }
+
+        /// A handle to add more sound at the end while it plays (streaming).
+        pub fn feed(&self) -> Feed {
+            Feed { state: self.state.clone(), src_sr: self.src_sr }
         }
 
         pub fn finished(&self) -> bool {

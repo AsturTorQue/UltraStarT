@@ -129,6 +129,13 @@ impl Timbre {
     }
 }
 
+/// Playing a song little by little: the first block, the next ones, and how far ahead of the
+/// cursor they are kept ready.
+/// The next ones are one second each, prepared on their own thread (see Player::play_stream).
+const STREAM_WHOLE_UP_TO_S: f64 = 300.0;
+const STREAM_FIRST_S: f64 = 8.0;
+const STREAM_BLOCK_S: f64 = 1.0;
+
 /// Many UltraStar files use a #BPM that is 2, 4 or 8 times the real tempo, so the notes can be
 /// placed more finely. The metronome brings it back to a tempo people can follow (up to 200 per
 /// minute): returns how many UltraStar beats go between clicks and the clicks per minute.
@@ -175,23 +182,43 @@ struct Layers {
 
 const ALL_LAYERS: Layers = Layers { song: true, tones: true, click: true };
 
-impl App {
-    fn mix_sr(&self) -> u32 {
-        self.audio.as_ref().map(|a| a.sr).unwrap_or(22050)
+/// A copy of everything needed to mix the song (audio, notes and volumes), so playback can be
+/// prepared on its own thread while the screen keeps drawing.
+pub(crate) struct Mix {
+    sr: u32,
+    ch: usize,
+    stereo_split: bool,
+    tracks: Vec<(Arc<AudioData>, f32)>,
+    notes: Vec<Note>,
+    bpm: f64,
+    gap_ms: f64,
+    vol_notes: f32,
+    tone_octave: i32,
+    timbre: Timbre,
+    vol_click: f32,
+}
+
+impl Mix {
+    fn beat_to_sec(&self, beat: f64) -> f64 {
+        self.gap_ms / 1000.0 + beat * 15.0 / self.bpm.max(1.0)
     }
 
-    fn mix_channels(&self) -> u16 {
-        if self.stereo_split {
-            2
-        } else {
-            1
-        }
+    fn sec_to_beat(&self, sec: f64) -> f64 {
+        (sec - self.gap_ms / 1000.0) / (15.0 / self.bpm.max(1.0))
     }
 
-    /// Render `t0..t1` seconds of the chosen layers. `only` limits the tones to some notes.
-    fn render(&self, t0: f64, t1: f64, layers: Layers, only: Option<&[usize]>) -> Vec<f32> {
-        let sr = self.mix_sr();
-        let ch = self.mix_channels() as usize;
+    /// Exactly `n` frames starting at frame `f0`, so consecutive blocks join without gaps.
+    pub(crate) fn render_frames(&self, f0: usize, n: usize) -> Vec<f32> {
+        let sr = self.sr as f64;
+        let mut b = self.render(f0 as f64 / sr, (f0 + n) as f64 / sr);
+        b.resize(n * self.ch, 0.0);
+        b
+    }
+
+    /// Mix `t0..t1` seconds.
+    fn render(&self, t0: f64, t1: f64) -> Vec<f32> {
+        let sr = self.sr;
+        let ch = self.ch;
         let frames = ((t1 - t0).max(0.0) * sr as f64) as usize;
         let mut out = vec![0.0f32; frames * ch];
         // layer → channel: the song on the left and the tones on the right when split
@@ -202,31 +229,9 @@ impl App {
                 out[f * 2 + side] += v;
             }
         };
-        if layers.song {
-            let mut tracks: Vec<(&AudioData, f32)> = vec![];
-            if let Some(a) = &self.audio {
-                if !self.listen_vocal && self.vol_audio > 0.0 {
-                    tracks.push((a, self.vol_audio));
-                }
-            }
-            if let Some(v) = &self.vocal {
-                let g = if self.listen_vocal && self.vol_voice <= 0.0 { self.vol_audio } else { self.vol_voice };
-                if g > 0.0 {
-                    tracks.push((v, g));
-                }
-            }
-            if let Some(b) = &self.backing {
-                if self.vol_backing > 0.0 {
-                    tracks.push((b, self.vol_backing));
-                }
-            }
-            // karaoke: only the music, the voice taken out
-            if self.karaoke {
-                if let Some(i) = &self.instrumental {
-                    tracks = vec![(i.as_ref(), self.vol_audio.max(0.05))];
-                }
-            }
-            for (a, g) in tracks {
+        {
+            for (a, g) in &self.tracks {
+                let (a, g) = (a.as_ref(), *g);
                 let ratio = a.sr as f64 / sr as f64;
                 let base = t0 * a.sr as f64;
                 for f in 0..frames {
@@ -245,18 +250,10 @@ impl App {
                 }
             }
         }
-        if layers.tones && self.vol_notes > 0.0 {
-            let list: Vec<usize> = match only {
-                Some(v) => v.to_vec(),
-                None => (0..self.song.notes.len()).collect(),
-            };
-            for i in list {
-                let Some(note) = self.song.notes.get(i) else { continue };
-                if note.kind == NoteKind::Freestyle && only.is_none() {
-                    continue;
-                }
-                let a = self.song.beat_to_sec(note.start as f64);
-                let b = self.song.beat_to_sec(note.end() as f64);
+        if self.vol_notes > 0.0 {
+            for note in &self.notes {
+                let a = self.beat_to_sec(note.start as f64);
+                let b = self.beat_to_sec(note.end() as f64);
                 if b <= t0 || a >= t1 {
                     continue;
                 }
@@ -282,26 +279,32 @@ impl App {
                 }
             }
         }
-        if layers.click && self.vol_click > 0.0 {
-            let (step, _) = metronome_step(self.song.bpm);
-            let mut b = (self.song.sec_to_beat(t0) / step).floor() * step;
+        if self.vol_click > 0.0 {
+            let (step, _) = metronome_step(self.bpm);
+            let mut b = (self.sec_to_beat(t0) / step).floor() * step;
             loop {
-                let tb = self.song.beat_to_sec(b);
+                let tb = self.beat_to_sec(b);
                 if tb > t1 {
                     break;
                 }
-                if tb >= t0 {
-                    let s0 = ((tb - t0) * sr as f64) as usize;
+                // a click that began just before t0 is finished here (playback goes in pieces)
+                if tb >= t0 - 0.03 {
+                    let s0 = ((tb - t0) * sr as f64).round() as isize;
                     let f = if (b / step).round() as i64 % 4 == 0 { 1500.0 } else { 1000.0 };
                     for k in 0..(0.03 * sr as f64) as usize {
-                        if s0 + k >= frames {
+                        let fi = s0 + k as isize;
+                        if fi < 0 {
+                            continue;
+                        }
+                        let fi = fi as usize;
+                        if fi >= frames {
                             break;
                         }
                         let tt = k as f64 / sr as f64;
                         let v = ((2.0 * std::f64::consts::PI * f * tt).sin() * (-tt * 150.0).exp()) as f32 * self.vol_click * 0.6;
-                        add(&mut out, s0 + k, 0, v);
+                        add(&mut out, fi, 0, v);
                         if ch == 2 {
-                            add(&mut out, s0 + k, 1, v);
+                            add(&mut out, fi, 1, v);
                         }
                     }
                 }
@@ -311,11 +314,112 @@ impl App {
         out
     }
 
+}
+
+impl App {
+    fn mix_sr(&self) -> u32 {
+        self.audio.as_ref().map(|a| a.sr).unwrap_or(22050)
+    }
+
+    fn mix_channels(&self) -> u16 {
+        if self.stereo_split {
+            2
+        } else {
+            1
+        }
+    }
+
+    /// Everything needed to mix the song, copied so it can be mixed on another thread.
+    fn mix_snapshot(&self, layers: Layers, only: Option<&[usize]>) -> Mix {
+        let mut tracks: Vec<(Arc<AudioData>, f32)> = vec![];
+        if layers.song {
+            if let Some(a) = &self.audio {
+                if !self.listen_vocal && self.vol_audio > 0.0 {
+                    tracks.push((a.clone(), self.vol_audio));
+                }
+            }
+            if let Some(v) = &self.vocal {
+                let g = if self.listen_vocal && self.vol_voice <= 0.0 { self.vol_audio } else { self.vol_voice };
+                if g > 0.0 {
+                    tracks.push((v.clone(), g));
+                }
+            }
+            if let Some(b) = &self.backing {
+                if self.vol_backing > 0.0 {
+                    tracks.push((b.clone(), self.vol_backing));
+                }
+            }
+            // karaoke: only the music, the voice taken out
+            if self.karaoke {
+                if let Some(i) = &self.instrumental {
+                    tracks = vec![(i.clone(), self.vol_audio.max(0.05))];
+                }
+            }
+        }
+        let mut notes = vec![];
+        if layers.tones && self.vol_notes > 0.0 {
+            let list: Vec<usize> = match only {
+                Some(v) => v.to_vec(),
+                None => (0..self.song.notes.len()).collect(),
+            };
+            for i in list {
+                let Some(note) = self.song.notes.get(i) else { continue };
+                if note.kind == NoteKind::Freestyle && only.is_none() {
+                    continue;
+                }
+                notes.push(note.clone());
+            }
+        }
+        Mix {
+            sr: self.mix_sr(),
+            ch: self.mix_channels() as usize,
+            stereo_split: self.stereo_split,
+            tracks,
+            notes,
+            bpm: self.song.bpm,
+            gap_ms: self.song.gap,
+            vol_notes: self.vol_notes,
+            tone_octave: self.tone_octave,
+            timbre: self.timbre,
+            vol_click: if layers.click { self.vol_click } else { 0.0 },
+        }
+    }
+
+    /// Render `t0..t1` seconds of the chosen layers. `only` limits the tones to some notes.
+    fn render(&self, t0: f64, t1: f64, layers: Layers, only: Option<&[usize]>) -> Vec<f32> {
+        self.mix_snapshot(layers, only).render(t0, t1)
+    }
+
     /// Normal playback of the whole song from the playhead.
     pub(super) fn play_song(&mut self, from: f64) {
         self.audition = None;
-        let buf = self.render(0.0, self.duration().max(1.0), ALL_LAYERS, None);
-        self.player.play_buf(buf, self.mix_sr(), self.mix_channels(), from, 0.0);
+        let dur = self.duration().max(1.0);
+        let sr = self.mix_sr();
+        if (self.player.speed - 1.0).abs() > 0.01 {
+            // other speeds stretch a piece of the song from here (see Player::play_buf)
+            let secs = (360.0 * self.player.speed).min(90.0 * self.player.speed.max(1.0));
+            let buf = self.render(from, (from + secs).min(dur), ALL_LAYERS, None);
+            self.player.play_buf(buf, sr, self.mix_channels(), 0.0, from);
+        } else {
+            // songs up to 5 minutes are prepared whole (it's instant); longer ones start with a
+            // short block and the rest is prepared on another thread while it plays
+            let f0 = (from.max(0.0) * sr as f64) as usize;
+            let end = (dur * sr as f64) as usize + sr as usize / 2;
+            let first = if dur <= STREAM_WHOLE_UP_TO_S { end.saturating_sub(f0) } else { (STREAM_FIRST_S * sr as f64) as usize };
+            let mix = self.mix_snapshot(ALL_LAYERS, None);
+            let block = mix.render_frames(f0, first);
+            let mut next = f0 + first;
+            let n = (STREAM_BLOCK_S * sr as f64) as usize;
+            let more = Box::new(move || {
+                if next >= end {
+                    return None;
+                }
+                let b = mix.render_frames(next, n);
+                next += n;
+                Some(b)
+            });
+            self.player.play_stream(block, sr, self.mix_channels(), f0 as f64 / sr as f64, more);
+        }
         if let Some(e) = &self.player.last_error {
             self.status = e.clone();
         }
@@ -787,6 +891,38 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playing_in_pieces_sounds_the_same_as_whole() {
+        let sr = 8000u32;
+        let mono: Vec<f32> = (0..sr as usize * 6).map(|i| ((i as f32) * 0.01).sin() * 0.5).collect();
+        let audio = Arc::new(AudioData::from_channels(sr, vec![mono], None));
+        let mix = Mix {
+            sr,
+            ch: 1,
+            stereo_split: false,
+            tracks: vec![(audio, 0.8)],
+            notes: vec![Note::new(3, 30, 2, "la"), Note::new(40, 7, -3, "lo")],
+            bpm: 120.0,
+            gap_ms: 250.0,
+            vol_notes: 0.7,
+            tone_octave: 0,
+            timbre: Timbre::Organ,
+            vol_click: 0.6,
+        };
+        let total = sr as usize * 5;
+        let whole = mix.render_frames(0, total);
+        let mut pieces = mix.render_frames(0, 1234);
+        let mut next = 1234;
+        while next < total {
+            pieces.extend(mix.render_frames(next, sr as usize));
+            next += sr as usize;
+        }
+        pieces.truncate(total);
+        assert_eq!(whole.len(), pieces.len());
+        let worst = whole.iter().zip(&pieces).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(worst < 1e-4, "pieces differ by {worst}");
+    }
 
     #[test]
     fn metronome_keeps_a_normal_tempo_with_doubled_bpm() {

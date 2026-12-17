@@ -174,6 +174,18 @@ pub fn install_ai_tools(log: &Log, progress: &Progress) -> Result<(), String> {
     }
 }
 
+/// Install (or update) only Demucs.
+pub fn install_demucs(log: &Log, progress: &Progress) -> Result<(), String> {
+    pip_install(&["demucs", "torch<2.9", "torchaudio<2.9", "soundfile"], log, progress)?;
+    find_tool("demucs").map(|_| push_log(log, t("✔ Listo: Demucs instalado"))).ok_or_else(|| t("La instalación terminó pero no se encuentran los programas").to_string())
+}
+
+/// Install (or update) only Whisper.
+pub fn install_whisper(log: &Log, progress: &Progress) -> Result<(), String> {
+    pip_install(&["openai-whisper", "torch<2.9", "torchaudio<2.9"], log, progress)?;
+    find_tool("whisper").map(|_| push_log(log, t("✔ Listo: Whisper instalado"))).ok_or_else(|| t("La instalación terminó pero no se encuentran los programas").to_string())
+}
+
 /// Install only the lead / backing vocals separator.
 pub fn install_karaoke(log: &Log, progress: &Progress) -> Result<(), String> {
     pip_install(&KARAOKE_PACKAGES, log, progress)?;
@@ -293,28 +305,108 @@ with open(out, 'w') as f:
         f.write('%.2f %.3f\n' % (a, b))
 "#;
 
-/// Run CREPE on a mono voice; `model` is "tiny" (fast) or "full" (most accurate).
-pub fn crepe(mono: &[f32], sr: u32, model: &str, log: &Log, progress: &Progress) -> Result<CrepePitch, String> {
-    if !has_crepe() {
-        return Err(t("CREPE no está instalado. Instálalo en Herramientas → Herramientas de IA.").to_string());
+// ---------------------------------------------------------------- RMVPE
+
+/// RMVPE lives in its own small environment (ONNX, no PyTorch), with its model next to it.
+fn rmvpe_dir() -> PathBuf {
+    data_dir().join("rmvpe")
+}
+
+fn rmvpe_python() -> PathBuf {
+    if cfg!(windows) {
+        rmvpe_dir().join("Scripts").join("python.exe")
+    } else {
+        rmvpe_dir().join("bin").join("python")
     }
-    let dir = work_dir("crepe");
+}
+
+fn rmvpe_model() -> PathBuf {
+    rmvpe_dir().join("rmvpe.onnx")
+}
+
+/// RMVPE is installed and its model downloaded.
+pub fn has_rmvpe() -> bool {
+    rmvpe_python().is_file() && std::fs::metadata(rmvpe_model()).map(|m| m.len() > 100_000_000).unwrap_or(false)
+}
+
+/// Install RMVPE (rmvpe-onnx) and download its model (about 360 MB).
+pub fn install_rmvpe(log: &Log, progress: &Progress) -> Result<(), String> {
+    pip_install_in(&rmvpe_dir(), &["rmvpe-onnx", "soundfile"], log, progress)?;
+    push_log(log, t("Descargando el modelo de RMVPE (unos 360 MB)…"));
+    let mut c = Command::new(rmvpe_python());
+    c.arg("-c").arg("import sys; from rmvpe_onnx import RMVPE; RMVPE(model_path=sys.argv[1], device='cpu'); print('ok')").arg(rmvpe_model());
+    run_streaming(c, log, None).map_err(|e| tf("La instalación falló: {}", &[e]))?;
+    if !has_rmvpe() {
+        return Err(t("La instalación terminó pero no se encuentran los programas").to_string());
+    }
+    push_log(log, t("✔ Listo: RMVPE instalado"));
+    Ok(())
+}
+
+const RMVPE_SCRIPT: &str = r#"
+import sys, numpy as np, soundfile as sf
+from rmvpe_onnx import RMVPE
+wav, out, model = sys.argv[1], sys.argv[2], sys.argv[3]
+audio, sr = sf.read(wav, dtype='float32', always_2d=True)
+audio = audio.mean(axis=1)
+r = RMVPE(model_path=model)
+hop = sr // 100
+chunk = sr * 20
+ctx = sr
+n = len(audio)
+total = (n + hop - 1) // hop
+f0, conf = [], []
+pos = 0
+while pos < n:
+    a = max(0, pos - ctx)
+    piece = audio[a:min(n, pos + chunk + ctx)]
+    _, f, c, _ = r.predict(piece, sr)
+    skip = (pos - a) // hop
+    k = min(chunk // hop, total - pos // hop)
+    f0.append(np.asarray(f)[skip:skip + k]); conf.append(np.asarray(c)[skip:skip + k])
+    pos += chunk
+    print('%d%%' % min(100, pos * 100 // max(n, 1)), flush=True)
+f = np.concatenate(f0); c = np.concatenate(conf)
+# RMVPE is very sure on voice (0.9) and ~0 elsewhere: soft voices from 0.3 count as voiced
+c = np.clip(c * 1.5, 0.0, 1.0)
+with open(out, 'w') as fh:
+    for a, b in zip(f, c):
+        fh.write('%.2f %.3f\n' % (a, b))
+"#;
+
+/// Find the pitch with an AI: "tiny" / "full" (CREPE models) or "rmvpe".
+/// Both give the same thing: Hz and how sure, every 10 ms.
+pub fn pitch_ai(mono: &[f32], sr: u32, engine: &str, log: &Log, progress: &Progress) -> Result<CrepePitch, String> {
+    let rmvpe = engine == "rmvpe";
+    let name = if rmvpe { "RMVPE" } else { "CREPE" };
+    if !(if rmvpe { has_rmvpe() } else { has_crepe() }) {
+        return Err(tf("{} no está instalado. Instálalo en Herramientas → Herramientas de IA local y dependencias.", &[name.to_string()]));
+    }
+    let dir = work_dir(if rmvpe { "rmvpe" } else { "crepe" });
     let wav = dir.join("voz.wav");
     let out = dir.join("tono.txt");
-    let script = dir.join("crepe_tono.py");
-    // CREPE works at 16 kHz: send it that, it's much smaller
+    let script = dir.join("tono.py");
+    // both work at 16 kHz: send them that, it's much smaller
     let x = crate::analysis::resample_to(mono, sr, 16000);
     crate::audio::write_wav(&wav, &x, 16000).map_err(|e| e.to_string())?;
-    std::fs::write(&script, CREPE_SCRIPT).map_err(|e| e.to_string())?;
-    let mut c = Command::new(venv_python());
-    c.arg(&script).arg(&wav).arg(&out).arg(model);
-    push_log(log, &tf("Detectando el tono con CREPE ({})…", &[model.to_string()]));
-    run_streaming_with(c, log, Some((progress, 0.0, 1.0)), &parse_percent, false).map_err(|e| tf("CREPE falló: {}", &[e]))?;
-    let txt = std::fs::read_to_string(&out).map_err(|e| tf("No se encontró el resultado de CREPE: {}", &[e.to_string()]))?;
+    std::fs::write(&script, if rmvpe { RMVPE_SCRIPT } else { CREPE_SCRIPT }).map_err(|e| e.to_string())?;
+    let c = if rmvpe {
+        let mut c = Command::new(rmvpe_python());
+        c.arg(&script).arg(&wav).arg(&out).arg(rmvpe_model());
+        c
+    } else {
+        let mut c = Command::new(venv_python());
+        c.arg(&script).arg(&wav).arg(&out).arg(engine);
+        c
+    };
+    let what = if rmvpe { name.to_string() } else { format!("{name} {engine}") };
+    push_log(log, &tf("Detectando el tono con {}…", &[what]));
+    run_streaming_with(c, log, Some((progress, 0.0, 1.0)), &parse_percent, false).map_err(|e| tf("{} falló: {}", &[name.to_string(), e]))?;
+    let txt = std::fs::read_to_string(&out).map_err(|e| tf("No se encontró el resultado de {}: {}", &[name.to_string(), e.to_string()]))?;
     let _ = std::fs::remove_dir_all(&dir);
     let res = parse_crepe(&txt);
     if res.hz.is_empty() {
-        return Err(t("CREPE no devolvió ningún tono").to_string());
+        return Err(tf("{} no devolvió ningún tono", &[name.to_string()]));
     }
     Ok(res)
 }
@@ -368,6 +460,47 @@ fn add_ffmpeg_to_path(cmd: &mut Command) {
             cmd.env("PATH", joined);
         }
     }
+}
+
+/// AI models to isolate the voice: Demucs, or RoFormer models run with audio-separator (the
+/// newest ones: cleaner voice, fewer leftovers of the instruments, a bit slower).
+pub const VOCAL_MODELS: [(&str, &str); 5] = [
+    ("htdemucs", "Demucs — Equilibrado"),
+    ("htdemucs_ft", "Demucs — Mejor calidad (4× más lento)"),
+    ("mdx_extra", "Demucs — Alternativo"),
+    ("vocals_mel_band_roformer.ckpt", "RoFormer — La voz más limpia (recomendado)"),
+    ("mel_band_roformer_kim_ft_unwa.ckpt", "RoFormer — Alternativo (Kim FT)"),
+];
+
+/// RoFormer models run with audio-separator; the rest with Demucs.
+pub fn is_roformer(model: &str) -> bool {
+    model.ends_with(".ckpt")
+}
+
+/// Friendly name of a model to isolate the voice.
+pub fn vocal_model_name(model: &str) -> &'static str {
+    VOCAL_MODELS.iter().find(|m| m.0 == model).map(|m| t(m.1)).unwrap_or("Demucs")
+}
+
+/// Isolate the voice with a RoFormer model. Returns (voice, music).
+pub fn roformer(audio: &Path, model: &str, log: &Log, progress: &Progress) -> Result<(PathBuf, Option<PathBuf>), String> {
+    let exe = find_tool("audio-separator").ok_or_else(|| t("El separador con IA (audio-separator) no está instalado").to_string())?;
+    let out = work_dir("voz-ia");
+    let _ = std::fs::remove_dir_all(&out);
+    let _ = std::fs::create_dir_all(&out);
+    let models = data_dir().join("separator-models");
+    let mut cmd = Command::new(exe);
+    cmd.arg(audio).args(["-m", model, "--output_format", "WAV", "--model_file_dir"]).arg(&models).arg("--output_dir").arg(&out);
+    push_log(log, &tf("Aislando la voz con {} (la primera vez se descarga el modelo)…", &[model.to_string()]));
+    run_streaming(cmd, log, Some((progress, 0.05, 0.97))).map_err(|e| tf("La separación con RoFormer falló: {}", &[e]))?;
+    let find = |tags: &[&str]| {
+        std::fs::read_dir(&out).ok()?.flatten().map(|e| e.path()).find(|p| {
+            let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            tags.iter().any(|t| n.contains(t))
+        })
+    };
+    let voice = find(&["(vocals)"]).ok_or_else(|| t("El separador no produjo la voz").to_string())?;
+    Ok((voice, find(&["(instrumental)", "(other)"])))
 }
 
 /// AI models that separate the lead voice from backing vocals / choirs.
@@ -465,7 +598,7 @@ pub fn whisper(audio: &Path, model: &str, lang: &str, x: bool, log: &Log, progre
             // Whisper invents these on music or silence
             let no_speech = s["no_speech_prob"].as_f64().unwrap_or(0.0);
             if is_whisper_hallucination(&tx) || (no_speech > 0.8 && s["avg_logprob"].as_f64().unwrap_or(0.0) < -1.0) {
-                push_log(log, &tf("Descartado (Whisper lo inventa a veces): {}", &[tx.clone()]));
+                push_log(log, &tf("Descartado (Whisper lo inventa a veces): {}", std::slice::from_ref(&tx)));
                 continue;
             }
             if !tx.is_empty() {
@@ -549,7 +682,7 @@ pub fn install_ytdlp(log: &Log, progress: &Progress) -> Result<(), String> {
         "yt-dlp_linux"
     };
     let url = format!("https://github.com/yt-dlp/yt-dlp/releases/latest/download/{asset}");
-    push_log(log, &tf("Descargando yt-dlp desde {}", &[url.clone()]));
+    push_log(log, &tf("Descargando yt-dlp desde {}", std::slice::from_ref(&url)));
     progress.set(0.1);
     let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
     c.args(["-L", "--fail", "-o"]).arg(&dest).arg(&url);
@@ -675,7 +808,7 @@ pub fn yt_info(url: &str) -> Result<YtInfo, String> {
     let out = c.output().map_err(|e| e.to_string())?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(yt_hint(err.lines().filter(|l| l.contains("ERROR")).last().unwrap_or("yt-dlp").to_string()));
+        return Err(yt_hint(err.lines().rfind(|l| l.contains("ERROR")).unwrap_or("yt-dlp").to_string()));
     }
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
     let s = |k: &str| v[k].as_str().unwrap_or("").trim().to_string();
@@ -1179,14 +1312,14 @@ pub fn convert_video(src: &Path, vc: VCodec, container: Container, dir: &Path, b
     let tmp = dir.join(format!("{base} [VIDEO].tmp.{ext}"));
     let same_codec = info.video.as_deref() == Some(want_codec.as_str());
     if same_codec && src_ext == ext && info.audio.is_none() {
-        push_log(log, &tf("El vídeo ya está en {}: no hace falta convertirlo.", &[label.clone()]));
+        push_log(log, &tf("El vídeo ya está en {}: no hace falta convertirlo.", std::slice::from_ref(&label)));
         if out != src {
             std::fs::rename(src, &out).map_err(|e| e.to_string())?;
         }
         return Ok(out);
     }
     if same_codec {
-        push_log(log, &tf("Cambiando el contenedor del vídeo a .{} (sin perder calidad)…", &[ext.clone()]));
+        push_log(log, &tf("Cambiando el contenedor del vídeo a .{} (sin perder calidad)…", std::slice::from_ref(&ext)));
         ffmpeg_run(&ffmpeg, src, &["-map", "0:v:0", "-c:v", "copy", "-an"], &tmp, info.duration, log, progress)?;
     } else {
         let enc = ffmpeg_encoders(&ffmpeg);
@@ -1261,7 +1394,7 @@ pub fn install_ffmpeg(log: &Log, progress: &Progress) -> Result<(), String> {
     let n = urls.len() as f32;
     for (i, url) in urls.iter().enumerate() {
         let file = dl.join(url.rsplit('/').next().unwrap_or("ffmpeg.zip"));
-        push_log(log, &tf("Descargando ffmpeg desde {}", &[url.clone()]));
+        push_log(log, &tf("Descargando ffmpeg desde {}", std::slice::from_ref(url)));
         let a = 0.05 + 0.8 * i as f32 / n;
         let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
         c.args(["-L", "--fail", "-o"]).arg(&file).arg(url);

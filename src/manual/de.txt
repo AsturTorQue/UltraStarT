@@ -3,7 +3,7 @@ UltraStarT macht aus einem Lied (Audio oder Video) ein Karaoke-Lied für UltraSt
 Ein UltraStar-Lied ist ein Ordner mit einer Textdatei (.txt), die angibt, welche Note wann und mit welcher Silbe gesungen wird – dazu Audio, Cover und auf Wunsch das Video.
 Musikkenntnisse sind nicht nötig: Die App hört die Stimme, findet Noten und Rhythmus, erkennt den Text und zeigt dir, was du prüfen solltest.
 UltraStarT ist ein unabhängiges, freies und kostenloses Projekt (MIT-Lizenz): Es steht in keiner Verbindung zu UltraStar Deluxe, Vocaluxe oder Performous. Beachte das Urheberrecht der Musik, Texte und Videos, die du verwendest. Mehr unter Ansicht → Über UltraStarT.
-Oben gibt es zwei Modi: «Einfach» zeigt nur das Nötigste, «Erweitert» alle Werkzeuge. Du kannst jederzeit wechseln.
+Unter «⚙ Einstellungen» (oben, oder Strg+,) wählst du Sprache, Farben, Größe der Oberfläche (auch Strg + und Strg −) und den Modus: «Einfach» zeigt nur das Nötigste, «Erweitert» alle Werkzeuge. Änderungen werden automatisch gespeichert.
 
 # In 3 Schritten loslegen
 - 1. Erstelle auf dem Startbildschirm ein Projekt: «Neu aus einer Datei» oder «Neu von YouTube».
@@ -171,7 +171,7 @@ Alles wird im Ordner der App installiert, ohne Administratorrechte.
 - KI-Werkzeuge (Demucs, Whisper und der Chor-Trenner): mehrere GB.
 - yt-dlp: zum Herunterladen von YouTube (etwa 35 MB).
 - ffmpeg: zum Umwandeln von Video und Audio (etwa 80 MB).
-- Zusätzliche KI (optional, unter Werkzeuge → KI-Werkzeuge): CREPE erkennt die Tonhöhe der Stimme mit KI, genauer bei Begleitmusik; wähle es in Schritt 2 unter „Tonhöhenerkennung“ (tiny ist schnell, full am genauesten). WhisperX erkennt den Text mit dem genauen Zeitpunkt jedes Wortes; aktiviere es in Schritt 3 mit „WhisperX verwenden“.
+- Zusätzliche KI (optional, unter Werkzeuge → KI-Werkzeuge): CREPE erkennt die Tonhöhe der Stimme mit KI, genauer bei Begleitmusik; wähle es in Schritt 2 unter „Tonhöhenerkennung“ (tiny ist schnell, full am genauesten). RMVPE macht dasselbe mit einer auf Gesang trainierten KI und trifft gesungene Stimmen meist besser. WhisperX erkennt den Text mit dem genauen Zeitpunkt jedes Wortes; aktiviere es in Schritt 3 mit „WhisperX verwenden“.
 
 # Häufige Probleme
 - Kein Ton: prüfe die Lautstärke «Lied» unten oder im Mischfenster.

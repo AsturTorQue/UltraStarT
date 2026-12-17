@@ -446,58 +446,6 @@ impl Song {
         Ok(song)
     }
 
-    /// Problems worth showing to the person.
-    pub fn validate(&self) -> Vec<String> {
-        let mut w = vec![];
-        if self.title.trim().is_empty() {
-            w.push(t("Falta el título").into());
-        }
-        if self.artist.trim().is_empty() {
-            w.push(t("Falta el artista").into());
-        }
-        if self.audio_file.trim().is_empty() {
-            w.push(t("No hay archivo de audio asignado").into());
-        }
-        if self.notes.is_empty() {
-            w.push(t("La canción no tiene notas").into());
-        }
-        let mut overlaps = 0;
-        let mut empty = 0;
-        let mut neg = 0;
-        for p in 0..2u8 {
-            let mut v: Vec<&Note> = self.notes.iter().filter(|n| n.player == p).collect();
-            v.sort_by_key(|n| n.start);
-            for w2 in v.windows(2) {
-                if w2[0].end() > w2[1].start {
-                    overlaps += 1;
-                }
-            }
-        }
-        for n in &self.notes {
-            if n.text.trim().is_empty() {
-                empty += 1;
-            }
-            if n.start < 0 {
-                neg += 1;
-            }
-        }
-        if overlaps > 0 {
-            w.push(tf("{} notas se solapan", &[(overlaps).to_string()]));
-        }
-        if empty > 0 {
-            w.push(tf("{} notas sin texto", &[(empty).to_string()]));
-        }
-        if neg > 0 {
-            w.push(tf("{} notas antes del inicio (GAP)", &[(neg).to_string()]));
-        }
-        for (i, l) in self.lines(0).iter().enumerate() {
-            if l.len() > 20 {
-                w.push(tf("La frase {} es muy larga ({} notas)", &[(i + 1).to_string(), (l.len()).to_string()]));
-                break;
-            }
-        }
-        w
-    }
 }
 
 // ---------------------------------------------------------------- syllables
@@ -642,9 +590,10 @@ fn split_english(word: &str) -> Vec<String> {
         let last = *nuclei.last().unwrap();
         if last.0 == n - 1 && lower[n - 1] == 'e' && n >= 3 && !(lower[n - 2] == 'l' && !isv(n - 3)) {
             nuclei.pop();
-        } else if n >= 3 && last.0 == n - 2 && &lower[n - 2..] == ['e', 's'] && !"scxzgh".contains(lower[n - 3]) {
-            nuclei.pop();
-        } else if n >= 3 && last.0 == n - 2 && &lower[n - 2..] == ['e', 'd'] && !"td".contains(lower[n - 3]) {
+        } else if n >= 3
+            && last.0 == n - 2
+            && ((lower[n - 2..] == ['e', 's'] && !"scxzgh".contains(lower[n - 3])) || (lower[n - 2..] == ['e', 'd'] && !"td".contains(lower[n - 3])))
+        {
             nuclei.pop();
         }
     }
@@ -792,7 +741,7 @@ pub fn lyrics_from_notes(song: &Song, player: u8) -> String {
                 s.push('-');
             }
         }
-        out.push_str(s.trim_end_matches(|c| c == ' ' || c == '-'));
+        out.push_str(s.trim_end_matches([' ', '-']));
         out.push('\n');
     }
     out.replace("- ", " ")

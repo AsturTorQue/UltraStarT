@@ -232,7 +232,7 @@ impl App {
                                 let d = d - med;
                                 let when = if d > 0.0 { tf("{} s tarde", &[format!("{:.2}", d)]) } else { tf("{} s antes", &[format!("{:.2}", -d)]) };
                                 ui.label(RichText::new(when).color(GOLD));
-                                ui.label(RichText::new(tf("se oye «{}»", &[h.clone()])).color(dim));
+                                ui.label(RichText::new(tf("se oye «{}»", std::slice::from_ref(h))).color(dim));
                             }
                             None => {
                                 ui.label(RichText::new(t("no se oye aquí")).color(Color32::from_rgb(240, 100, 90)));

@@ -227,7 +227,7 @@ impl App {
             let gap = b.start - a.end();
             let no_syllable = b.text.trim().is_empty() || b.text.trim() == "~";
             let close_pitch = a.pitch == b.pitch || ((a.pitch - b.pitch).abs() == 1 && a.len <= 2 && b.len <= 2);
-            if in_scope && same_singer && !a.line_break_after && gap <= 1 && gap >= 0 && no_syllable && close_pitch && (a.len <= 4 || b.len <= 4) {
+            if in_scope && same_singer && !a.line_break_after && (0..=1).contains(&gap) && no_syllable && close_pitch && (a.len <= 4 || b.len <= 4) {
                 let pitch = if b.len > a.len { b.pitch } else { a.pitch };
                 let n = &mut self.song.notes[k];
                 n.len = b.end() - n.start;
@@ -447,11 +447,191 @@ impl App {
             painter.galley(egui::pos2(x + 2.0, wave.min.y + 2.0), g, col);
         }
     }
+
+    /// «🎯 Ajustar las palabras a la voz»: move each transcribed phrase to where the voice is
+    /// really singing (the voice heard in the audio, and the notes of the song).
+    pub(super) fn fit_words_to_voice(&mut self) {
+        if self.whisper_words.is_empty() {
+            return;
+        }
+        let dur = self.duration().max(self.whisper_words.last().map(|w| w.end).unwrap_or(0.0)) + 15.0;
+        let mut grid = vec![false; (dur / WORD_GRID_S) as usize + 1];
+        let mut have = false;
+        if let Some(tr) = self.pitch_track() {
+            for (k, m) in tr.midi.iter().enumerate() {
+                if !m.is_nan() {
+                    let t = analysis::FRAME_OFFSET_S + k as f64 * analysis::HOP_S;
+                    if let Some(g) = grid.get_mut((t / WORD_GRID_S) as usize) {
+                        *g = true;
+                        have = true;
+                    }
+                }
+            }
+        }
+        for n in self.song.notes.iter().filter(|n| n.player == self.active_player && n.kind != NoteKind::Freestyle) {
+            let (a, b) = (self.song.beat_to_sec(n.start as f64), self.song.beat_to_sec(n.end() as f64));
+            let (i0, i1) = ((a.max(0.0) / WORD_GRID_S) as usize, ((b.max(0.0) / WORD_GRID_S) as usize).min(grid.len()));
+            for g in grid.iter_mut().take(i1).skip(i0) {
+                *g = true;
+                have = true;
+            }
+        }
+        if !have {
+            // nothing to compare with yet: listen to the voice first
+            self.listen_voice(pitchcheck::PitchThen::Nothing, true);
+            self.status = t("Primero escucho la voz; cuando termine, pulsa otra vez «Ajustar las palabras a la voz».").into();
+            return;
+        }
+        let (words, moved) = align_words(&self.whisper_words, &grid);
+        self.words_before_fit = Some(std::mem::replace(&mut self.whisper_words, words));
+        if let Some(p) = &self.txt_path {
+            save_words(p, &self.whisper_words);
+        }
+        self.status = if moved == 0 { t("Las palabras ya estaban donde se canta: no hacía falta moverlas").into() } else { tf("Palabras ajustadas a la voz: {} frases movidas", &[moved.to_string()]) };
+    }
+
+    /// Put back the words as they were before «Ajustar las palabras a la voz».
+    pub(super) fn undo_fit_words(&mut self) {
+        if let Some(w) = self.words_before_fit.take() {
+            self.whisper_words = w;
+            if let Some(p) = &self.txt_path {
+                save_words(p, &self.whisper_words);
+            }
+            self.status = t("Palabras como estaban antes del ajuste").into();
+        }
+    }
+}
+
+/// Time step of the «is someone singing here?» grid used to fit the words.
+const WORD_GRID_S: f64 = 0.02;
+
+/// Move each phrase of `words` (split at line ends, pauses over 1.2 s and words stretched over
+/// more than 1.5 s) as a block, up to 12 s either way and stretched or squeezed a little, to where
+/// `voiced` (one value per WORD_GRID_S) says someone is singing; then nudge each word up to 0.6 s
+/// inside its phrase. Phrases keep their order. Returns the new words and how many phrases moved.
+pub(super) fn align_words(words: &[Word], voiced: &[bool]) -> (Vec<Word>, usize) {
+    let mut acc = vec![0u32; voiced.len() + 1];
+    for (i, v) in voiced.iter().enumerate() {
+        acc[i + 1] = acc[i] + *v as u32;
+    }
+    let cover = |t0: f64, t1: f64| -> f64 {
+        let a = ((t0 / WORD_GRID_S).max(0.0) as usize).min(voiced.len());
+        let b = ((t1 / WORD_GRID_S).max(0.0) as usize).min(voiced.len());
+        if b <= a {
+            return 0.0;
+        }
+        (acc[b] - acc[a]) as f64 / (b - a) as f64
+    };
+    // a word counts for its length, but long ones (Whisper often stretches a word over a pause)
+    // only for their first second
+    let span = |w: &Word| (w.end - w.start).clamp(0.05, 1.0);
+    let mut phrases: Vec<std::ops::Range<usize>> = vec![];
+    let mut start = 0;
+    for i in 0..words.len() {
+        let last = i + 1 == words.len();
+        if last || words[i].line_end || words[i + 1].start - words[i].end > 1.2 || words[i].end - words[i].start > 1.5 {
+            phrases.push(start..i + 1);
+            start = i + 1;
+        }
+    }
+    let mut out = words.to_vec();
+    let mut moved = 0;
+    let mut prev_end = f64::MIN;
+    const STRETCH: [f64; 13] = [0.7, 0.8, 0.9, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0];
+    for r in &phrases {
+        let ph = &words[r.clone()];
+        let p0 = ph[0].start;
+        // where each word goes with shift `s` and stretch `k`
+        let place = |w: &Word, s: f64, k: f64| p0 + s + (w.start - p0) * k;
+        let total: f64 = ph.iter().map(span).sum();
+        let score = |s: f64, k: f64| {
+            let fit = ph.iter().map(|w| span(w) * cover(place(w, s, k), place(w, s, k) + span(w))).sum::<f64>();
+            // singing just before the phrase that no word covers means the phrase starts too late
+            let a = (p0 + s - 3.0).max(prev_end);
+            let missed = if a < p0 + s { cover(a, p0 + s) * (p0 + s - a) } else { 0.0 };
+            fit - 0.5 * missed
+        };
+        let base = score(0.0, 1.0);
+        let (mut best_s, mut best_k, mut best) = (0.0, 1.0, base);
+        for k in STRETCH {
+            let penalty = 0.04 * k.ln().abs() * total;
+            let mut s = -12.0;
+            while s <= 12.0 {
+                // keep the order: never over the phrase before
+                if p0 + s >= prev_end + 0.05 && p0 + s >= 0.0 {
+                    let v = score(s, k) - 0.002 * s.abs() - penalty;
+                    if v > best {
+                        best = v;
+                        best_s = s;
+                        best_k = k;
+                    }
+                }
+                s += 0.05;
+            }
+        }
+        // only move it when it clearly fits better
+        if (best_s.abs() >= 0.1 || best_k != 1.0) && best - base > 0.15 * total {
+            moved += 1;
+        } else {
+            best_s = 0.0;
+            best_k = 1.0;
+        }
+        for i in r.clone() {
+            let w = &words[i];
+            let s0 = place(w, best_s, best_k);
+            let len = if best_k == 1.0 { w.end - w.start } else { (w.end - w.start).min(1.5) * best_k.min(1.5) };
+            out[i].start = s0;
+            out[i].end = s0 + len.max(0.05);
+        }
+        // a small nudge for each word, staying between its neighbours
+        for (k, i) in r.clone().enumerate() {
+            let lo = if k == 0 { prev_end.max(0.0) } else { out[i - 1].end };
+            let hi = if i + 1 < r.end { out[i + 1].start } else { f64::MAX };
+            let w = out[i].clone();
+            let ws = |d: f64| span(&w) * cover(w.start + d, w.start + d + span(&w));
+            let (mut bs, mut bv) = (0.0, ws(0.0));
+            let mut d = -0.6;
+            while d <= 0.6 {
+                if w.start + d >= lo && w.end + d <= hi {
+                    let v = ws(d) - 0.01 * d.abs();
+                    if v > bv + 0.02 {
+                        bv = v;
+                        bs = d;
+                    }
+                }
+                d += 0.02;
+            }
+            out[i].start += bs;
+            out[i].end += bs;
+        }
+        prev_end = out[r.end - 1].end;
+    }
+    (out, moved)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transcribed_phrases_move_to_where_the_voice_sings() {
+        // the voice sings 13.8–19 s and 25–28 s; the transcription put the first phrase at 4.8 s
+        let mut voiced = vec![false; (40.0 / WORD_GRID_S) as usize];
+        for (a, b) in [(13.8, 19.0), (25.0, 28.0)] {
+            for v in voiced.iter_mut().take((b / WORD_GRID_S) as usize).skip((a / WORD_GRID_S) as usize) {
+                *v = true;
+            }
+        }
+        let w = |text: &str, s: f64, e: f64, end: bool| Word { text: text.into(), start: s, end: e, line_end: end };
+        let words = vec![w("Como", 4.8, 5.1, false), w("un", 5.2, 5.4, false), w("ángel", 5.5, 6.5, false), w("cruel", 6.6, 9.9, true), w("viento", 25.1, 25.8, false), w("pasar", 26.0, 27.0, true)];
+        let (out, moved) = align_words(&words, &voiced);
+        assert_eq!(moved, 1, "{out:?}");
+        assert!(out[0].start > 13.0 && out[0].start < 15.0, "{out:?}");
+        assert!(out[3].start < 19.0);
+        // the phrase that was already right stays (almost) where it was
+        assert!((out[4].start - 25.1).abs() < 0.7, "{out:?}");
+        assert!(out.windows(2).all(|p| p[0].start <= p[1].start));
+    }
     #[test]
     fn whisper_words_are_kept_with_the_song() {
         let dir = std::env::temp_dir().join(format!("ust-words-{}", std::process::id()));
@@ -474,3 +654,4 @@ mod tests {
         assert_eq!(class_dist(60.0, 66.0), 6.0);
     }
 }
+

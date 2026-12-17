@@ -24,6 +24,7 @@ impl App {
             let r = ui.max_rect();
             self.anchor("menu", r);
             let adv = !self.simple;
+            let mut two_rows = false;
             egui::menu::bar(ui, |ui| {
                 ui.label(RichText::new("⭐ UltraStarT").strong().color(self.th.accent).size(16.0));
                 ui.separator();
@@ -45,6 +46,14 @@ impl App {
                     if ui.button(t("Abrir audio o vídeo…  (Ctrl+O)")).clicked() {
                         ui.close_menu();
                         self.open_audio_dialog();
+                    }
+                    if ui
+                        .add_enabled(self.audio.is_some() && !self.busy(), egui::Button::new(t("🔁 Reemplazar el audio…")))
+                        .on_hover_text(t("Pon otra grabación de la misma canción (mejor calidad, otra fuente…) y conserva las notas: se busca cuánto se ha desplazado para moverlas con ella"))
+                        .clicked()
+                    {
+                        ui.close_menu();
+                        self.replace_audio_dialog();
                     }
                     if adv && ui.button(t("🎹 Importar MIDI…")).clicked() {
                         ui.close_menu();
@@ -196,7 +205,7 @@ impl App {
                     }
                 });
                 ui.menu_button(t("Herramientas"), |ui| {
-                    if ui.button(t("Herramientas de IA (Demucs + Whisper)…")).clicked() {
+                    if ui.button(t("Herramientas de IA local y dependencias…")).clicked() {
                         ui.close_menu();
                         self.show_tools = true;
                     }
@@ -225,15 +234,10 @@ impl App {
                             self.save_config();
                         }
                     }
-                    if adv {
-                        ui.checkbox(&mut self.show_words, t("Mostrar las palabras de Whisper sobre la onda"));
-                    }
-                    if ui
-                        .checkbox(&mut self.lyric_zoom, t("Letra que crece al cantar"))
-                        .on_hover_text(t("La sílaba que suena va creciendo durante toda la nota mientras se rellena de color, y al terminar vuelve enseguida a su tamaño."))
-                        .changed()
-                    {
-                        self.save_config();
+                    ui.separator();
+                    if ui.button(t("⚙ Preferencias…  (Ctrl+,)")).clicked() {
+                        ui.close_menu();
+                        self.show_prefs = true;
                     }
                     if ui.button(t("📖 Manual de uso  (F1)")).clicked() {
                         ui.close_menu();
@@ -257,13 +261,12 @@ impl App {
                 if ui.button(t("❓ Ayuda")).clicked() {
                     self.show_help = !self.show_help;
                 }
-                ui.separator();
-                let mut simple = self.simple;
-                ui.selectable_value(&mut simple, true, t("Sencillo")).on_hover_text(t("Solo lo imprescindible para crear una canción: menos botones y opciones"));
-                ui.selectable_value(&mut simple, false, t("Avanzado")).on_hover_text(t("Todas las herramientas y ajustes"));
-                if simple != self.simple {
-                    self.simple = simple;
-                    self.save_config();
+                if ui
+                    .button(t("⚙ Preferencias"))
+                    .on_hover_text(t("Idioma, colores, tamaño de la interfaz, modo sencillo o avanzado y más"))
+                    .clicked()
+                {
+                    self.show_prefs = !self.show_prefs;
                 }
                 ui.separator();
                 let title = format!(
@@ -272,42 +275,37 @@ impl App {
                     if self.song.title.is_empty() { t("Sin título") } else { &self.song.title },
                     if self.dirty { "  •" } else { "" }
                 );
-                ui.label(RichText::new(title).color(self.th.dim));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(RichText::new(t("💾 Guardar .txt")).strong()).clicked() {
-                        self.save_txt(false);
-                    }
-                    let cur_theme = self.theme_id;
-                    let mut new_theme = None;
-                    egui::ComboBox::from_id_salt("theme_combo").selected_text(format!("🎨 {}", cur_theme.name())).show_ui(ui, |ui| {
-                        for th in ThemeId::ALL {
-                            if ui.selectable_label(th == cur_theme, th.name()).clicked() {
-                                new_theme = Some(th);
-                            }
-                        }
+                // with a big interface or a narrow window the buttons on the right go to a second
+                // row instead of drawing over the menus; the song title is cut to the space left
+                let right_w = self.top_right_w;
+                let free = ui.available_width() - right_w - 12.0;
+                two_rows = free < 60.0;
+                if !two_rows {
+                    let h = ui.spacing().interact_size.y;
+                    ui.allocate_ui(egui::Vec2::new(free, h), |ui| {
+                        ui.add(egui::Label::new(RichText::new(title).color(self.th.dim)).truncate());
                     });
-                    if let Some(th) = new_theme {
-                        self.set_theme(ui.ctx(), th);
-                    }
-                    let cur = crate::i18n::lang();
-                    let mut new_lang = None;
-                    egui::ComboBox::from_id_salt("lang_combo").selected_text(format!("🌐 {}", crate::i18n::LANGS[cur].1)).show_ui(ui, |ui| {
-                        for (i, (_, name)) in crate::i18n::LANGS.iter().enumerate() {
-                            if ui.selectable_label(i == cur, *name).clicked() {
-                                new_lang = Some(i);
-                            }
-                        }
-                    });
-                    if let Some(l) = new_lang {
-                        crate::i18n::set_lang(l);
-                        self.save_config();
-                    }
-                    if ui.button(t("📂 Abrir audio")).clicked() {
-                        self.open_audio_dialog();
-                    }
-                });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.top_right(ui));
+                }
             });
+            if two_rows {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.top_right(ui));
+            }
         });
+    }
+
+    /// Save and open audio: the right end of the top bar (language and colours are in Preferencias).
+    fn top_right(&mut self, ui: &mut egui::Ui) {
+        if ui.button(RichText::new(t("💾 Guardar .txt")).strong()).clicked() {
+            self.save_txt(false);
+        }
+        if ui.button(t("📂 Abrir audio")).clicked() {
+            self.open_audio_dialog();
+        }
+        let w = ui.min_rect().width();
+        if w > 0.0 {
+            self.top_right_w = w;
+        }
     }
 
     pub(super) fn bottom_bar(&mut self, ctx: &egui::Context) {
@@ -447,31 +445,45 @@ impl App {
             ui.label(RichText::new(t("Quitar la música mejora mucho la detección de tonos y de la letra.")).color(self.th.dim));
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut self.sep_ai, false, t("Rápido (integrado)"));
-                ui.selectable_value(&mut self.sep_ai, true, t("IA de alta calidad (Demucs)"));
+                ui.selectable_value(&mut self.sep_ai, true, t("IA de alta calidad"));
             });
             if self.sep_ai {
-                if self.has_demucs {
-                    if !self.simple {
-                        ui.horizontal(|ui| {
-                            ui.label(t("Modelo"));
-                            egui::ComboBox::from_id_salt("dm").selected_text(self.demucs_model.clone()).show_ui(ui, |ui| {
-                                for (m, d) in [("htdemucs", t("Equilibrado")), ("htdemucs_ft", t("Mejor calidad (4× más lento)")), ("mdx_extra", t("Alternativo"))] {
-                                    ui.selectable_value(&mut self.demucs_model, m.to_string(), format!("{m} — {}", t(d)));
+                if self.has_demucs || self.has_karaoke {
+                    ui.horizontal(|ui| {
+                        ui.label(t("Modelo"));
+                        egui::ComboBox::from_id_salt("dm").selected_text(tools::vocal_model_name(&self.demucs_model)).show_ui(ui, |ui| {
+                            for (m, _) in tools::VOCAL_MODELS {
+                                let r = ui.selectable_value(&mut self.demucs_model, m.to_string(), tools::vocal_model_name(m)).on_hover_text(m);
+                                if r.changed() {
+                                    self.save_config();
                                 }
-                            });
+                            }
                         });
+                    });
+                    if tools::is_roformer(&self.demucs_model) {
+                        ui.label(RichText::new(t("RoFormer es más nuevo que Demucs y deja la voz más limpia, con menos restos de instrumentos. La primera vez descarga el modelo (unos 200–900 MB).")).small().color(self.th.dim));
                     }
-                } else {
-                    ui.label(RichText::new(t("Demucs no está instalado todavía.")).color(GOLD));
-                    if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar herramientas de IA…"))).clicked() {
-                        self.show_tools = true;
+                }
+                if !self.ai_isolation_ready() {
+                    if tools::is_roformer(&self.demucs_model) {
+                        ui.label(RichText::new(t("RoFormer necesita el separador con IA (audio-separator), que no está instalado.")).color(GOLD));
+                        if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar el separador con IA"))).clicked() {
+                            let log = self.tool_log.clone();
+                            self.show_log = true;
+                            self.spawn_job(t("Instalando el separador de coros"), move |p| JobMsg::KaraokeInstall(tools::install_karaoke(&log, p)));
+                        }
+                    } else {
+                        ui.label(RichText::new(t("Demucs no está instalado todavía.")).color(GOLD));
+                        if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar herramientas de IA…"))).clicked() {
+                            self.show_tools = true;
+                        }
                     }
                 }
             } else if !self.simple {
                 ui.add(egui::Slider::new(&mut self.sep_strength, 0.0..=1.0).text(t("Intensidad")))
                     .on_hover_text(t("Más intensidad quita más música, pero puede recortar la voz"));
             }
-            let can = self.audio.is_some() && !self.busy() && (!self.sep_ai || self.has_demucs);
+            let can = self.audio.is_some() && !self.busy() && (!self.sep_ai || self.ai_isolation_ready());
             if ui
                 .add_enabled(can, egui::Button::new(RichText::new(t("🎤 Aislar voz")).strong()).fill(self.th.accent.linear_multiply(0.45)))
                 .clicked()
@@ -546,15 +558,14 @@ impl App {
                     self.requantize();
                 }
             });
-            if !self.song.notes.is_empty() {
-                if ui
+            if !self.song.notes.is_empty()
+                && ui
                     .checkbox(&mut self.keep_grid, tf("Mantener el BPM ({}) y el GAP de la canción", &[format!("{:.2}", self.song.bpm)]))
                     .on_hover_text(t("Al analizar, las notas nuevas se colocan en la rejilla de la canción que ya tienes, con la misma resolución, en vez de cambiar el BPM por el que detecte el análisis. Si solo quieres corregir tonos sin tocar los tiempos, usa «Recalcular solo los tonos»."))
                     .changed()
                 {
                     self.save_config();
                 }
-            }
             // a song that already has notes: check / fix only the pitch
             let can_pitch = self.audio.is_some() && !self.song.notes.is_empty() && !self.busy();
             ui.horizontal_wrapped(|ui| {
@@ -711,26 +722,33 @@ impl App {
                     let name = |k: &str| match k {
                         "tiny" => t("IA rápida (CREPE tiny)"),
                         "full" => t("IA precisa (CREPE full)"),
+                        "rmvpe" => t("IA para canto (RMVPE)"),
                         _ => t("Integrada (rápida)"),
                     };
                     let before = self.pitch_engine.clone();
                     egui::ComboBox::from_id_salt("pitch_engine").selected_text(name(&self.pitch_engine)).show_ui(ui, |ui| {
-                        for k in ["integrado", "tiny", "full"] {
-                            ui.add_enabled_ui(k == "integrado" || self.has_crepe, |ui| {
+                        for k in ["integrado", "tiny", "full", "rmvpe"] {
+                            let ok = match k {
+                                "integrado" => true,
+                                "rmvpe" => self.has_rmvpe,
+                                _ => self.has_crepe,
+                            };
+                            ui.add_enabled_ui(ok, |ui| {
                                 ui.selectable_value(&mut self.pitch_engine, k.to_string(), name(k));
                             });
                         }
                     })
                     .response
-                    .on_hover_text(t("CREPE es una IA que sigue el tono de la voz mejor que la detección integrada, sobre todo con música de fondo. «tiny» es rápida; «full» es la más precisa pero lenta sin tarjeta gráfica. Se usa al analizar."));
+                    .on_hover_text(t("CREPE y RMVPE son IAs que siguen el tono de la voz mejor que la detección integrada, sobre todo con música de fondo. CREPE «tiny» es rápida y «full» precisa pero lenta sin tarjeta gráfica. RMVPE está entrenada con canto: suele acertar más con voces que cantan y aguanta mejor los restos de instrumentos. Se usa al analizar."));
                     if self.pitch_engine != before {
                         self.save_config();
                     }
                 });
                 ui.end_row();
-                if !self.has_crepe {
+                if !self.has_crepe || !self.has_rmvpe {
                     ui.label("");
-                    if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar CREPE…")).small()).clicked() {
+                    let txt = if self.has_crepe { t("Instalar RMVPE…") } else if self.has_rmvpe { t("Instalar CREPE…") } else { t("Instalar CREPE o RMVPE…") };
+                    if ui.add_enabled(!self.busy(), egui::Button::new(txt).small()).clicked() {
                         self.show_tools = true;
                     }
                     ui.end_row();
@@ -872,6 +890,16 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     if ui.button(t("Colocar la letra por tiempos")).on_hover_text(t("Usa el momento en que se canta cada palabra")).clicked() {
                         self.assign_by_time();
+                    }
+                    if ui
+                        .add_enabled(!self.busy(), egui::Button::new(t("🎯 Ajustar las palabras a la voz")))
+                        .on_hover_text(t("Whisper y WhisperX a veces colocan una frase segundos antes o después (sobre todo tras una introducción de música). Esto mueve cada frase a donde la voz canta de verdad, según la voz del audio y las notas."))
+                        .clicked()
+                    {
+                        self.fit_words_to_voice();
+                    }
+                    if self.words_before_fit.is_some() && ui.small_button(t("↩ Deshacer el ajuste")).clicked() {
+                        self.undo_fit_words();
                     }
                     if !self.simple
                         && ui
@@ -1255,6 +1283,23 @@ impl App {
         });
     }
 
+    /// Apply the saved interface size once, and remember it when it is changed with Ctrl + / Ctrl −.
+    pub(super) fn ui_zoom_tick(&mut self, ctx: &egui::Context) {
+        if self.screenshot.is_some() {
+            return;
+        }
+        if !self.ui_zoom_applied {
+            self.ui_zoom_applied = true;
+            ctx.set_zoom_factor(self.ui_zoom);
+            return;
+        }
+        let z = ctx.zoom_factor();
+        if (z - self.ui_zoom).abs() > 0.001 {
+            self.ui_zoom = z;
+            self.save_config();
+        }
+    }
+
     pub(super) fn karaoke_strip(&mut self, ui: &mut egui::Ui) {
         let beat = self.song.sec_to_beat(self.player.position());
         let lines = self.song.lines(self.active_player);
@@ -1274,7 +1319,7 @@ impl App {
                     // painted by hand so the syllable being sung can fill with colour and grow
                     let (rect, _) = ui.allocate_exact_size(egui::Vec2::new(ui.available_width(), size * 1.5), Sense::hover());
                     let p = ui.painter_at(rect.expand2(egui::Vec2::new(0.0, 6.0)));
-                    self.paint_lyric_line(ui, &p, line, beat, size, rect.min.x, rect.center().y, [GOLD, self.th.accent, Color32::WHITE], false);
+                    self.paint_lyric_line(ui, &p, line, beat, size, rect.min.x, rect.center().y, false, [GOLD, self.th.accent, Color32::WHITE], false);
                     continue;
                 }
                 ui.horizontal(|ui| {
@@ -1307,63 +1352,64 @@ impl App {
 
     pub(super) fn tools_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_tools;
-        egui::Window::new(t("Herramientas de IA")).open(&mut open).default_width(480.0).show(ctx, |ui| {
-            ui.label(t("Demucs separa la voz de la música con inteligencia artificial y Whisper reconoce la letra cantada. Se instalan dentro de la carpeta de la aplicación, sin tocar el resto del sistema."));
+        egui::Window::new(t("Herramientas de IA local y dependencias")).open(&mut open).default_width(560.0).show(ctx, |ui| {
+            ui.label(t("Todas las IAs funcionan en tu ordenador y se instalan dentro de la carpeta de la aplicación, sin tocar el resto del sistema. Instala las que quieras: en cada paso solo se pueden elegir las que estén instaladas."));
             ui.add_space(4.0);
-            egui::Grid::new("tools_grid").num_columns(2).show(ui, |ui| {
-                for (name, ok) in [(t("Demucs"), self.has_demucs), (t("Whisper"), self.has_whisper)] {
-                    ui.label(RichText::new(name).strong());
-                    if ok {
-                        ui.colored_label(RAP, t("✔ instalado"));
-                    } else {
-                        ui.colored_label(GOLD, t("no instalado"));
+            let busy = self.busy();
+            let groups: [(&str, Vec<(&str, bool, &'static str, &str)>); 3] = [
+                (t("Separar la voz de la música (paso 1)"), vec![
+                    ("Demucs", self.has_demucs, "demucs", t("Separa la voz de la música. Equilibrado y probado. Unos 3 GB con PyTorch.")),
+                    ("RoFormer", self.has_karaoke, "karaoke", t("Separador con IA (audio-separator): aísla la voz con los modelos RoFormer y separa la voz principal de los coros. Los modelos se descargan al usarlos.")),
+                ]),
+                (t("Detectar el tono de la voz (paso 2)"), vec![
+                    ("CREPE", self.has_crepe, "crepe", t("Detecta el tono de la voz con IA (más preciso). Poco más de espacio: usa el PyTorch de Demucs.")),
+                    ("RMVPE", self.has_rmvpe, "rmvpe", t("Detecta el tono de la voz con una IA entrenada con canto; aguanta bien la música de fondo. Unos 450 MB, no necesita PyTorch.")),
+                ]),
+                (t("Reconocer la letra (paso 3)"), vec![
+                    ("Whisper", self.has_whisper, "whisper", t("Reconoce la letra cantada. Usa el PyTorch de Demucs.")),
+                    ("WhisperX", self.has_whisperx, "whisperx", t("Reconoce la letra con el momento exacto de cada palabra. Unos 2–3 GB, en su propia carpeta.")),
+                ]),
+            ];
+            for (gi, (title, rows)) in groups.into_iter().enumerate() {
+                ui.label(RichText::new(title).strong().color(self.th.accent));
+                egui::Grid::new(("tools_grid_ai", gi)).num_columns(4).min_col_width(90.0).spacing([10.0, 6.0]).show(ui, |ui| {
+                    for (name, ok, key, help) in rows {
+                        ui.label(RichText::new(format!("  {name}")).strong()).on_hover_text(help);
+                        if ok {
+                            ui.colored_label(RAP, t("✔ instalado"));
+                        } else {
+                            ui.colored_label(GOLD, t("no instalado"));
+                        }
+                        let label = if ok { tf("Actualizar {}", &[name.to_string()]) } else { tf("Instalar {}", &[name.to_string()]) };
+                        if ui.add_enabled(!busy, egui::Button::new(label).min_size(egui::vec2(190.0, 0.0))).on_hover_text(help).clicked() {
+                            self.start_install_extra(key);
+                        }
+                        ui.label(RichText::new(help).small().color(self.th.dim));
+                        ui.end_row();
                     }
-                    ui.end_row();
-                }
-            });
-            ui.label(RichText::new(tf("Carpeta: {}", &[tools::venv_dir().display().to_string()])).small().color(self.th.dim));
-            ui.label(RichText::new(t("La descarga ocupa unos 3–5 GB (incluye PyTorch). Con una tarjeta gráfica NVIDIA va mucho más rápido. La primera vez que uses cada modelo se descarga aparte.")).color(self.th.dim));
-            ui.horizontal(|ui| {
-                let label = if self.has_demucs && self.has_whisper { t("Reinstalar / actualizar") } else { t("Instalar Demucs y Whisper") };
-                if ui.add_enabled(!self.busy(), egui::Button::new(RichText::new(t(label)).strong()).fill(self.th.accent.linear_multiply(0.45))).clicked() {
+                });
+                ui.add_space(2.0);
+            }
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                let all = self.has_demucs && self.has_whisper;
+                let label = if all { t("Actualizar Demucs y Whisper") } else { t("Instalar lo recomendado (Demucs + Whisper)") };
+                if ui.add_enabled(!busy, egui::Button::new(RichText::new(label).strong()).fill(self.th.accent.linear_multiply(0.45))).clicked() {
                     self.start_install();
                 }
                 if ui.button(t("Volver a comprobar")).clicked() {
-                    self.has_demucs = tools::find_tool("demucs").is_some();
-                    self.has_whisper = tools::find_tool("whisper").is_some();
-                    self.has_crepe = tools::has_crepe();
-                    self.has_whisperx = tools::find_whisperx().is_some();
+                    self.refresh_ai_tools();
+                    self.has_ytdlp = tools::find_ytdlp().is_some();
+                    self.has_ffmpeg = tools::has_ffmpeg();
                 }
                 if ui.button(t("Ver registro")).clicked() {
                     self.show_log = true;
                 }
             });
-            ui.label(RichText::new(t("«Reinstalar / actualizar» pone las últimas versiones de Demucs y Whisper. Los modelos ya descargados no cambian y no hace falta actualizarlos.")).small().color(self.th.dim));
+            ui.label(RichText::new(t("Con una tarjeta gráfica NVIDIA todo va mucho más rápido. Cada modelo se descarga la primera vez que se usa; los ya descargados no hace falta actualizarlos.")).small().color(self.th.dim));
+            ui.label(RichText::new(tf("Carpeta: {}", &[tools::venv_dir().display().to_string()])).small().color(self.th.dim));
             ui.separator();
-            ui.label(RichText::new(t("IA extra (opcional)")).strong());
-            egui::Grid::new("tools_grid_ai2").num_columns(4).show(ui, |ui| {
-                let busy = self.busy();
-                let rows: [(&str, bool, &'static str, &str); 2] = [
-                    ("CREPE", self.has_crepe, "crepe", t("Detecta el tono de la voz con IA (más preciso). Poco más de espacio: usa el PyTorch de Demucs.")),
-                    ("WhisperX", self.has_whisperx, "whisperx", t("Reconoce la letra con el momento exacto de cada palabra. Unos 2–3 GB, en su propia carpeta.")),
-                ];
-                for (name, ok, key, help) in rows {
-                    ui.label(RichText::new(name).strong()).on_hover_text(help);
-                    if ok {
-                        ui.colored_label(RAP, t("✔ instalado"));
-                    } else {
-                        ui.colored_label(GOLD, t("no instalado"));
-                    }
-                    let label = if ok { tf("Actualizar {}", &[name.to_string()]) } else { tf("Instalar {}", &[name.to_string()]) };
-                    if ui.add_enabled(!busy, egui::Button::new(label)).on_hover_text(help).clicked() {
-                        self.start_install_extra(key);
-                    }
-                    ui.label(RichText::new(help).small().color(self.th.dim));
-                    ui.end_row();
-                }
-            });
-            ui.separator();
-            ui.label(RichText::new(t("Otras herramientas")).strong());
+            ui.label(RichText::new(t("Dependencias")).strong());
             ui.label(RichText::new(t("YouTube cambia a menudo: si una descarga falla, actualiza yt-dlp. ffmpeg solo hace falta actualizarlo si un formato no se convierte.")).color(self.th.dim));
             egui::Grid::new("tools_grid2").num_columns(3).show(ui, |ui| {
                 let busy = self.busy();

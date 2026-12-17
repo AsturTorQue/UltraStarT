@@ -3,7 +3,7 @@ UltraStarT turns a song (an audio file or a video) into a karaoke song for Ultra
 An UltraStar song is a folder with a text file (.txt) that says which note is sung, when and with which syllable, next to the audio, the cover and, if you like, the video.
 You don't need to know music: the app listens to the voice, finds the notes and the rhythm, recognises the lyrics and tells you what is worth checking.
 UltraStarT is an independent, free and open-source project (MIT license): it is not affiliated with UltraStar Deluxe, Vocaluxe or Performous. Respect the copyright of the music, lyrics and videos you use. More in View → About UltraStarT.
-At the top there are two modes: «Simple» keeps only the essentials to make a song (fewer buttons and settings) and «Advanced» shows every tool. Switch whenever you like; the program remembers it.
+In «⚙ Preferences» (top bar, or Ctrl+,) you choose the language, colours, interface size (also Ctrl + and Ctrl −) and the mode: «Simple» keeps only the essentials to make a song and «Advanced» shows every tool. Changes are saved automatically.
 
 # Start in 3 steps
 - 1. On the Home screen, create a project: «New from a file» or «New from YouTube».
@@ -181,7 +181,7 @@ Everything is installed inside the app's folder, without admin rights.
 - yt-dlp: to download from YouTube (about 35 MB).
 - ffmpeg: to convert video and audio (about 80 MB).
 - Whisper has models of different sizes: «small» is a good balance; «medium» and «large» are more accurate but slower.
-- Extra AI (optional, in Tools → AI tools): CREPE finds the voice's pitch with AI, more accurate with background music; choose it in «Pitch detection» in step 2 (tiny is fast, full is the most accurate). WhisperX recognises the lyrics with the exact time of each word; turn it on in step 3 with «Use WhisperX».
+- Extra AI (optional, in Tools → AI tools): CREPE finds the voice's pitch with AI, more accurate with background music; choose it in «Pitch detection» in step 2 (tiny is fast, full is the most accurate). RMVPE does the same with an AI trained on singing: it is usually more accurate with sung voices. WhisperX recognises the lyrics with the exact time of each word; turn it on in step 3 with «Use WhisperX».
 
 # Common problems
 - No sound: check the «Song» volume in the bottom bar or in the Mix window.

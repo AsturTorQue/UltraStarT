@@ -67,9 +67,7 @@ pub struct PitchTrack {
 #[derive(Clone, Debug, Default)]
 pub struct AnalysisResult {
     pub track: PitchTrack,
-    pub onset: Vec<f32>,
     pub tempo: f64,
-    pub beat_phase_s: f64,
     pub bpm: f64,
     pub gap_ms: f64,
     pub notes: Vec<Note>,
@@ -219,7 +217,7 @@ pub fn track_pitch(x: &[f32], s: &AnalysisSettings, progress: &Progress, p0: f32
         fwd.process(&mut a);
         fwd.process(&mut b);
         for i in 0..fft_n {
-            a[i] = a[i] * b[i].conj();
+            a[i] *= b[i].conj();
         }
         inv.process(&mut a);
         let e1 = prefix[nwin];
@@ -240,7 +238,7 @@ pub fn track_pitch(x: &[f32], s: &AnalysisSettings, progress: &Progress, p0: f32
         let mut tau = tau_min;
         while tau <= tau_max {
             if cm[tau] < s.yin_threshold {
-                while tau + 1 <= tau_max && cm[tau + 1] < cm[tau] {
+                while tau < tau_max && cm[tau + 1] < cm[tau] {
                     tau += 1;
                 }
                 best = Some(tau);
@@ -594,10 +592,7 @@ pub fn filter_false_notes(track: &PitchTrack, segs: Vec<Segment>, strictness: f3
             let len = sg.t1 - sg.t0;
             let before = if k > 0 { sg.t0 - segs[k - 1].t1 } else { f64::MAX };
             let after = if k + 1 < segs.len() { segs[k + 1].t0 - sg.t1 } else { f64::MAX };
-            if len < lone_len && before > lone_gap && after > lone_gap {
-                return false;
-            }
-            true
+            !(len < lone_len && before > lone_gap && after > lone_gap)
         })
         .collect();
     segs.into_iter().zip(keep).filter(|(_, k)| *k).map(|(s, _)| s).collect()
@@ -787,14 +782,14 @@ pub fn analyze_with(
     progress.set(0.78);
     let onset = onset_envelope(&mix16);
     progress.set(0.88);
-    let (tempo, phase) = estimate_tempo(&onset, s.tempo_override);
+    let (tempo, phase) =estimate_tempo(&onset, s.tempo_override);
     let segs = segment_notes(&track, s);
     let gap = choose_gap(&segs, tempo, phase);
     let bpm = tempo * s.bpm_multiplier;
     let notes = quantize(&segs, bpm, gap, s);
     let key_name = estimate_key(&track);
     progress.set(1.0);
-    AnalysisResult { track, onset, tempo, beat_phase_s: phase, bpm, gap_ms: gap, notes, key_name }
+    AnalysisResult { track, tempo, bpm, gap_ms: gap, notes, key_name }
 }
 
 /// How well notes (start/end seconds, MIDI) match the sung voice if all of them are moved by `shift` seconds.

@@ -457,14 +457,14 @@ impl App {
         if is_voice {
             s.vocal_focus = false;
         }
-        let crepe = if allow_crepe && self.pitch_engine != "integrado" && self.has_crepe { Some(self.pitch_engine.clone()) } else { None };
+        let crepe = if allow_crepe { self.pitch_ai_engine() } else { None };
         let log = self.tool_log.clone();
         self.spawn_job(t("Escuchando el tono de la voz"), move |p| {
             let mut track = analysis::voice_track(&src.channels, src.sr, &s, p);
             if let Some(model) = crepe {
-                match tools::crepe(&src.mono, src.sr, &model, &log, p) {
+                match tools::pitch_ai(&src.mono, src.sr, &model, &log, p) {
                     Ok(e) => analysis::use_external_pitch(&mut track, &e, &s),
-                    Err(e) => tools::push_log(&log, &tf("CREPE no funcionó, se usa la detección integrada: {}", &[e])),
+                    Err(e) => tools::push_log(&log, &tf("La IA de tono no funcionó, se usa la detección integrada: {}", &[e])),
                 }
             }
             JobMsg::VoicePitch(key, track, then)

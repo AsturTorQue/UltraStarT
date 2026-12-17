@@ -29,6 +29,8 @@ mod lyricscheck;
 mod pitchcheck;
 mod cleanup;
 mod transcribe;
+mod prefs;
+mod replace;
 pub(crate) use extras::MidiImport;
 mod home;
 mod listen;
@@ -94,6 +96,7 @@ enum JobMsg {
     Whisper(Result<(Vec<String>, Vec<Word>), String>),
     GapTrack(analysis::PitchTrack),
     Transcript(Result<(Vec<String>, Vec<Word>), String>),
+    Replaced(Result<(AudioData, Option<replace::SyncFound>), String>),
     VoicePitch(usize, analysis::PitchTrack, pitchcheck::PitchThen),
     Duet(Result<(Vec<Note>, Vec<Note>), String>),
     LibScan(Vec<quality::LibRow>),
@@ -151,6 +154,8 @@ pub struct App {
     syl_lang: SyllableLang,
     whisper_model: String,
     whisper_words: Vec<Word>,
+    /// the words before «Ajustar las palabras a la voz», to undo it
+    words_before_fit: Option<Vec<Word>>,
     has_whisper: bool,
     has_demucs: bool,
     instrumental: Option<Arc<AudioData>>,
@@ -160,6 +165,11 @@ pub struct App {
     tool_log: tools::Log,
     show_tools: bool,
     show_about: bool,
+    show_prefs: bool,
+    /// «Reemplazar el audio»: what was found, waiting for the person to decide
+    replace: Option<replace::ReplaceState>,
+    /// size of the lyrics written over the notes in the map
+    map_text_size: f32,
     show_log: bool,
     th: Theme,
     theme_id: ThemeId,
@@ -201,6 +211,8 @@ pub struct App {
     karaoke_model: String,
     has_karaoke: bool,
     has_crepe: bool,
+    /// RMVPE installed (another AI to find the pitch)
+    has_rmvpe: bool,
     has_whisperx: bool,
     /// how to find the pitch: "integrado" (built-in), "tiny" or "full" (CREPE models)
     pitch_engine: String,
@@ -244,6 +256,11 @@ pub struct App {
     show_words: bool,
     /// karaoke lyrics: the syllable being sung grows and shrinks back while it fills with colour
     lyric_zoom: bool,
+    /// size of the whole interface (1.0 = normal); Ctrl + / Ctrl − / Ctrl 0 change it too
+    ui_zoom: f32,
+    ui_zoom_applied: bool,
+    /// width of the buttons at the right end of the top bar (measured every frame)
+    top_right_w: f32,
     /// re-analysing a song that already has notes keeps its #BPM and GAP
     keep_grid: bool,
     /// the grid the running analysis has to use (set when it starts)
@@ -337,6 +354,7 @@ impl App {
             syl_lang: SyllableLang::Spanish,
             whisper_model: config.get("modelo_whisper").unwrap_or("small").to_string(),
             whisper_words: vec![],
+            words_before_fit: None,
             has_whisper: tools::find_tool("whisper").is_some(),
             has_demucs: tools::find_tool("demucs").is_some(),
             instrumental: None,
@@ -346,6 +364,9 @@ impl App {
             tool_log: Arc::new(std::sync::Mutex::new(vec![])),
             show_tools: false,
             show_about: false,
+            show_prefs: false,
+            replace: None,
+            map_text_size: config.get_f32("tamano_letra_mapa", 12.0).clamp(8.0, 28.0),
             show_log: false,
             th,
             theme_id,
@@ -395,6 +416,7 @@ impl App {
             karaoke_model: config.get("modelo_coros").unwrap_or(tools::KARAOKE_MODELS[0].0).to_string(),
             has_karaoke: tools::find_tool("audio-separator").is_some(),
             has_crepe: tools::has_crepe(),
+            has_rmvpe: tools::has_rmvpe(),
             has_whisperx: tools::find_whisperx().is_some(),
             pitch_engine: config.get("deteccion_tono").unwrap_or("integrado").to_string(),
             use_whisperx: config.get("whisperx") == Some("1"),
@@ -430,6 +452,9 @@ impl App {
             brush: false,
             show_words: config.get("palabras_en_onda") != Some("0"),
             lyric_zoom: config.get("letra_zoom") != Some("0"),
+            ui_zoom: config.get_f32("tamano_interfaz", 1.0).clamp(0.6, 2.5),
+            ui_zoom_applied: false,
+            top_right_w: 420.0,
             keep_grid: config.get("mantener_bpm") != Some("0"),
             analysis_grid: None,
             phrase_review: Default::default(),
@@ -576,7 +601,7 @@ impl App {
                 self.skip_analyze_once = false;
                 self.pending_auto = false;
                 self.auto_failed();
-                self.status = tf("Error: {}", &[(e).to_string()])
+                self.status = tf("Error: {}", std::slice::from_ref(&(e)))
             }
             JobMsg::Separated(Ok((v, inst))) => {
                 self.status = t("Voz aislada. Se usará al analizar; pulsa «Analizar audio».").into();
@@ -592,7 +617,7 @@ impl App {
                 }
             }
             JobMsg::Separated(Err(e)) => {
-                self.status = tf("Error: {}", &[(e).to_string()]);
+                self.status = tf("Error: {}", std::slice::from_ref(&(e)));
                 self.show_log = true;
                 self.auto_failed();
             }
@@ -605,7 +630,7 @@ impl App {
                 }
             }
             JobMsg::Lead(Err(e)) => {
-                self.status = tf("Error: {}", &[(e).to_string()]);
+                self.status = tf("Error: {}", std::slice::from_ref(&(e)));
                 self.show_log = true;
                 // the automatic mode can go on with the full voice
                 if self.auto.is_some() {
@@ -613,15 +638,21 @@ impl App {
                 }
             }
             JobMsg::ExtraInstall(r, what) => {
-                self.has_crepe = tools::has_crepe();
-                self.has_whisperx = tools::find_whisperx().is_some();
+                self.refresh_ai_tools();
                 match r {
                     Ok(()) => {
-                        if what == "crepe" {
+                        if what == "demucs" {
+                            self.status = t("Demucs instalado: ya puedes aislar la voz").into();
+                        } else if what == "whisper" {
+                            self.status = t("Whisper instalado: ya puedes reconocer la letra").into();
+                        } else if what == "crepe" {
                             if self.pitch_engine == "integrado" {
                                 self.pitch_engine = "tiny".into();
                             }
                             self.status = t("CREPE instalado: el análisis detectará el tono con IA").into();
+                        } else if what == "rmvpe" {
+                            self.pitch_engine = "rmvpe".into();
+                            self.status = t("RMVPE instalado: el análisis detectará el tono con IA").into();
                         } else {
                             self.use_whisperx = true;
                             self.status = t("WhisperX instalado: la letra se reconocerá con WhisperX").into();
@@ -629,20 +660,20 @@ impl App {
                         self.save_config();
                     }
                     Err(e) => {
-                        self.status = tf("Error: {}", &[(e).to_string()]);
+                        self.status = tf("Error: {}", std::slice::from_ref(&(e)));
                         self.show_log = true;
                     }
                 }
             }
             JobMsg::KaraokeInstall(r) => {
-                self.has_karaoke = tools::find_tool("audio-separator").is_some();
+                self.refresh_ai_tools();
                 match r {
                     Ok(()) => {
                         self.lead_ai = true;
                         self.status = t("Separador de coros instalado").into();
                     }
                     Err(e) => {
-                        self.status = tf("Error: {}", &[(e).to_string()]);
+                        self.status = tf("Error: {}", std::slice::from_ref(&(e)));
                         self.show_log = true;
                     }
                 }
@@ -681,16 +712,14 @@ impl App {
                 self.setup_new_project(dir, &artist, &title, audio, video, None);
             }
             JobMsg::Install(r) => {
-                self.has_whisper = tools::find_tool("whisper").is_some();
-                self.has_demucs = tools::find_tool("demucs").is_some();
-                self.has_karaoke = tools::find_tool("audio-separator").is_some();
+                self.refresh_ai_tools();
                 match r {
                     Ok(()) => {
                         self.sep_ai = true;
                         self.status = t("Herramientas de IA instaladas: ya puedes aislar la voz con Demucs y transcribir con Whisper").into();
                     }
                     Err(e) => {
-                        self.status = tf("Error: {}", &[(e).to_string()]);
+                        self.status = tf("Error: {}", std::slice::from_ref(&(e)));
                         self.show_tools = true;
                     }
                 }
@@ -740,6 +769,7 @@ impl App {
                 self.lyrics = song::hyphenate_text(&text, self.syl_lang);
                 self.status = tf("Letra transcrita: {} líneas, {} palabras con tiempo", &[(lines.len()).to_string(), (words.len()).to_string()]);
                 self.whisper_words = words;
+                self.words_before_fit = None;
                 if let Some(p) = &self.txt_path {
                     fixes::save_words(p, &self.whisper_words);
                 }
@@ -749,13 +779,14 @@ impl App {
             }
             JobMsg::GapTrack(track) => self.gap_from_track(&track),
             JobMsg::Transcript(r) => self.transcript_done(r),
+            JobMsg::Replaced(r) => self.replace_done(r),
             JobMsg::VoicePitch(k, track, then) => self.voice_pitch_done(k, track, then),
             JobMsg::Duet(r) => self.duet_done(r),
             JobMsg::LibScan(rows) => self.lib_scan_done(rows),
             JobMsg::Lrc(r) => self.lrc_done(r),
             JobMsg::Dict(r) => self.dict_done(r),
             JobMsg::Whisper(Err(e)) => {
-                self.status = tf("Error: {}", &[(e).to_string()]);
+                self.status = tf("Error: {}", std::slice::from_ref(&(e)));
                 self.show_log = true;
                 // keep going without lyrics
                 if self.auto.is_some() {
@@ -804,8 +835,11 @@ impl App {
             };
             let model = self.demucs_model.clone();
             let log = self.tool_log.clone();
-            self.spawn_job(t("Aislando la voz con IA (Demucs)"), move |p| {
-                let r = tools::demucs(&path, &model, &log, p).and_then(|(v, i)| {
+            let roformer = tools::is_roformer(&model);
+            let label = if roformer { t("Aislando la voz con IA (RoFormer)") } else { t("Aislando la voz con IA (Demucs)") };
+            self.spawn_job(label, move |p| {
+                let sep = if roformer { tools::roformer(&path, &model, &log, p) } else { tools::demucs(&path, &model, &log, p) };
+                let r = sep.and_then(|(v, i)| {
                     let va = audio::load_audio(&v)?;
                     let ia = i.and_then(|i| audio::load_audio(&i).ok());
                     Ok((va, ia))
@@ -980,7 +1014,7 @@ impl App {
         self.has_whisper || self.has_whisperx
     }
 
-    /// Install CREPE ("crepe") or WhisperX ("whisperx").
+    /// Install CREPE ("crepe"), RMVPE ("rmvpe") or WhisperX ("whisperx").
     fn start_install_extra(&mut self, what: &'static str) {
         if self.busy() {
             return;
@@ -989,6 +1023,14 @@ impl App {
         self.show_log = true;
         if what == "crepe" {
             self.spawn_job(t("Instalando CREPE"), move |p| JobMsg::ExtraInstall(tools::install_crepe(&log, p), "crepe"));
+        } else if what == "demucs" {
+            self.spawn_job(t("Instalando Demucs"), move |p| JobMsg::ExtraInstall(tools::install_demucs(&log, p), "demucs"));
+        } else if what == "whisper" {
+            self.spawn_job(t("Instalando Whisper"), move |p| JobMsg::ExtraInstall(tools::install_whisper(&log, p), "whisper"));
+        } else if what == "karaoke" {
+            self.spawn_job(t("Instalando el separador de coros"), move |p| JobMsg::KaraokeInstall(tools::install_karaoke(&log, p)));
+        } else if what == "rmvpe" {
+            self.spawn_job(t("Instalando RMVPE"), move |p| JobMsg::ExtraInstall(tools::install_rmvpe(&log, p), "rmvpe"));
         } else {
             self.spawn_job(t("Instalando WhisperX"), move |p| JobMsg::ExtraInstall(tools::install_whisperx(&log, p), "whisperx"));
         }
@@ -1075,6 +1117,8 @@ impl App {
         self.config.set("altura_video", self.media.max_height);
         self.config.set("palabras_en_onda", if self.show_words { "1" } else { "0" });
         self.config.set("letra_zoom", if self.lyric_zoom { "1" } else { "0" });
+        self.config.set("tamano_letra_mapa", self.map_text_size);
+        self.config.set("tamano_interfaz", format!("{:.2}", self.ui_zoom));
         self.config.set("mantener_bpm", if self.keep_grid { "1" } else { "0" });
         self.config.set("colores_afinacion", if self.pitch_colors { "1" } else { "0" });
         self.config.set("yt_cookies_navegador", self.yt_auth.browser.as_str());
@@ -1106,17 +1150,21 @@ impl App {
         self.analysis_grid = if self.keep_grid && !self.song.notes.is_empty() && self.song.bpm > 1.0 { Some((self.song.bpm, self.song.gap)) } else { None };
         let mut s = self.settings.clone();
         s.tempo_override = if self.tempo_override_on { Some(self.tempo_override_val) } else { None };
-        let crepe = if self.pitch_engine != "integrado" && self.has_crepe { Some(self.pitch_engine.clone()) } else { None };
+        let crepe = self.pitch_ai_engine();
         let log = self.tool_log.clone();
-        let label = if crepe.is_some() { t("Analizando tonos (CREPE) y ritmo") } else { t("Analizando tonos y ritmo") };
+        let label = match crepe.as_deref() {
+            Some("rmvpe") => t("Analizando tonos (RMVPE) y ritmo"),
+            Some(_) => t("Analizando tonos (CREPE) y ritmo"),
+            None => t("Analizando tonos y ritmo"),
+        };
         self.spawn_job(label, move |p| {
             // CREPE listens to the isolated voice if there is one
             let ext = crepe.and_then(|model| {
                 let src = v.as_ref().unwrap_or(&a);
-                match tools::crepe(&src.mono, src.sr, &model, &log, p) {
+                match tools::pitch_ai(&src.mono, src.sr, &model, &log, p) {
                     Ok(e) => Some(e),
                     Err(e) => {
-                        tools::push_log(&log, &tf("CREPE no funcionó, se usa la detección integrada: {}", &[e]));
+                        tools::push_log(&log, &tf("La IA de tono no funcionó, se usa la detección integrada: {}", &[e]));
                         None
                     }
                 }
@@ -1124,6 +1172,26 @@ impl App {
             let res = analysis::analyze_with(&a.channels, a.sr, v.as_ref().map(|v| (&v.channels[..], v.sr)), &s, p, ext.as_ref());
             JobMsg::Analysis(res)
         });
+    }
+
+    /// Look again at which AI tools are installed.
+    pub(crate) fn refresh_ai_tools(&mut self) {
+        self.has_demucs = tools::find_tool("demucs").is_some();
+        self.has_whisper = tools::find_tool("whisper").is_some();
+        self.has_karaoke = tools::find_tool("audio-separator").is_some();
+        self.has_crepe = tools::has_crepe();
+        self.has_rmvpe = tools::has_rmvpe();
+        self.has_whisperx = tools::find_whisperx().is_some();
+    }
+
+    /// The AI pitch engine to use ("tiny"/"full" = CREPE, "rmvpe"), if it is installed.
+    pub(crate) fn pitch_ai_engine(&self) -> Option<String> {
+        let ready = match self.pitch_engine.as_str() {
+            "rmvpe" => self.has_rmvpe,
+            "tiny" | "full" => self.has_crepe,
+            _ => false,
+        };
+        ready.then(|| self.pitch_engine.clone())
     }
 
     fn requantize(&mut self) {
@@ -1378,6 +1446,7 @@ impl App {
                 self.project_dir = p.parent().map(|d| d.to_path_buf());
                 // the words Whisper heard, if they were kept with the song
                 self.whisper_words = fixes::load_words(&p);
+                self.words_before_fit = None;
                 self.reviewed = fixes::load_reviewed(&p);
                 self.add_recent(p.clone());
                 self.screen = Screen::Editor;
@@ -1421,7 +1490,7 @@ impl App {
                 self.background_src = found[1].clone();
                 self.video_src = found[2].clone();
             }
-            Err(e) => self.status = tf("Error: {}", &[(e).to_string()]),
+            Err(e) => self.status = tf("Error: {}", std::slice::from_ref(&(e))),
         }
     }
 
@@ -1764,6 +1833,9 @@ impl App {
             self.toggle_play();
         }
         if cmd {
+            if pressed(Key::Comma) {
+                self.show_prefs = !self.show_prefs;
+            }
             if pressed(Key::Z) {
                 if shift {
                     self.do_redo()
@@ -1878,10 +1950,11 @@ impl App {
                 self.audition_selected(Listen::Alternate)
             }
         }
-        if pressed(Key::Plus) || pressed(Key::Equals) {
+        // Ctrl + / Ctrl − change the size of the whole interface instead
+        if !cmd && (pressed(Key::Plus) || pressed(Key::Equals)) {
             self.view.px_per_beat = (self.view.px_per_beat * 1.25).min(120.0);
         }
-        if pressed(Key::Minus) {
+        if !cmd && pressed(Key::Minus) {
             self.view.px_per_beat = (self.view.px_per_beat / 1.25).max(1.0);
         }
         if pressed(Key::Home) {
@@ -1900,7 +1973,7 @@ impl App {
             .as_ref()
             .and_then(|a| analysis::pitch_between(&a.track, t0, t1))
             .map(|m| m.round() as i32 - 60)
-            .or_else(|| self.song.notes.iter().filter(|n| n.player == self.active_player && n.start < b0).last().map(|n| n.pitch))
+            .or_else(|| self.song.notes.iter().rfind(|n| n.player == self.active_player && n.start < b0).map(|n| n.pitch))
             .unwrap_or(0);
         let syl = self.tap_syllables();
         let (text, end) = syl.get(self.tap_index).cloned().unwrap_or(("~".into(), false));
@@ -1920,6 +1993,7 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.ui_zoom_tick(ctx);
         self.poll_job();
         self.anchors.clear();
         self.mic_tick();
@@ -1963,6 +2037,12 @@ impl eframe::App for App {
         }
         if self.show_about {
             self.about_window(ctx);
+        }
+        if self.show_prefs {
+            self.prefs_window(ctx);
+        }
+        if self.replace.is_some() {
+            self.replace_window(ctx);
         }
         if self.show_log {
             self.log_window(ctx);

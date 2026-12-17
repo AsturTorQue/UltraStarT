@@ -23,16 +23,12 @@ pub(crate) struct UpdateState {
     pub checked_now: Arc<Mutex<bool>>,
 }
 
+#[derive(Default)]
 pub(crate) struct PreviewVideo {
     pub stream: Option<crate::video::VideoStream>,
     pub tex: Option<egui::TextureHandle>,
 }
 
-impl Default for PreviewVideo {
-    fn default() -> Self {
-        PreviewVideo { stream: None, tex: None }
-    }
-}
 
 const AUDIO_VIDEO: [&str; 12] = ["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "mov", "avi"];
 

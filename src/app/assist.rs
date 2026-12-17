@@ -218,7 +218,7 @@ impl App {
                 AutoStage::Isolate => {
                     self.set_auto_stage(AutoStage::Lead);
                     if self.vocal.is_none() && self.voice_full.is_none() {
-                        self.sep_ai = self.has_demucs;
+                        self.sep_ai = self.ai_isolation_ready();
                         self.start_isolation();
                         return;
                     }
@@ -289,6 +289,7 @@ impl App {
             ui.checkbox(&mut self.auto_choirs, t("Quitar coros y voces de fondo"));
             let whisper_tip = if self.can_transcribe() { t("Usa Whisper si no has escrito la letra") } else { t("Necesita Whisper (Herramientas → Instalar IA); si no, pega tú la letra") };
             ui.add_enabled(self.can_transcribe(), egui::Checkbox::new(&mut self.auto_lyrics, t("Reconocer la letra"))).on_hover_text(whisper_tip).on_disabled_hover_text(whisper_tip);
+            self.auto_summary(ui);
             let label = match self.auto.as_ref().map(|a| a.stage) {
                 Some(_) => t("Trabajando…"),
                 None => t("✨ Empezar"),
@@ -304,6 +305,79 @@ impl App {
             }
         });
         ui.add_space(6.0);
+    }
+
+    /// Whether the chosen AI model to isolate the voice can run (Demucs, or audio-separator for RoFormer).
+    pub(super) fn ai_isolation_ready(&self) -> bool {
+        if tools::is_roformer(&self.demucs_model) {
+            self.has_karaoke
+        } else {
+            self.has_demucs
+        }
+    }
+
+    /// «Qué va a usar»: the settings the automatic mode takes from each step, with a way to change them.
+    fn auto_summary(&mut self, ui: &mut egui::Ui) {
+        let dim = self.th.dim;
+        egui::CollapsingHeader::new(RichText::new(t("Qué va a usar")).small()).id_salt("auto_summary").default_open(true).show(ui, |ui| {
+            let mut go = None;
+            {
+                // one line per setting, wrapped so it fits a narrow panel
+                let mut row = |ui: &mut egui::Ui, what: &str, value: String, step: Option<usize>| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.label(RichText::new(format!("{what}:")).small().color(dim));
+                        ui.label(RichText::new(value).small());
+                        match step {
+                            Some(s) => {
+                                if ui.add(egui::Button::new(RichText::new(t("cambiar")).small()).small()).clicked() {
+                                    go = Some(s);
+                                }
+                            }
+                            None => {
+                                ui.label(RichText::new(t("(aquí abajo)")).small().color(dim));
+                            }
+                        }
+                    });
+                };
+                let isolate = if self.ai_isolation_ready() { tools::vocal_model_name(&self.demucs_model).to_string() } else { t("Integrado (rápido); con Demucs saldría mejor").to_string() };
+                row(ui, t("Aislar la voz"), isolate, None);
+                if self.auto_choirs {
+                    let choirs = if self.has_karaoke {
+                        let m = tools::KARAOKE_MODELS.iter().find(|m| m.0 == self.karaoke_model).map(|m| t(m.1)).unwrap_or(t("Rápido"));
+                        tf("IA (modelo karaoke): {}", &[m.to_string()])
+                    } else {
+                        t("Integrado (rápido)").to_string()
+                    };
+                    row(ui, t("Quitar coros"), choirs, None);
+                }
+                let engine = match self.pitch_engine.as_str() {
+                    "tiny" if self.has_crepe => t("IA rápida (CREPE tiny)"),
+                    "full" if self.has_crepe => t("IA precisa (CREPE full)"),
+                    "rmvpe" if self.has_rmvpe => t("IA para canto (RMVPE)"),
+                    _ => t("Integrada (rápida)"),
+                };
+                let res = match self.settings.bpm_multiplier as i32 {
+                    1 => t("Normal (semicorcheas)"),
+                    2 => t("Fina (fusas)"),
+                    _ => t("Muy fina"),
+                };
+                let v = self.settings.strictness;
+                let filter = if v <= 0.01 { t("Apagado") } else if v < 0.3 { t("Suave") } else if v < 0.65 { t("Normal") } else { t("Estricto") };
+                row(ui, t("Detección de tono"), engine.to_string(), Some(1));
+                row(ui, t("Resolución"), res.to_string(), Some(1));
+                row(ui, t("Filtro de notas falsas"), filter.to_string(), Some(1));
+                if self.auto_lyrics && self.can_transcribe() {
+                    let x = self.has_whisperx && (self.use_whisperx || !self.has_whisper);
+                    let lang = if self.song.language.trim().is_empty() { t("detectar solo").to_string() } else { self.song.language.clone() };
+                    let what = tf("{}, modelo {}, idioma: {}", &[if x { "WhisperX".to_string() } else { "Whisper".to_string() }, self.whisper_model.clone(), lang]);
+                    row(ui, t("Reconocer la letra"), what, Some(2));
+                }
+            }
+            if let Some(s) = go {
+                self.step = s;
+            }
+        });
     }
 
     // ------------------------------------------------------------ notes worth checking

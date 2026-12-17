@@ -3,7 +3,7 @@ O UltraStarT transforma uma música (um áudio ou um vídeo) numa música de kar
 Uma música de UltraStar é uma pasta com um ficheiro de texto (.txt) que diz que nota se canta, quando e com que sílaba, junto ao áudio, à capa e, se quiser, ao vídeo.
 Não é preciso saber música: a app ouve a voz, encontra as notas e o ritmo, reconhece a letra e avisa do que convém rever.
 O UltraStarT é um projeto independente, livre e gratuito (licença MIT): não está ligado ao UltraStar Deluxe, Vocaluxe nem Performous. Respeita os direitos de autor da música, letras e vídeos que usares. Mais informação em Ver → Sobre o UltraStarT.
-Em cima há dois modos: «Simples» deixa só o essencial para criar uma canção e «Avançado» mostra todas as ferramentas. Podes mudar quando quiseres.
+Em «⚙ Preferências» (em cima, ou Ctrl+,) escolhes o idioma, as cores, o tamanho da interface (também com Ctrl + e Ctrl −) e o modo: «Simples» deixa só o essencial e «Avançado» mostra todas as ferramentas. As alterações guardam-se sozinhas.
 
 # Começar em 3 passos
 - 1. No ecrã Início, crie um projeto: «Novo a partir de um arquivo» ou «Novo a partir do YouTube».
@@ -173,7 +173,7 @@ Tudo se instala dentro da pasta da app, sem permissões de administrador.
 - Ferramentas de IA (Demucs, Whisper e o separador de coros): vários GB.
 - yt-dlp: para descarregar do YouTube (cerca de 35 MB).
 - ffmpeg: para converter vídeo e áudio (cerca de 80 MB).
-- IA extra (opcional, em Ferramentas → Ferramentas de IA): o CREPE deteta o tom da voz com IA, mais preciso com música de fundo; escolhe-o em «Deteção de tom» no passo 2 (tiny é rápido, full é o mais preciso). O WhisperX reconhece a letra com o momento exato de cada palavra; ativa-o no passo 3 com «Usar o WhisperX».
+- IA extra (opcional, em Ferramentas → Ferramentas de IA): o CREPE deteta o tom da voz com IA, mais preciso com música de fundo; escolhe-o em «Deteção de tom» no passo 2 (tiny é rápido, full é o mais preciso). O RMVPE faz o mesmo com uma IA treinada com canto: costuma acertar mais em vozes cantadas. O WhisperX reconhece a letra com o momento exato de cada palavra; ativa-o no passo 3 com «Usar o WhisperX».
 
 # Problemas frequentes
 - Não se ouve nada: verifique o volume de «Música» na barra de baixo ou na janela de Mistura.

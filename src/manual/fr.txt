@@ -3,7 +3,7 @@ UltraStarT transforme une chanson (un fichier audio ou une vidéo) en chanson ka
 Une chanson UltraStar est un dossier avec un fichier texte (.txt) qui indique quelle note est chantée, quand et sur quelle syllabe, à côté de l'audio, de la pochette et, si vous voulez, de la vidéo.
 Pas besoin de connaître la musique : l'application écoute la voix, trouve les notes et le rythme, reconnaît les paroles et vous signale ce qu'il faut vérifier.
 UltraStarT est un projet indépendant, libre et gratuit (licence MIT) : il n'est pas affilié à UltraStar Deluxe, Vocaluxe ni Performous. Respectez les droits d'auteur de la musique, des paroles et des vidéos que vous utilisez. Plus d'informations dans Affichage → À propos d'UltraStarT.
-En haut, deux modes : «Simple» garde l'essentiel pour créer une chanson et «Avancé» montre tous les outils. Changez quand vous voulez.
+Dans «⚙ Préférences» (en haut, ou Ctrl+,) vous choisissez la langue, les couleurs, la taille de l'interface (aussi Ctrl + et Ctrl −) et le mode : «Simple» garde l'essentiel et «Avancé» montre tous les outils. Les changements sont enregistrés automatiquement.
 
 # Commencer en 3 étapes
 - 1. Sur l'écran d'Accueil, créez un projet : «Nouveau depuis un fichier» ou «Nouveau depuis YouTube».
@@ -171,7 +171,7 @@ Tout s'installe dans le dossier de l'application, sans droits administrateur.
 - Outils d'IA (Demucs, Whisper et le séparateur de chœurs) : plusieurs Go.
 - yt-dlp : pour télécharger depuis YouTube (environ 35 Mo).
 - ffmpeg : pour convertir vidéo et audio (environ 80 Mo).
-- IA supplémentaire (facultatif, dans Outils → Outils d'IA) : CREPE détecte la hauteur de la voix avec l'IA, plus précis avec de la musique ; choisissez-le dans « Détection de la hauteur » à l'étape 2 (tiny est rapide, full est le plus précis). WhisperX reconnaît les paroles avec le moment exact de chaque mot ; activez-le à l'étape 3 avec « Utiliser WhisperX ».
+- IA supplémentaire (facultatif, dans Outils → Outils d'IA) : CREPE détecte la hauteur de la voix avec l'IA, plus précis avec de la musique ; choisissez-le dans « Détection de la hauteur » à l'étape 2 (tiny est rapide, full est le plus précis ; RMVPE fait de même avec une IA entraînée sur le chant, souvent plus juste sur les voix chantées). WhisperX reconnaît les paroles avec le moment exact de chaque mot ; activez-le à l'étape 3 avec « Utiliser WhisperX ».
 
 # Problèmes fréquents
 - Aucun son : vérifiez le volume «Chanson» dans la barre du bas ou dans la fenêtre de Mixage.

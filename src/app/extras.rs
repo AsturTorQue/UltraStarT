@@ -262,7 +262,7 @@ impl App {
         }
         match crate::mic::Mic::start(&self.mic_device) {
             Ok(m) => {
-                self.status = tf("Micrófono encendido ({}). Pulsa reproducir y canta.", &[m.source.clone()]);
+                self.status = tf("Micrófono encendido ({}). Pulsa reproducir y canta.", std::slice::from_ref(&m.source));
                 self.mic = Some(m);
                 self.sing.clear();
             }
@@ -601,11 +601,10 @@ impl App {
             for (k, li) in [cur, cur + 1].iter().enumerate() {
                 let Some(line) = lines.get(*li) else { continue };
                 let size = if k == 0 { 46.0 } else { 30.0 };
-                let total = self.lyric_line_width(ui, line, size);
                 let yy = full.min.y + full.height() * if k == 0 { 0.72 } else { 0.82 };
                 let colors = if k == 0 { [self.th.accent, self.th.accent, white] } else { [dim, dim, dim] };
                 let b = if k == 0 { beat } else { f64::MIN };
-                self.paint_lyric_line(ui, &p, line, b, size, full.center().x - total / 2.0, yy, colors, true);
+                self.paint_lyric_line(ui, &p, line, b, size, full.center().x, yy, true, colors, true);
             }
             p.text(
                 Pos2::new(full.center().x, full.max.y - 24.0),
@@ -618,71 +617,64 @@ impl App {
         });
     }
 
-    /// Keys while the preview is open. Returns true when they were handled.
-    /// Width of a karaoke line drawn with `paint_lyric_line` at its normal size.
-    pub(super) fn lyric_line_width(&self, ui: &egui::Ui, line: &[usize], size: f32) -> f32 {
-        let font = FontId::proportional(size);
-        line.iter().map(|&i| ui.fonts(|f| f.layout_no_wrap(lyric_text(&self.song.notes[i]), font.clone(), Color32::WHITE).size().x)).sum()
-    }
-
-    /// Draw one karaoke line starting at `left`, centred on `y`. Sung syllables use `colors[0]`, the one
-    /// being sung fills from left to right with `colors[1]` (and grows and shrinks back if «Letra que
-    /// crece al cantar» is on), the rest use `colors[2]`.
+    /// Draw one karaoke line centred on `y`, starting at `x` (or centred on `x` when `centered`).
+    /// Sung syllables use `colors[0]`, the one being sung fills from left to right with `colors[1]`
+    /// (and grows if «Letra que crece al cantar» is on), the rest use `colors[2]`. A syllable that
+    /// grows takes more room and moves its neighbours aside, so it never covers another word.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn paint_lyric_line(&self, ui: &egui::Ui, p: &egui::Painter, line: &[usize], beat: f64, size: f32, left: f32, y: f32, colors: [Color32; 3], shadow: bool) {
-        let font = FontId::proportional(size);
-        let mut x = left;
-        // syllables drawn on top: the one shrinking back after its note, then the one being sung
-        let mut big_ones: Vec<(crate::song::Note, f32, f32, String, bool)> = vec![];
-        let shadow_col = Color32::from_black_alpha(180);
-        let off = Vec2::splat((size / 20.0).max(1.0));
+    pub(super) fn paint_lyric_line(&self, ui: &egui::Ui, p: &egui::Painter, line: &[usize], beat: f64, size: f32, x: f32, y: f32, centered: bool, colors: [Color32; 3], shadow: bool) {
+        struct Item {
+            txt: String,
+            font: FontId,
+            w: f32,
+            scale: f32,
+            prog: f32,
+            active: bool,
+            sung: bool,
+            golden: bool,
+        }
         let is_hold = |i: usize| self.song.notes[i].text.trim() == "~";
+        let mut items: Vec<Item> = vec![];
         for (k, &i) in line.iter().enumerate() {
-            let n = &self.song.notes[i];
-            let txt = lyric_text(n);
-            let w = ui.fonts(|f| f.layout_no_wrap(txt.clone(), font.clone(), Color32::WHITE).size().x);
+            // «~» continues the syllable before it: it is drawn together with that syllable
             if is_hold(i) {
-                // «~» continues the syllable before it: it is drawn together with that syllable
                 continue;
             }
+            let n = &self.song.notes[i];
+            let txt = lyric_text(n);
             // a melisma: the syllable lasts until the end of the «~» notes that follow it
             let mut span = n.clone();
             for &j in line[k + 1..].iter().take_while(|&&j| is_hold(j)) {
                 span.len = self.song.notes[j].end() - span.start;
             }
             let (s, e) = (span.start as f64, span.end() as f64);
-            let active = s <= beat && beat < e;
-            let shrinking = !active && e <= beat && self.lyric_zoom && syllable_zoom(&self.song, &span, beat).1 > 1.001;
-            if active || shrinking {
-                big_ones.push((span, x, w, txt.clone(), active));
-            } else {
-                let c = if e <= beat { colors[0] } else { colors[2] };
-                if shadow {
-                    p.text(Pos2::new(x, y) + off, Align2::LEFT_CENTER, &txt, font.clone(), shadow_col);
-                }
-                p.text(Pos2::new(x, y), Align2::LEFT_CENTER, &txt, font.clone(), c);
-            }
-            if matches!(n.kind, NoteKind::Golden | NoteKind::RapGolden) && !txt.trim().is_empty() {
-                p.line_segment([Pos2::new(x, y + size * 0.62), Pos2::new(x + w, y + size * 0.62)], Stroke::new(2.0_f32, GOLD));
-            }
-            x += w;
+            let (prog, zoom) = syllable_zoom(&self.song, &span, beat);
+            let scale = if self.lyric_zoom { zoom } else { 1.0 };
+            let font = FontId::proportional(size * scale);
+            let w = ui.fonts(|f| f.layout_no_wrap(txt.clone(), font.clone(), Color32::WHITE).size().x);
+            items.push(Item { txt, font, w, scale, prog, active: s <= beat && beat < e, sung: e <= beat, golden: matches!(n.kind, NoteKind::Golden | NoteKind::RapGolden) });
         }
-        // the syllable being sung goes last so it sits on top of its neighbours when it grows
-        big_ones.sort_by_key(|b| b.4);
-        for (span, x, w, txt, active) in big_ones {
-            let (prog, scale) = syllable_zoom(&self.song, &span, beat);
-            // a syllable that already ended keeps the «sung» colour while it shrinks
-            let colors = if active { colors } else { [colors[0], colors[0], colors[0]] };
-            let scale = if self.lyric_zoom { scale } else { 1.0 };
-            let big = FontId::proportional(size * scale);
-            let ws = ui.fonts(|f| f.layout_no_wrap(txt.clone(), big.clone(), Color32::WHITE).size().x);
-            let xl = x + w / 2.0 - ws / 2.0;
-            if shadow || scale > 1.01 {
-                p.text(Pos2::new(xl, y) + off * scale, Align2::LEFT_CENTER, &txt, big.clone(), shadow_col);
+        let total: f32 = items.iter().map(|it| it.w).sum();
+        let mut x = if centered { x - total / 2.0 } else { x };
+        let shadow_col = Color32::from_black_alpha(180);
+        for it in items {
+            let off = Vec2::splat((size * it.scale / 20.0).max(1.0));
+            if shadow || it.scale > 1.01 {
+                p.text(Pos2::new(x, y) + off, Align2::LEFT_CENTER, &it.txt, it.font.clone(), shadow_col);
             }
-            p.text(Pos2::new(xl, y), Align2::LEFT_CENTER, &txt, big.clone(), colors[2]);
-            let clip = Rect::from_min_max(Pos2::new(xl - 2.0, y - size * scale), Pos2::new(xl + ws * prog, y + size * scale));
-            p.with_clip_rect(clip.intersect(p.clip_rect())).text(Pos2::new(xl, y), Align2::LEFT_CENTER, &txt, big, colors[1]);
+            if it.active {
+                p.text(Pos2::new(x, y), Align2::LEFT_CENTER, &it.txt, it.font.clone(), colors[2]);
+                let h = size * it.scale;
+                let clip = Rect::from_min_max(Pos2::new(x - 2.0, y - h), Pos2::new(x + it.w * it.prog, y + h));
+                p.with_clip_rect(clip.intersect(p.clip_rect())).text(Pos2::new(x, y), Align2::LEFT_CENTER, &it.txt, it.font.clone(), colors[1]);
+            } else {
+                p.text(Pos2::new(x, y), Align2::LEFT_CENTER, &it.txt, it.font.clone(), if it.sung { colors[0] } else { colors[2] });
+            }
+            if it.golden && !it.txt.trim().is_empty() {
+                let uy = y + size * it.scale * 0.62;
+                p.line_segment([Pos2::new(x, uy), Pos2::new(x + it.w, uy)], Stroke::new(2.0_f32, GOLD));
+            }
+            x += it.w;
         }
     }
 
