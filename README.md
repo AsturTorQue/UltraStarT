@@ -15,26 +15,50 @@ it found, and save.
 
 ### From audio to song
 - **One-click automatic mode:** isolates the voice, removes backing vocals, finds the notes and
-  tempo, recognises the lyrics and places them on the notes. You only review what is marked.
-- **Voice isolation:** a fast built-in method or high-quality AI separation with **Demucs**.
-- **Backing vocals and choirs:** separate the lead voice from harmonies so they don't add false notes.
-- **Note and tempo detection:** pitch tracking, beat detection, automatic BPM and GAP, adjustable
-  sensitivity to avoid false notes.
-- **Lyrics recognition** with **Whisper**, or synced lyrics downloaded from **LRCLIB**, or tap the
-  syllables to the beat yourself.
+  tempo, recognises the lyrics and places them on the notes. Before starting it shows a «What it
+  will use» summary (each item with its «change» button); afterwards you only review what is marked.
+- **Simple and Advanced mode:** simple shows only the essentials; advanced shows every setting.
+- **Voice isolation:** a fast built-in method or high-quality AI, choosing between **Demucs**
+  (balanced, best quality or alternative) and **RoFormer** (the cleanest voice, fewer instrument
+  leftovers). You can listen to the voice alone and save it.
+- **Backing vocals and choirs:** separate the lead voice from harmonies, with a built-in method or
+  an AI karaoke model, so they don't add false notes. The backing vocals can be heard, saved and
+  mixed separately.
+- **Pitch detection:** built-in (fast) or AI: **CREPE** (tiny or full) or **RMVPE** (trained on
+  singing, copes well with leftover music).
+- **Tempo:** beat detection, automatic BPM and GAP, adjustable resolution (down to 32nd notes),
+  fixed tempo or «tap the beat». When analysing a song that already has notes you can **keep its BPM
+  and GAP**.
+- **Lyrics recognition** with **Whisper** or **WhisperX** (exact time of each word), synced lyrics
+  downloaded from **LRCLIB**, or tap the syllables to the beat yourself. **«Fit the words to the
+  voice»** moves phrases that recognition put in the wrong place to where they are really sung
+  (and can be undone).
+- **Replace the audio** of a project with another version: it finds how much it has shifted and
+  moves the notes, GAP and lyrics so they stay in sync.
 - **Start from a MIDI file**, or from an existing UltraStar `.txt`.
 - **Duets** from two separate vocal tracks.
+- **Transcribe audio to text:** get the lyrics of any audio without creating a project.
 
 ### Editor
 - Piano roll with waveform, beat grid, zoom and multi-selection (drag or Ctrl+click).
 - Real **undo/redo** for every change (notes, lyrics, BPM, GAP, song data).
-- Plenty of help to choose the right pitch: mixer to compare the song with the note tones,
-  reference tones, octave shift, the isolated voice on its own and phrase repeat.
-- Tools to fix what the automatic mode got wrong: fit notes to the voice, brush eraser, join
-  vibrato, phrase-by-phrase review, Whisper words, move a phrase an octave, split and join notes,
-  shift the lyrics.
-- **Sing along with your microphone** to check that the notes match.
-- **Full-screen karaoke preview**, with the video and an adjustable video delay.
+- The map can **follow playback** page by page or continuously, or stay still.
+- **Compare note and audio:** graph of the voice's pitch over the notes, a pitch check that marks
+  doubtful notes to review one by one (and remembers the ones already reviewed), and adjustable
+  tolerance.
+- Plenty of help to choose the right pitch: mixer to compare the song with the note tones, human
+  voice sounds and several instruments, reference tones, octave shift, the isolated voice on its
+  own, phrase repeat and slower or faster **playback speed**.
+- **Metronome** that clicks at the song's real tempo even when the file's BPM is multiplied.
+- Tools to fix what the automatic mode got wrong: fit notes to the voice, false-note cleanup,
+  brush eraser, join vibrato, phrase-by-phrase review, Whisper words, move a phrase an octave,
+  split and join notes, shift the lyrics.
+- **Sing along with your microphone** (choose which one) to check that the notes match, with a
+  **test score**.
+- **Full-screen karaoke preview**, with the video and an adjustable video delay. The syllable being
+  sung **grows and shrinks back** over the note (melismas too); it can be turned off.
+- Long songs (30 minutes or more) start playing at once: they are prepared in pieces while playing,
+  without gaps or drift. Songs under 5 minutes are prepared whole.
 
 ### Checks before saving
 - Finds overlapping notes, empty syllables, phrases too fast to sing, bad spacing, pauses inside
@@ -44,16 +68,19 @@ it found, and save.
 
 ### Projects and library
 - Each song is a project folder with the audio, video, cover and `.txt` together.
-- **YouTube download** with yt-dlp (video and audio separately), converted with **ffmpeg**
-  (audio MP3/AAC/Opus, video H.264/HEVC/VP9/AV1, MP4/MKV/WebM).
+- **YouTube download** with yt-dlp (video and audio separately, with browser cookies and PO Token
+  when YouTube asks), converted with **ffmpeg** (audio MP3/AAC/Opus, video H.264/HEVC/VP9/AV1,
+  MP4/MKV/WebM).
 - **Library browser** with filters (genre, language, year, edition, missing files…), batch edit of
-  tags, batch check-and-fix of many songs, and a printable **PDF songbook**.
+  tags, batch check-and-fix of many songs, delete to the trash, and a printable **PDF songbook**.
 - Reads old `.txt` files in any encoding (UTF-8, UTF-16, Windows-1252, broken accents) and saves in UTF-8.
 - **Copy the finished song straight into UltraStar's songs folder.**
 - Drag and drop audio, video, `.txt` or MIDI files onto the window.
 
 ### Comfort
 - Interface in **Spanish, English, Portuguese, French, German and Italian**.
+- **Preferences** window (`Ctrl+,`): language, theme, **interface size**, map lyrics size,
+  Simple/Advanced mode, follow playback and more.
 - Six colour themes: dark, light, neon, ocean, sunset and high contrast.
 - Built-in user manual and a short guided tour the first time.
 - Tells you when a new version is available.
@@ -72,14 +99,23 @@ Published versions (tags `v…`) are on the **Releases** page:
 | macOS | `UltraStarT-…-macOS.dmg` (Apple Silicon and Intel) | Drag the app to Applications. It is not signed by Apple, so the first time right-click → *Open*. |
 
 ### Extra tools
-The app installs these itself from the **Tools** menu, inside its own folder and without
-administrator rights:
+The app installs these itself from **Tools → Local AI tools and dependencies**, inside its own
+folder and without administrator rights. All the AIs run on your computer; install only the ones
+you want (each step only offers the installed ones):
 
-- **ffmpeg** (~80 MB) to convert video and audio.
-- **yt-dlp** (~35 MB) to download from YouTube.
-- **Demucs, Whisper and the choir separator** (several GB) for AI voice separation and lyrics.
+| For | Tool | Approximate size |
+|---|---|---|
+| Separating the voice (step 1) | **Demucs** | about 3 GB with PyTorch |
+| | **RoFormer** and the choir separator (audio-separator) | a little more; models download when used |
+| Finding the pitch (step 2) | **CREPE** | a little more (uses Demucs's PyTorch) |
+| | **RMVPE** | about 450 MB, no PyTorch |
+| Recognising the lyrics (step 3) | **Whisper** | uses Demucs's PyTorch |
+| | **WhisperX** | 2–3 GB, in its own folder |
+| Dependencies | **ffmpeg** (convert audio and video) and **yt-dlp** (YouTube) | about 80 MB and 35 MB |
 
-On Linux, sound plays through PipeWire, PulseAudio or ALSA (`pw-play`, `paplay`, `aplay`) or `ffplay`.
+With an NVIDIA graphics card the AIs are much faster.
+
+On Linux, sound plays through PipeWire, PulseAudio or ALSA (`pw-cat`, `pacat`, `aplay`) or `ffplay`.
 
 ### Where it keeps its files
 | | Settings | Data (tools, dictionaries) |
@@ -95,7 +131,9 @@ On Linux, sound plays through PipeWire, PulseAudio or ALSA (`pw-play`, `paplay`,
 - **All notes are shifted in time:** check the GAP, or the BPM if they drift apart little by little.
 - **Tempo is double or half:** use *Tap the beat* or set a fixed tempo and analyse again.
 - **Notes an octave too high or low:** select them and use *+1 octave* / *−1 octave*.
-- **YouTube doesn't download:** in *Tools → AI tools* press *Update yt-dlp*. The same window updates ffmpeg, Demucs and Whisper.
+- **YouTube doesn't download:** in *Tools → Local AI tools and dependencies* press *Update yt-dlp*. The same window updates ffmpeg and every AI.
+- **Whisper's words land in the wrong place:** in step 3 press *Fit the words to the voice*.
+- **The metronome is very fast:** it shouldn't: it clicks at the real tempo even when the BPM is multiplied for more resolution. If it does, check the BPM.
 
 ## Building from source
 
@@ -126,7 +164,7 @@ UltraStarT is free software under the [MIT license](LICENSE).
 
 It uses these third-party libraries, each with its own license: egui/eframe, image, rustfft, rfd,
 serde_json and cpal (MIT or Apache-2.0), and Symphonia (MPL-2.0). Tools installed separately
-(ffmpeg, yt-dlp, Demucs, Whisper) and the LibreOffice dictionaries downloaded for the spell checker
+(ffmpeg, yt-dlp, Demucs, audio-separator and the RoFormer, CREPE, RMVPE, Whisper and WhisperX models) and the LibreOffice dictionaries downloaded for the spell checker
 have their own licenses and are not part of this program.
 
 ## Notices

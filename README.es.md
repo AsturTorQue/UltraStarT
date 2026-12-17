@@ -15,26 +15,51 @@ revisa lo que ha encontrado y guarda.
 
 ### Del audio a la canción
 - **Modo automático con un clic:** aísla la voz, quita los coros, saca las notas y el ritmo,
-  reconoce la letra y la coloca en las notas. Solo tienes que revisar lo marcado.
-- **Aislar la voz:** método rápido integrado o separación con IA de alta calidad con **Demucs**.
-- **Coros y voces de fondo:** separa la voz principal de las armonías para que no metan notas falsas.
-- **Detección de notas y ritmo:** seguimiento del tono, detección de pulsos, BPM y GAP automáticos,
-  sensibilidad ajustable para evitar notas falsas.
-- **Reconocimiento de la letra** con **Whisper**, letra sincronizada descargada de **LRCLIB**, o
-  marca tú las sílabas al ritmo.
+  reconoce la letra y la coloca en las notas. Antes de empezar te enseña un resumen de «Qué va a
+  usar» (cada cosa con su botón «cambiar») y al terminar solo tienes que revisar lo marcado.
+- **Modo Sencillo y Avanzado:** el sencillo enseña solo lo imprescindible; el avanzado, todos los ajustes.
+- **Aislar la voz:** método rápido integrado o IA de alta calidad, a elegir entre **Demucs**
+  (equilibrado, mejor calidad o alternativo) y **RoFormer** (la voz más limpia, con menos restos de
+  instrumentos). Puedes escuchar solo la voz y guardarla.
+- **Coros y voces de fondo:** separa la voz principal de las armonías, con un método integrado o
+  con un modelo de IA de karaoke, para que no metan notas falsas. Los coros se pueden escuchar,
+  guardar y mezclar aparte.
+- **Detección del tono:** integrada (rápida) o con IA: **CREPE** (tiny o full) o **RMVPE**
+  (entrenada con canto, aguanta bien los restos de música).
+- **Ritmo:** detección de pulsos, BPM y GAP automáticos, resolución ajustable (hasta fusas), tempo
+  fijo o «tocar el ritmo». Al volver a analizar una canción que ya tiene notas puedes **mantener su
+  BPM y su GAP**.
+- **Reconocimiento de la letra** con **Whisper** o **WhisperX** (momento exacto de cada palabra),
+  letra sincronizada descargada de **LRCLIB**, o marca tú las sílabas al ritmo. **«Ajustar las
+  palabras a la voz»** mueve las frases que el reconocimiento dejó fuera de sitio hasta donde de
+  verdad se canta (y se puede deshacer).
+- **Reemplazar el audio** de un proyecto por otra versión: encuentra solo cuánto se ha desplazado y
+  mueve las notas, el GAP y la letra para que sigan sincronizadas.
 - **Partir de un MIDI** o de un `.txt` de UltraStar ya hecho.
 - **Duetos** a partir de dos pistas de voz separadas.
+- **Transcribir audio a texto:** saca la letra de cualquier audio sin crear un proyecto.
 
 ### Editor
 - Rollo de piano con forma de onda, rejilla de pulsos, zoom y selección múltiple (arrastrar o Ctrl+clic).
 - **Deshacer y rehacer** de verdad para cualquier cambio (notas, letra, BPM, GAP, datos de la canción).
-- Muchas ayudas para elegir el tono correcto: mezclador para comparar la canción con el tono de
-  las notas, tono de referencia, cambio de octava, la voz aislada sola y repetir una frase.
-- Herramientas para arreglar lo que sacó el modo automático: ajustar las notas a la voz, pincel
-  borrador, unir vibratos, revisión frase a frase, palabras de Whisper, mover una frase de octava,
-  partir y unir notas, desplazar la letra.
-- **Canta con el micrófono** para comprobar que las notas coinciden.
-- **Vista previa de karaoke a pantalla completa**, con el vídeo y su retraso ajustable.
+- El mapa puede **seguir la reproducción** por páginas o de forma continua, o quedarse quieto.
+- **Comparar nota y audio:** gráfico del tono de la voz sobre las notas, comprobación de tonos que
+  marca las notas dudosas para revisarlas una a una (y recuerda las ya revisadas), y tolerancia
+  ajustable.
+- Muchas ayudas para elegir el tono correcto: mezclador para comparar la canción con el tono de las
+  notas, sonidos de voz humana y varios instrumentos, tono de referencia, cambio de octava, la voz
+  aislada sola, repetir una frase y **velocidad de reproducción** más lenta o más rápida.
+- **Metrónomo** que suena al ritmo real de la canción aunque el BPM del archivo esté multiplicado.
+- Herramientas para arreglar lo que sacó el modo automático: ajustar las notas a la voz, limpieza
+  de notas falsas, pincel borrador, unir vibratos, revisión frase a frase, palabras de Whisper,
+  mover una frase de octava, partir y unir notas, desplazar la letra.
+- **Canta con el micrófono** (eligiendo cuál) para comprobar que las notas coinciden, con
+  **puntuación de prueba**.
+- **Vista previa de karaoke a pantalla completa**, con el vídeo y su retraso ajustable. La sílaba
+  que se canta **crece y vuelve a su tamaño** durante la nota (también en los melismas); se puede
+  apagar.
+- Las canciones largas (30 minutos o más) empiezan a sonar al momento: se preparan por trozos
+  mientras suenan, sin cortes ni desfases. Las de menos de 5 minutos se preparan enteras.
 
 ### Comprobaciones antes de guardar
 - Encuentra notas solapadas, sílabas vacías, frases demasiado rápidas para cantarlas, espacios mal
@@ -44,16 +69,20 @@ revisa lo que ha encontrado y guarda.
 
 ### Proyectos y biblioteca
 - Cada canción es una carpeta de proyecto con el audio, el vídeo, la portada y el `.txt` juntos.
-- **Descarga de YouTube** con yt-dlp (vídeo y audio por separado), convertidos con **ffmpeg**
-  (audio MP3/AAC/Opus, vídeo H.264/HEVC/VP9/AV1, MP4/MKV/WebM).
+- **Descarga de YouTube** con yt-dlp (vídeo y audio por separado, con cookies del navegador y PO
+  Token si YouTube lo pide), convertidos con **ffmpeg** (audio MP3/AAC/Opus, vídeo
+  H.264/HEVC/VP9/AV1, MP4/MKV/WebM).
 - **Biblioteca** con filtros (género, idioma, año, edición, archivos que faltan…), cambio de datos
-  en grupo, revisión y arreglo de muchas canciones a la vez y **cancionero en PDF** para imprimir.
+  en grupo, revisión y arreglo de muchas canciones a la vez, borrado a la papelera y **cancionero
+  en PDF** para imprimir.
 - Lee `.txt` antiguos con cualquier codificación (UTF-8, UTF-16, Windows-1252, tildes rotas) y guarda en UTF-8.
 - **Copia la canción terminada directamente a la carpeta de canciones de UltraStar.**
 - Arrastra y suelta audio, vídeo, `.txt` o MIDI sobre la ventana.
 
 ### Comodidad
 - Interfaz en **español, inglés, portugués, francés, alemán e italiano**.
+- Ventana de **Preferencias** (`Ctrl+,`): idioma, tema, **tamaño de la interfaz**, tamaño de la
+  letra del mapa, modo Sencillo/Avanzado, seguir la reproducción y más.
 - Seis temas de color: oscuro, claro, neón, océano, atardecer y alto contraste.
 - Manual de uso integrado y un recorrido guiado corto la primera vez.
 - Avisa cuando hay una versión nueva.
@@ -72,14 +101,23 @@ Las versiones publicadas (etiquetas `v…`) están en **Releases**:
 | macOS | `UltraStarT-…-macOS.dmg` (Apple Silicon e Intel) | Arrastra la app a Aplicaciones. No está firmada por Apple, así que la primera vez: clic derecho → *Abrir*. |
 
 ### Herramientas adicionales
-La propia app las instala desde el menú **Herramientas**, dentro de su carpeta y sin permisos de
-administrador:
+La propia app las instala desde **Herramientas → Herramientas de IA local y dependencias**, dentro
+de su carpeta y sin permisos de administrador. Todas las IAs funcionan en tu ordenador; instala
+solo las que quieras (en cada paso solo se pueden elegir las instaladas):
 
-- **ffmpeg** (unos 80 MB) para convertir vídeo y audio.
-- **yt-dlp** (unos 35 MB) para descargar de YouTube.
-- **Demucs, Whisper y el separador de coros** (varios GB) para separar la voz con IA y reconocer la letra.
+| Para qué | Herramienta | Tamaño aproximado |
+|---|---|---|
+| Separar la voz (paso 1) | **Demucs** | unos 3 GB con PyTorch |
+| | **RoFormer** y separador de coros (audio-separator) | poco más; los modelos se descargan al usarlos |
+| Detectar el tono (paso 2) | **CREPE** | poco más (usa el PyTorch de Demucs) |
+| | **RMVPE** | unos 450 MB, sin PyTorch |
+| Reconocer la letra (paso 3) | **Whisper** | usa el PyTorch de Demucs |
+| | **WhisperX** | 2–3 GB, en su propia carpeta |
+| Dependencias | **ffmpeg** (convertir audio y vídeo) y **yt-dlp** (YouTube) | unos 80 MB y 35 MB |
 
-En Linux el sonido sale por PipeWire, PulseAudio o ALSA (`pw-play`, `paplay`, `aplay`) o por `ffplay`.
+Con una tarjeta gráfica NVIDIA las IAs van mucho más rápido.
+
+En Linux el sonido sale por PipeWire, PulseAudio o ALSA (`pw-cat`, `pacat`, `aplay`) o por `ffplay`.
 
 ### Dónde guarda sus archivos
 | | Ajustes | Datos (herramientas, diccionarios) |
@@ -95,7 +133,9 @@ En Linux el sonido sale por PipeWire, PulseAudio o ALSA (`pw-play`, `paplay`, `a
 - **Todas las notas están desplazadas:** revisa el GAP, o el BPM si se van separando poco a poco.
 - **El tempo sale al doble o a la mitad:** usa *Tocar el ritmo* o pon un tempo fijo y vuelve a analizar.
 - **Notas una octava arriba o abajo:** selecciónalas y usa *+1 octava* / *−1 octava*.
-- **YouTube no descarga:** en *Herramientas → Herramientas de IA* pulsa *Actualizar yt-dlp*. En esa ventana también se actualizan ffmpeg, Demucs y Whisper.
+- **YouTube no descarga:** en *Herramientas → Herramientas de IA local y dependencias* pulsa *Actualizar yt-dlp*. En esa ventana se actualizan también ffmpeg y todas las IAs.
+- **Las palabras de Whisper caen fuera de sitio:** en el paso 3 pulsa *Ajustar las palabras a la voz*.
+- **El metrónomo va muy rápido:** no debería: suena al ritmo real aunque el BPM esté multiplicado para tener más resolución. Si no, revisa el BPM.
 
 ## Compilar a mano
 
@@ -127,7 +167,7 @@ UltraStarT es software libre con licencia [MIT](LICENSE).
 
 Usa estas bibliotecas de terceros, cada una con su licencia: egui/eframe, image, rustfft, rfd,
 serde_json y cpal (MIT o Apache-2.0), y Symphonia (MPL-2.0). Las herramientas que se instalan
-aparte (ffmpeg, yt-dlp, Demucs, Whisper) y los diccionarios de LibreOffice que se descargan para
+aparte (ffmpeg, yt-dlp, Demucs, audio-separator y los modelos RoFormer, CREPE, RMVPE, Whisper y WhisperX) y los diccionarios de LibreOffice que se descargan para
 el corrector tienen sus propias licencias y no forman parte de este programa.
 
 ## Avisos
