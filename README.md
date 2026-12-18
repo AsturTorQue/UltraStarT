@@ -4,6 +4,10 @@
 
 **English** · [Español](README.es.md)
 
+> **An independent, unofficial program**, compatible with the UltraStar song format. It is not part
+> of the UltraStar or UltraStar Deluxe projects, and is not affiliated with or endorsed by them or
+> their authors (see [Notices](#notices)).
+
 **UltraStarT** turns any song into an **UltraStar** karaoke file (`.txt`). It finds the notes, the
 tempo and the lyrics for you, and then lets you fix everything in a friendly note editor. It is
 meant for people who have never made an UltraStar song before: start with one button, review what
@@ -203,7 +207,10 @@ have their own licenses and are not part of this program.
 
 - **Independent project.** UltraStarT is not affiliated with or endorsed by UltraStar Deluxe,
   Vocaluxe, Performous or their authors. The name «UltraStar» only says which karaoke programs the
-  songs it makes work with.
+  songs it makes work with. «UltraStar» and the other names belong to their owners.
+- **Original code.** All of UltraStarT's code, including Game mode and kiosk mode, is written from
+  scratch; it contains no code, images, sounds or themes from those programs. It only reads and
+  writes the `.txt` song format, which is public and used by many programs.
 - **Song rights.** Music, lyrics, videos and covers have their own copyright. Use them only when you
   have permission, and respect the terms of the sites you download them from (for example YouTube).
 - **No warranty.** Provided as is, without warranty of any kind, as the MIT license says.
