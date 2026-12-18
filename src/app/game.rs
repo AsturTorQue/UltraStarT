@@ -108,13 +108,27 @@ pub(super) struct GameState {
     pub rounds: Vec<Round>,
     /// listening to a bit of a song from the list
     pub clip: Clip,
+    /// full-screen song grid («modo kiosko»)
+    pub kiosk: bool,
+    pub kv: super::kiosk::KioskView,
 }
 
 /// How long the little listen of a song lasts.
 const CLIP_S: f64 = 10.0;
 
-/// The piece of audio ready to play (mono samples, sample rate), or why it couldn't be read.
-type ClipResult = Result<(Vec<f32>, u32), String>;
+/// A piece of a song ready to play.
+pub(super) struct ClipData {
+    /// mono samples
+    pub buf: Vec<f32>,
+    pub sr: u32,
+    /// where in the song the piece starts (seconds)
+    pub start: f64,
+    /// the song's video and its #VIDEOGAP, if it has one
+    pub video: Option<(PathBuf, f64)>,
+}
+
+/// The piece of audio ready to play, or why it couldn't be read.
+type ClipResult = Result<ClipData, String>;
 
 /// A few seconds of a song from the list, to recognise it before choosing it.
 #[derive(Default)]
@@ -123,6 +137,9 @@ pub(super) struct Clip {
     /// the song being prepared or heard
     txt: Option<PathBuf>,
     rx: Option<std::sync::mpsc::Receiver<ClipResult>>,
+    /// where in the song the piece sounding starts, and its video
+    pub start: f64,
+    pub video: Option<(PathBuf, f64)>,
 }
 
 impl Clip {
@@ -130,13 +147,31 @@ impl Clip {
         self.player.stop();
         self.txt = None;
         self.rx = None;
+        self.video = None;
     }
 
-    fn loading(&self, txt: &Path) -> bool {
+    /// The song being prepared or heard.
+    pub fn current(&self) -> Option<&Path> {
+        self.txt.as_deref()
+    }
+
+    /// Seconds into the song that are sounding now, while the piece plays.
+    pub fn song_time(&self) -> Option<f64> {
+        (self.rx.is_none() && self.player.playing).then(|| self.start + self.player.position())
+    }
+
+    /// Listen to `txt` (if it isn't the one already sounding).
+    pub fn play(&mut self, txt: &Path) {
+        if self.txt.as_deref() != Some(txt) {
+            self.toggle(txt);
+        }
+    }
+
+    pub(super) fn loading(&self, txt: &Path) -> bool {
         self.rx.is_some() && self.txt.as_deref() == Some(txt)
     }
 
-    fn playing(&self, txt: &Path) -> bool {
+    pub(super) fn playing(&self, txt: &Path) -> bool {
         self.rx.is_none() && self.player.playing && self.txt.as_deref() == Some(txt)
     }
 
@@ -159,9 +194,11 @@ impl Clip {
     fn tick(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.rx {
             match rx.try_recv() {
-                Ok(Ok((buf, sr))) => {
+                Ok(Ok(c)) => {
                     self.rx = None;
-                    self.player.play(buf, sr, 0.0);
+                    self.start = c.start;
+                    self.video = c.video;
+                    self.player.play(c.buf, c.sr, 0.0);
                 }
                 Ok(Err(_)) | Err(std::sync::mpsc::TryRecvError::Disconnected) => self.stop(),
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
@@ -196,14 +233,15 @@ fn clip_start(song: &crate::song::Song, dur: f64) -> f64 {
 }
 
 /// Read the song and cut `CLIP_S` seconds of its audio, with short fades.
-fn clip_of(txt: &Path) -> Result<(Vec<f32>, u32), String> {
+fn clip_of(txt: &Path) -> ClipResult {
     let (text, _) = crate::textenc::read(txt).map_err(|e| e.to_string())?;
     let song = crate::song::Song::from_txt(&text)?;
     let audio = txt.parent().map(|d| d.join(&song.audio_file)).ok_or("sin carpeta")?;
     let a = crate::audio::load_audio(&audio)?;
     let sr = a.sr;
     let dur = a.mono.len() as f64 / sr as f64;
-    let s0 = (clip_start(&song, dur) * sr as f64) as usize;
+    let start = clip_start(&song, dur);
+    let s0 = (start * sr as f64) as usize;
     let s1 = (s0 + (CLIP_S * sr as f64) as usize).min(a.mono.len());
     let mut buf = a.mono.get(s0..s1).ok_or("fuera de la canción")?.to_vec();
     let fade = (sr as usize / 2).min(buf.len() / 2);
@@ -213,7 +251,8 @@ fn clip_of(txt: &Path) -> Result<(Vec<f32>, u32), String> {
         buf[i] *= g;
         buf[n - 1 - i] *= g;
     }
-    Ok((buf, sr))
+    let video = Some(song.video.trim()).filter(|v| !v.is_empty()).and_then(|v| txt.parent().map(|d| d.join(v))).filter(|p| p.is_file()).map(|p| (p, song.video_gap));
+    Ok(ClipData { buf, sr, start, video })
 }
 
 impl App {
@@ -259,7 +298,7 @@ impl App {
         v
     }
 
-    fn game_add_files(&mut self) {
+    pub(super) fn game_add_files(&mut self) {
         let Some(files) = rfd::FileDialog::new().set_title(t("Añadir canciones (.txt)")).add_filter("UltraStar", &["txt"]).pick_files() else { return };
         let mut bad = 0;
         for f in files {
@@ -352,6 +391,13 @@ impl App {
 
     pub(super) fn game_screen(&mut self, ctx: &egui::Context) {
         self.game.clip.tick(ctx);
+        if self.game.kiosk {
+            self.kiosk_keep_fullscreen(ctx);
+            if self.game.phase == Phase::Setup {
+                self.kiosk_screen(ctx);
+                return;
+            }
+        }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(self.th.bg).inner_margin(24.0)).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(t("🎮 Modo Juego")).size(28.0).strong().color(self.th.accent));
@@ -387,67 +433,238 @@ impl App {
         }
     }
 
+    /// The songs that can be sung from the chosen folder (with audio and notes, not hidden).
+    pub(super) fn game_songs(&self) -> Vec<SongEntry> {
+        let all = if self.game.source.is_some() { self.game.source_list.clone() } else { self.library_list.clone() };
+        all.unwrap_or_default().into_iter().filter(|e| e.has_audio && e.notes > 0 && !self.libview.hidden.contains(&e.txt)).collect()
+    }
+
+    /// `list` filtered by the search text.
+    pub(super) fn game_filtered<'a>(&self, list: &'a [SongEntry]) -> Vec<&'a SongEntry> {
+        let f = self.game.filter.to_lowercase();
+        list.iter().filter(|e| f.is_empty() || format!("{} {}", e.artist, e.title).to_lowercase().contains(&f)).collect()
+    }
+
+    /// Choice of the folder the songs come from.
+    pub(super) fn game_source_ui(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(t("Canciones de"));
+            let name = |p: &std::path::Path, lib: &std::path::Path| -> String {
+                if p == lib {
+                    tf("Mi biblioteca ({})", &[p.display().to_string()])
+                } else {
+                    p.display().to_string()
+                }
+            };
+            let cur = self.game.source.clone().unwrap_or_else(|| self.library.clone());
+            let mut pick = None;
+            egui::ComboBox::from_id_salt("game_source").width(360.0).selected_text(name(&cur, &self.library)).show_ui(ui, |ui| {
+                for d in self.game_sources() {
+                    if ui.selectable_label(d == cur, name(&d, &self.library)).clicked() && d != cur {
+                        pick = Some(d);
+                    }
+                }
+            });
+            if ui.button(t("📂 Otra carpeta…")).on_hover_text(t("Por ejemplo, la carpeta «songs» de UltraStar con tus canciones")).clicked() {
+                if let Some(d) = rfd::FileDialog::new().set_title(t("Carpeta de canciones")).set_directory(&cur).pick_folder() {
+                    pick = Some(d);
+                }
+            }
+            if let Some(d) = pick {
+                self.game_set_source(Some(d));
+            }
+        });
+    }
+
+    /// Add three songs of `list` at random.
+    pub(super) fn game_random3(&mut self, list: &[SongEntry]) {
+        if list.is_empty() {
+            return;
+        }
+        let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7);
+        for _ in 0..3 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            let e = &list[(seed % list.len() as u64) as usize];
+            if !self.game.playlist.iter().any(|x| x.txt == e.txt) {
+                self.game.playlist.push(e.clone());
+            }
+        }
+    }
+
+    /// The list of songs to sing: reorder, remove, shuffle, clear.
+    pub(super) fn game_playlist_ui(&mut self, ui: &mut egui::Ui, max_h: f32) {
+        let dim = self.th.dim;
+        if self.game.playlist.is_empty() {
+            ui.label(RichText::new(t("Todavía no hay canciones: añádelas desde la izquierda.")).color(dim));
+        }
+        let mut action: Option<(usize, i32)> = None;
+        egui::ScrollArea::vertical().id_salt("game_list").max_height(max_h).auto_shrink([false, true]).show(ui, |ui| {
+            for (k, e) in self.game.playlist.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("{}.", k + 1)).color(dim));
+                    ui.label(format!("{} — {}", e.artist, e.title));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("✖").clicked() {
+                            action = Some((k, 0));
+                        }
+                        if k + 1 < self.game.playlist.len() && ui.small_button("⏷").clicked() {
+                            action = Some((k, 1));
+                        }
+                        if k > 0 && ui.small_button("⏶").clicked() {
+                            action = Some((k, -1));
+                        }
+                    });
+                });
+            }
+        });
+        match action {
+            Some((k, 0)) => {
+                self.game.playlist.remove(k);
+            }
+            Some((k, d)) => self.game.playlist.swap(k, (k as i32 + d) as usize),
+            None => {}
+        }
+        if self.game.playlist.len() > 1 {
+            ui.horizontal(|ui| {
+                if ui.small_button(t("🔀 Mezclar")).clicked() {
+                    let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7);
+                    for i in (1..self.game.playlist.len()).rev() {
+                        seed ^= seed << 13;
+                        seed ^= seed >> 7;
+                        seed ^= seed << 17;
+                        let j = (seed % (i as u64 + 1)) as usize;
+                        self.game.playlist.swap(i, j);
+                    }
+                }
+                if ui.small_button(t("Vaciar")).clicked() {
+                    self.game.playlist.clear();
+                }
+            });
+        }
+    }
+
+    /// How many players, their names and colours, shared notes or one lane each.
+    pub(super) fn game_players_ui(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(t("Número de jugadores"));
+            for n in 1..=singers::MAX_SINGERS {
+                if ui.selectable_label(self.singers.len() == n, n.to_string()).clicked() && self.singers.len() != n {
+                    while self.singers.len() < n {
+                        let s = singers::next_singer(&self.singers, "");
+                        self.singers.push(s);
+                    }
+                    self.singers.truncate(n);
+                    if self.singing() {
+                        self.toggle_mic();
+                    }
+                    self.save_config();
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            for s in &self.singers {
+                dot(ui, s.col(), 6.0);
+                ui.label(RichText::new(&s.name).color(s.col()).strong());
+                ui.add_space(6.0);
+            }
+        });
+        if self.singers.len() > 1 {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(t("Notas con varios jugadores"));
+                let a = ui.selectable_value(&mut self.look.split, false, t("Compartidas")).on_hover_text(t("Todos cantan sobre las mismas notas, cada uno con su color"));
+                let b = ui
+                    .selectable_value(&mut self.look.split, true, t("Una fila por jugador"))
+                    .on_hover_text(t("Como en UltraStar: cada jugador tiene sus propias notas y en los duetos ve las de su cantante"));
+                if a.changed() || b.changed() {
+                    self.save_config();
+                }
+            });
+        }
+        if ui.button(t("🎤 Nombres y micrófonos…")).clicked() {
+            self.show_singers = true;
+        }
+    }
+
+    /// Difficulty, note beeps and where the songs start.
+    pub(super) fn game_rules_ui(&mut self, ui: &mut egui::Ui) {
+        let dim = self.th.dim;
+        ui.horizontal(|ui| {
+            for d in Difficulty::ALL {
+                if ui.selectable_label(self.game.difficulty == d, RichText::new(d.label()).size(16.0)).on_hover_text(d.hint()).clicked() && self.game.difficulty != d {
+                    self.game.difficulty = d;
+                    self.save_config();
+                }
+            }
+        });
+        ui.label(RichText::new(self.game.difficulty.hint()).small().color(dim));
+        ui.add_space(4.0);
+        if ui.checkbox(&mut self.game.tones, t("🎹 Que suene el pitido de las notas")).on_hover_text(t("Un tono que marca la nota que toca cantar, como guía. Apágalo para jugar solo con la canción.")).changed() {
+            self.save_config();
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(t("Empezar"));
+            let a = ui.selectable_value(&mut self.game.from_start, false, t("Justo antes de cantar")).on_hover_text(t("Se salta la introducción: arranca dos segundos antes de la primera frase"));
+            let b = ui.selectable_value(&mut self.game.from_start, true, t("Desde el principio")).on_hover_text(t("Suena la canción entera, con su introducción"));
+            if a.changed() || b.changed() {
+                self.save_config();
+            }
+        });
+    }
+
+    /// The song open in the editor has unsaved changes: save or drop them before playing.
+    pub(super) fn game_dirty_ui(&mut self, ui: &mut egui::Ui) {
+        if !self.dirty {
+            return;
+        }
+        ui.label(RichText::new(t("La canción abierta en el editor tiene cambios sin guardar.")).color(GOLD));
+        ui.horizontal(|ui| {
+            if ui.button(t("💾 Guardarla")).clicked() {
+                self.save_txt(false);
+            }
+            if ui.button(t("Descartar los cambios")).clicked() {
+                self.dirty = false;
+            }
+        });
+    }
+
+    /// Something can be sung now.
+    pub(super) fn game_can_start(&self) -> bool {
+        !self.game.playlist.is_empty() && !self.busy() && !self.dirty
+    }
+
+    /// Start singing the list from its first song.
+    pub(super) fn game_start(&mut self) {
+        self.game.rounds.clear();
+        self.game_load(0);
+    }
+
     fn game_setup(&mut self, ui: &mut egui::Ui) {
         let dim = self.th.dim;
-        let busy = self.busy();
-        let all = if self.game.source.is_some() { self.game.source_list.clone() } else { self.library_list.clone() };
-        let list: Vec<SongEntry> = all.unwrap_or_default().into_iter().filter(|e| e.has_audio && e.notes > 0 && !self.libview.hidden.contains(&e.txt)).collect();
+        let list = self.game_songs();
         let h = (ui.available_height() - 90.0).max(220.0);
         ui.columns(2, |cols| {
             let [left, right] = cols else { return };
-            // --- the library
+            // --- the songs to choose from
             {
                 let ui = left;
                 super::ui::card(ui, t("🎵 Canciones para elegir"), Some(t("Pulsa «+» para añadirla a la lista.")), dim, |ui| {
-                    // where the songs come from
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(t("Canciones de"));
-                        let name = |p: &std::path::Path, lib: &std::path::Path| -> String {
-                            if p == lib {
-                                tf("Mi biblioteca ({})", &[p.display().to_string()])
-                            } else {
-                                p.display().to_string()
-                            }
-                        };
-                        let cur = self.game.source.clone().unwrap_or_else(|| self.library.clone());
-                        let mut pick = None;
-                        egui::ComboBox::from_id_salt("game_source").width(360.0).selected_text(name(&cur, &self.library)).show_ui(ui, |ui| {
-                            for d in self.game_sources() {
-                                if ui.selectable_label(d == cur, name(&d, &self.library)).clicked() && d != cur {
-                                    pick = Some(d);
-                                }
-                            }
-                        });
-                        if ui.button(t("📂 Otra carpeta…")).on_hover_text(t("Por ejemplo, la carpeta «songs» de UltraStar con tus canciones")).clicked() {
-                            if let Some(d) = rfd::FileDialog::new().set_title(t("Carpeta de canciones")).set_directory(&cur).pick_folder() {
-                                pick = Some(d);
-                            }
-                        }
-                        if let Some(d) = pick {
-                            self.game_set_source(Some(d));
-                        }
-                    });
+                    self.game_source_ui(ui);
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(tf("{} canciones", &[list.len().to_string()])).color(dim));
                         ui.add(egui::TextEdit::singleline(&mut self.game.filter).hint_text(t("🔍 Buscar por artista o título")).desired_width(220.0));
                         if ui.button(t("📂 Añadir .txt sueltos…")).on_hover_text(t("Canciones que no están en la biblioteca")).clicked() {
                             self.game_add_files();
                         }
-                        if ui.button(t("🎲 3 al azar")).on_hover_text(t("Añade tres canciones de la biblioteca al azar")).clicked() && !list.is_empty() {
-                            let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7);
-                            for _ in 0..3 {
-                                seed ^= seed << 13;
-                                seed ^= seed >> 7;
-                                seed ^= seed << 17;
-                                let e = &list[(seed % list.len() as u64) as usize];
-                                if !self.game.playlist.iter().any(|x| x.txt == e.txt) {
-                                    self.game.playlist.push(e.clone());
-                                }
-                            }
+                        if ui.button(t("🎲 3 al azar")).on_hover_text(t("Añade tres canciones de la biblioteca al azar")).clicked() {
+                            self.game_random3(&list);
+                        }
+                        if ui.button(t("🖼 Modo kiosko")).on_hover_text(t("Pantalla completa con las canciones en una rejilla de portadas, como una máquina de karaoke")).clicked() {
+                            self.set_kiosk(ui.ctx(), true);
                         }
                     });
-                    let f = self.game.filter.to_lowercase();
-                    let shown: Vec<&SongEntry> = list.iter().filter(|e| f.is_empty() || format!("{} {}", e.artist, e.title).to_lowercase().contains(&f)).collect();
+                    let shown = self.game_filtered(&list);
                     if list.is_empty() {
                         ui.label(RichText::new(t("No hay canciones con audio en esta carpeta. Elige otra arriba o añade .txt sueltos.")).color(dim));
                     }
@@ -482,151 +699,34 @@ impl App {
                     });
                 });
             }
-            // --- the playlist and the players
+            // --- the playlist, the players and the rules
             {
                 let ui = right;
+                super::ui::card(ui, &tf("🎤 Lista para cantar ({})", &[self.game.playlist.len().to_string()]), None, dim, |ui| {
+                    self.game_playlist_ui(ui, (h * 0.45).max(120.0));
+                });
+                super::ui::card(ui, &tf("👥 Jugadores ({})", &[self.singers.len().to_string()]), Some(t("Cada uno con su micrófono y su color. En los duetos, elige qué cantante hace cada uno.")), dim, |ui| {
+                    self.game_players_ui(ui);
+                });
+                super::ui::card(ui, t("🎯 Dificultad y sonido"), Some(t("Cuanto más cerca de la nota cantes, más puntos; la dificultad decide cuánto fallo se perdona.")), dim, |ui| {
+                    self.game_rules_ui(ui);
+                });
+                self.game_dirty_ui(ui);
+                // the look settings open in their own window, so nothing here moves
+                ui.horizontal(|ui| {
+                    if ui.button(t("🎨 Aspecto de la pantalla…")).clicked() {
+                        self.game.show_look = !self.game.show_look;
+                    }
+                    ui.label(RichText::new(t("Oscurecer el vídeo, notas, letra y qué se ve")).small().color(dim));
+                });
+                ui.add_space(8.0);
+                if ui
+                    .add_enabled(self.game_can_start(), egui::Button::new(RichText::new(t("▶ ¡A cantar!")).size(22.0).strong()).fill(self.th.accent.linear_multiply(0.7)).min_size(Vec2::new(220.0, 44.0)))
+                    .clicked()
                 {
-                    super::ui::card(ui, &tf("🎤 Lista para cantar ({})", &[self.game.playlist.len().to_string()]), None, dim, |ui| {
-                        if self.game.playlist.is_empty() {
-                            ui.label(RichText::new(t("Todavía no hay canciones: añádelas desde la izquierda.")).color(dim));
-                        }
-                        let mut action: Option<(usize, i32)> = None;
-                        egui::ScrollArea::vertical().id_salt("game_list").max_height((h * 0.45).max(120.0)).auto_shrink([false, true]).show(ui, |ui| {
-                            for (k, e) in self.game.playlist.iter().enumerate() {
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new(format!("{}.", k + 1)).color(dim));
-                                    ui.label(format!("{} — {}", e.artist, e.title));
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if ui.small_button("✖").clicked() {
-                                            action = Some((k, 0));
-                                        }
-                                        if k + 1 < self.game.playlist.len() && ui.small_button("⏷").clicked() {
-                                            action = Some((k, 1));
-                                        }
-                                        if k > 0 && ui.small_button("⏶").clicked() {
-                                            action = Some((k, -1));
-                                        }
-                                    });
-                                });
-                            }
-                        });
-                        match action {
-                            Some((k, 0)) => {
-                                self.game.playlist.remove(k);
-                            }
-                            Some((k, d)) => self.game.playlist.swap(k, (k as i32 + d) as usize),
-                            None => {}
-                        }
-                        if self.game.playlist.len() > 1 {
-                            ui.horizontal(|ui| {
-                                if ui.small_button(t("🔀 Mezclar")).clicked() {
-                                    let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7);
-                                    for i in (1..self.game.playlist.len()).rev() {
-                                        seed ^= seed << 13;
-                                        seed ^= seed >> 7;
-                                        seed ^= seed << 17;
-                                        let j = (seed % (i as u64 + 1)) as usize;
-                                        self.game.playlist.swap(i, j);
-                                    }
-                                }
-                                if ui.small_button(t("Vaciar")).clicked() {
-                                    self.game.playlist.clear();
-                                }
-                            });
-                        }
-                    });
-                    super::ui::card(ui, &tf("👥 Jugadores ({})", &[self.singers.len().to_string()]), Some(t("Cada uno con su micrófono y su color. En los duetos, elige qué cantante hace cada uno.")), dim, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(t("Número de jugadores"));
-                            for n in 1..=singers::MAX_SINGERS {
-                                if ui.selectable_label(self.singers.len() == n, n.to_string()).clicked() && self.singers.len() != n {
-                                    while self.singers.len() < n {
-                                        let s = singers::next_singer(&self.singers, "");
-                                        self.singers.push(s);
-                                    }
-                                    self.singers.truncate(n);
-                                    if self.singing() {
-                                        self.toggle_mic();
-                                    }
-                                    self.save_config();
-                                }
-                            }
-                        });
-                        ui.horizontal_wrapped(|ui| {
-                            for s in &self.singers {
-                                dot(ui, s.col(), 6.0);
-                                ui.label(RichText::new(&s.name).color(s.col()).strong());
-                                ui.add_space(6.0);
-                            }
-                        });
-                        if self.singers.len() > 1 {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(t("Notas con varios jugadores"));
-                                let a = ui.selectable_value(&mut self.look.split, false, t("Compartidas")).on_hover_text(t("Todos cantan sobre las mismas notas, cada uno con su color"));
-                                let b = ui
-                                    .selectable_value(&mut self.look.split, true, t("Una fila por jugador"))
-                                    .on_hover_text(t("Como en UltraStar: cada jugador tiene sus propias notas y en los duetos ve las de su cantante"));
-                                if a.changed() || b.changed() {
-                                    self.save_config();
-                                }
-                            });
-                        }
-                        if ui.button(t("🎤 Nombres y micrófonos…")).clicked() {
-                            self.show_singers = true;
-                        }
-                    });
-                    super::ui::card(ui, t("🎯 Dificultad y sonido"), Some(t("Cuanto más cerca de la nota cantes, más puntos; la dificultad decide cuánto fallo se perdona.")), dim, |ui| {
-                        ui.horizontal(|ui| {
-                            for d in Difficulty::ALL {
-                                if ui.selectable_label(self.game.difficulty == d, RichText::new(d.label()).size(16.0)).on_hover_text(d.hint()).clicked() && self.game.difficulty != d {
-                                    self.game.difficulty = d;
-                                    self.save_config();
-                                }
-                            }
-                        });
-                        ui.label(RichText::new(self.game.difficulty.hint()).small().color(dim));
-                        ui.add_space(4.0);
-                        if ui.checkbox(&mut self.game.tones, t("🎹 Que suene el pitido de las notas")).on_hover_text(t("Un tono que marca la nota que toca cantar, como guía. Apágalo para jugar solo con la canción.")).changed() {
-                            self.save_config();
-                        }
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(t("Empezar"));
-                            let a = ui.selectable_value(&mut self.game.from_start, false, t("Justo antes de cantar")).on_hover_text(t("Se salta la introducción: arranca dos segundos antes de la primera frase"));
-                            let b = ui.selectable_value(&mut self.game.from_start, true, t("Desde el principio")).on_hover_text(t("Suena la canción entera, con su introducción"));
-                            if a.changed() || b.changed() {
-                                self.save_config();
-                            }
-                        });
-                    });
-                    if self.dirty {
-                        ui.label(RichText::new(t("La canción abierta en el editor tiene cambios sin guardar.")).color(GOLD));
-                        ui.horizontal(|ui| {
-                            if ui.button(t("💾 Guardarla")).clicked() {
-                                self.save_txt(false);
-                            }
-                            if ui.button(t("Descartar los cambios")).clicked() {
-                                self.dirty = false;
-                            }
-                        });
-                    }
-                    // the look settings open in their own window, so nothing here moves
-                    ui.horizontal(|ui| {
-                        if ui.button(t("🎨 Aspecto de la pantalla…")).clicked() {
-                            self.game.show_look = !self.game.show_look;
-                        }
-                        ui.label(RichText::new(t("Oscurecer el vídeo, notas, letra y qué se ve")).small().color(dim));
-                    });
-                    ui.add_space(8.0);
-                    let can = !self.game.playlist.is_empty() && !busy && !self.dirty;
-                    if ui
-                        .add_enabled(can, egui::Button::new(RichText::new(t("▶ ¡A cantar!")).size(22.0).strong()).fill(self.th.accent.linear_multiply(0.7)).min_size(Vec2::new(220.0, 44.0)))
-                        .clicked()
-                    {
-                        self.game.rounds.clear();
-                        self.game_load(0);
-                    }
-                    ui.label(RichText::new(t("Durante la canción: Espacio pausa, Esc termina la canción y enseña la puntuación.")).small().color(dim));
+                    self.game_start();
                 }
+                ui.label(RichText::new(t("Durante la canción: Espacio pausa, Esc termina la canción y enseña la puntuación.")).small().color(dim));
             }
         });
     }
@@ -716,7 +816,9 @@ mod tests {
         crate::audio::write_wav(&dir.join("a.wav"), &buf, sr as u32).unwrap();
         let txt = dir.join("s.txt");
         std::fs::write(&txt, "#TITLE:T\n#ARTIST:A\n#MP3:a.wav\n#BPM:120\n#GAP:0\n#PREVIEWSTART:30\n: 0 4 0 la\nE\n").unwrap();
-        let (clip, got_sr) = clip_of(&txt).unwrap();
+        let c = clip_of(&txt).unwrap();
+        let (clip, got_sr) = (c.buf, c.sr);
+        assert!((c.start - 30.0).abs() < 0.01);
         assert_eq!(got_sr, sr as u32);
         assert_eq!(clip.len(), (CLIP_S as usize) * sr);
         // the middle of the piece is from second 35

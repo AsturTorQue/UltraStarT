@@ -88,6 +88,9 @@ without going through the editor.
 - **Screen look to your taste:** how dark the video is, more or less transparent notes, lyrics size
   and position, shadow, outline or dark band behind them, colour of the sung part and lyric effects
   (grow, bounce, glow, lines fading in, capitals). Also used by the editor's preview.
+- **Kiosk mode** in full screen: the songs in a grid with their covers; stopping on one plays its
+  piece and shows its video, with a details card (year, language, length, BPM, notes, range,
+  speed…). Works with keyboard or mouse, and every option is in its menus.
 
 ### Checks before saving
 - Finds overlapping notes, empty syllables, phrases too fast to sing, bad spacing, pauses inside

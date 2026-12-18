@@ -90,6 +90,9 @@ a cantar, sin pasar por el editor.
   transparentes, tamaño y posición de la letra, sombra, contorno o banda oscura detrás, color de lo
   cantado y efectos de la letra (crece, rebota, brilla, frases que aparecen, mayúsculas). Vale
   también para la vista previa del editor.
+- **Modo kiosko** a pantalla completa: las canciones en una rejilla con sus carátulas; al pararte en
+  una suena su trozo y se ve su vídeo, con una ficha (año, idioma, duración, BPM, notas, registro,
+  velocidad…). Se maneja con el teclado o el ratón y todas las opciones están en sus menús.
 
 ### Comprobaciones antes de guardar
 - Encuentra notas solapadas, sílabas vacías, frases demasiado rápidas para cantarlas, espacios mal

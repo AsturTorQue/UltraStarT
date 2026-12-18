@@ -35,6 +35,7 @@ mod ghost;
 mod singers;
 mod game;
 mod look;
+mod kiosk;
 pub(crate) use extras::MidiImport;
 mod home;
 mod listen;
@@ -446,6 +447,7 @@ impl App {
                 difficulty: game::Difficulty::from_index(config.get_f32("dificultad_juego", 1.0) as usize),
                 tones: config.get("tonos_juego") == Some("1"),
                 from_start: config.get("juego_desde_inicio") == Some("1"),
+                kiosk: config.get("juego_kiosko") == Some("1"),
                 source: config.get("carpeta_juego").filter(|s| !s.is_empty()).map(PathBuf::from).filter(|p| p.is_dir()),
                 ..Default::default()
             },
@@ -1148,6 +1150,7 @@ impl App {
         self.config.set("aspecto_canto", self.look.to_config());
         self.config.set("tonos_juego", if self.game.tones { "1" } else { "0" });
         self.config.set("juego_desde_inicio", if self.game.from_start { "1" } else { "0" });
+        self.config.set("juego_kiosko", if self.game.kiosk { "1" } else { "0" });
         self.config.set("carpeta_juego", self.game.source.as_ref().map(|p| p.display().to_string()).unwrap_or_default());
         self.config.set("seguir_cursor", self.follow);
         self.config.set("modo_interfaz", if self.simple { "sencillo" } else { "avanzado" });
@@ -2041,7 +2044,10 @@ impl eframe::App for App {
             self.screenshot_step(ctx);
             return;
         }
-        self.top_bar(ctx);
+        // the kiosk is the whole screen: no menu bar
+        if !(self.screen == Screen::Game && self.game.kiosk) {
+            self.top_bar(ctx);
+        }
         if self.screen == Screen::Home {
             self.home(ctx);
         } else if self.screen == Screen::Game {
@@ -2074,7 +2080,15 @@ impl eframe::App for App {
             self.replace_window(ctx);
         }
         if self.show_singers {
+            // over the kiosk it looks like the kiosk
+            let kiosk = (self.screen == Screen::Game && self.game.kiosk).then(|| ctx.style());
+            if kiosk.is_some() {
+                self.kiosk_style(ctx);
+            }
             self.singers_window(ctx);
+            if let Some(old) = kiosk {
+                ctx.set_style(old);
+            }
         }
         if self.ghost.as_ref().is_some_and(|g| g.show_window) {
             self.ghost_window(ctx);
