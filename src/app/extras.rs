@@ -394,68 +394,67 @@ impl App {
             for k in 0..self.singers.len() {
                 if let Some(s) = self.score_of(k) {
                     let (txt, col, size) = if many { (format!("{}  {s}", self.singers[k].name), self.singers[k].col(), 28.0) } else { (format!("{s}"), GOLD, 40.0) };
-                    let r = p.text(Pos2::new(full.max.x - 30.0, sy), Align2::RIGHT_TOP, txt, FontId::proportional(size), col);
+                    let at = Pos2::new(full.max.x - 30.0, sy);
+                    let font = FontId::proportional(size);
+                    // a dark shadow and the text drawn twice, a pixel apart, so it reads as bold
+                    // over any video
+                    p.text(at + Vec2::new(2.0, 2.5), Align2::RIGHT_TOP, &txt, font.clone(), Color32::from_black_alpha(200));
+                    p.text(at + Vec2::new(1.0, 0.0), Align2::RIGHT_TOP, &txt, font.clone(), col);
+                    let r = p.text(at, Align2::RIGHT_TOP, &txt, font, col);
                     sy = r.max.y + 6.0;
                 }
             }
-            // notes of the current phrase
-            if let Some(line) = lines.get(cur) {
-                let b0 = self.song.notes[line[0]].start as f64;
-                let b1 = line.iter().map(|&i| self.song.notes[i].end()).max().unwrap_or(1) as f64;
-                let lo = line.iter().map(|&i| self.song.notes[i].pitch).min().unwrap_or(0);
-                let hi = line.iter().map(|&i| self.song.notes[i].pitch).max().unwrap_or(0);
-                let mid = (lo + hi) as f32 / 2.0;
-                let range = ((hi - lo) as f32 + 4.0).max(12.0);
-                // the notes can sit higher or nearer the lyrics
-                let down = look.lane_low * 0.06;
-                let lane = Rect::from_min_max(Pos2::new(full.min.x + full.width() * 0.08, full.min.y + full.height() * (0.22 + down)), Pos2::new(full.max.x - full.width() * 0.08, full.min.y + full.height() * (0.62 + down)));
-                let x = |b: f64| lane.min.x + ((b - b0) / (b1 - b0).max(1.0)) as f32 * lane.width();
-                let y = |m: f32| lane.center().y - (m - mid) / range * lane.height();
-                let h = (lane.height() / range * 0.9).clamp(14.0, 34.0);
-                for &i in line {
-                    let n = &self.song.notes[i];
-                    let r = Rect::from_min_max(Pos2::new(x(n.start as f64), y(n.pitch as f32) - h / 2.0), Pos2::new(x(n.end() as f64) - 2.0, y(n.pitch as f32) + h / 2.0));
-                    let col = match n.kind {
-                        NoteKind::Golden | NoteKind::RapGolden => GOLD,
-                        NoteKind::Rap => RAP,
-                        _ => NOTE_BLUE,
-                    };
-                    if n.kind == NoteKind::Freestyle {
-                        p.rect_stroke(r, h / 2.0, Stroke::new(2.0_f32, Color32::from_white_alpha((220.0 * look.notes) as u8)), StrokeKind::Inside);
-                    } else {
-                        p.rect(r, h / 2.0, col.linear_multiply(look.notes), Stroke::new(2.0_f32, col.linear_multiply((look.notes * 1.6).min(1.0))), StrokeKind::Inside);
+            // the notes of the current phrase: shared by everybody, or one lane per player
+            let down = look.lane_low * 0.06;
+            let margin = (1.0 - look.box_w) / 2.0;
+            let (left, right) = (full.min.x + full.width() * margin, full.max.x - full.width() * margin);
+            let n_s = self.singers.len();
+            // the notes' area, taller or shorter around its middle
+            let span = |a: f32, b: f32| {
+                let (mid, half) = ((a + b) / 2.0 + down, (b - a) / 2.0 * look.box_h);
+                (full.min.y + full.height() * (mid - half).max(0.09), full.min.y + full.height() * (mid + half).min(0.80))
+            };
+            let box_fill = match look.box_bg {
+                0 => Color32::TRANSPARENT,
+                1 => Color32::from_black_alpha(70),
+                _ => Color32::from_black_alpha(150),
+            };
+            if look.split && n_s > 1 {
+                let (top, bottom) = span(0.15, 0.64);
+                let gap = 8.0;
+                let band_h = ((bottom - top) - gap * (n_s - 1) as f32) / n_s as f32;
+                for k in 0..n_s {
+                    let y0 = top + k as f32 * (band_h + gap);
+                    let band = Rect::from_min_max(Pos2::new(left - 14.0, y0), Pos2::new(right + 14.0, y0 + band_h));
+                    let col = self.singers[k].col();
+                    p.rect_filled(band, 8.0, box_fill);
+                    if look.box_border {
+                        p.rect_stroke(band, 8.0, Stroke::new(1.5_f32, col.linear_multiply(0.7)), StrokeKind::Inside);
                     }
-                    // how much of the note each player hit: one band per player
-                    let n_s = self.singers.len().max(1);
-                    let band = r.height() / n_s as f32;
-                    for k in 0..n_s {
-                        if let Some(hit) = self.note_hit_by(k, i) {
-                            let col = if n_s > 1 { self.singers[k].col() } else { RAP };
-                            let hr = Rect::from_min_size(Pos2::new(r.min.x, r.min.y + band * k as f32), Vec2::new(r.width() * hit, band));
-                            p.rect_filled(hr, if n_s > 1 { 2.0 } else { h / 2.0 }, col.linear_multiply(0.85));
-                        }
-                    }
-                }
-                // what the microphone heard
-                let t0 = self.song.beat_to_sec(b0);
-                for (k, singer) in self.singers.iter().enumerate().filter(|_| look.voice) {
-                    let a = singer.sing.partition_point(|s| s.0 < t0);
-                    for &(ts, m) in &singer.sing[a..] {
-                        let bt = self.song.sec_to_beat(ts);
-                        if bt > b1 {
-                            break;
-                        }
-                        let near = line.iter().map(|&i| &self.song.notes[i]).find(|n| (n.start as f64) <= bt && bt < n.end() as f64);
-                        let Some(n) = near else { continue };
-                        let dm = Self::sung_display(m, n.pitch + 60) - 60.0;
-                        let ok = Self::sung_diff(m, n.pitch + 60).abs() <= self.sing_tol();
-                        p.circle_filled(Pos2::new(x(bt), y(dm)), 3.0, self.sung_color(k, ok));
+                    p.rect_filled(Rect::from_min_size(band.min, Vec2::new(4.0, band.height())), 2.0, col);
+                    p.text(band.min + Vec2::new(10.0, 4.0), Align2::LEFT_TOP, &self.singers[k].name, FontId::proportional(14.0), col);
+                    // in a duet each player sees the notes of the singer they do
+                    let part = if self.song.duet { self.singers[k].part } else { self.active_player };
+                    let my_lines = if part == self.active_player { lines.clone() } else { self.song.lines(part) };
+                    let my_cur = my_lines
+                        .iter()
+                        .position(|l| l.last().map(|&i| self.song.notes[i].end() as f64 > beat).unwrap_or(false))
+                        .unwrap_or(my_lines.len().saturating_sub(1));
+                    if let Some(line) = my_lines.get(my_cur) {
+                        let lane = Rect::from_min_max(Pos2::new(left, y0 + band_h * 0.12), Pos2::new(right, y0 + band_h * 0.92));
+                        self.paint_phrase(&p, lane, line, beat, &[k], &look);
                     }
                 }
-                if beat >= b0 - 4.0 && beat <= b1 {
-                    let px = x(beat.max(b0));
-                    p.line_segment([Pos2::new(px, lane.min.y), Pos2::new(px, lane.max.y)], Stroke::new(2.0_f32, Color32::from_white_alpha(140)));
+            } else if let Some(line) = lines.get(cur) {
+                let (top, bottom) = span(0.22, 0.62);
+                let lane = Rect::from_min_max(Pos2::new(left, top), Pos2::new(right, bottom));
+                let frame = lane.expand2(Vec2::new(14.0, 12.0));
+                p.rect_filled(frame, 10.0, box_fill);
+                if look.box_border {
+                    p.rect_stroke(frame, 10.0, Stroke::new(1.5_f32, Color32::from_white_alpha(90)), StrokeKind::Inside);
                 }
+                let all: Vec<usize> = (0..n_s).collect();
+                self.paint_phrase(&p, lane, line, beat, &all, &look);
             }
             // lyrics: current line with the sung part coloured, then the next line
             // a new line fades and slides in for a moment after the one before it ends
@@ -465,7 +464,7 @@ impl App {
             } else {
                 1.0
             };
-            let base_y = 0.72 + look.lyric_y * 0.12;
+            let base_y = 0.72 + look.lyric_y * 0.17;
             for (k, li) in [cur, cur + 1].iter().enumerate() {
                 let Some(line) = lines.get(*li) else { continue };
                 if k == 1 && !look.next_line {
@@ -474,7 +473,7 @@ impl App {
                 let size = if k == 0 { 46.0 } else { 30.0 } * look.lyrics;
                 let gap = (0.10 * look.lyrics).clamp(0.07, 0.14);
                 let slide = (1.0 - appear) * 18.0;
-                let yy = full.min.y + full.height() * if k == 0 { base_y } else { (base_y + gap).min(0.93) } + slide;
+                let yy = full.min.y + full.height() * if k == 0 { base_y } else { (base_y + gap).min(0.965) } + slide;
                 let sung = look.sung_color(self.th.accent);
                 let colors = if k == 0 { [sung, sung, white] } else { [dim, dim, dim] };
                 let colors = colors.map(|c| c.gamma_multiply(appear.max(0.05)));
@@ -483,7 +482,7 @@ impl App {
             }
             if look.keys {
                 p.text(
-                    Pos2::new(full.center().x, full.max.y - 24.0),
+                    Pos2::new(full.center().x, full.min.y + 28.0),
                     Align2::CENTER_CENTER,
                     t("Espacio: reproducir / pausa · Flechas: ±5 s · M: micrófono · Esc: salir"),
                     FontId::proportional(14.0),
@@ -492,6 +491,86 @@ impl App {
             }
             self.preview_video_bar(ui, full);
         });
+    }
+
+    /// Draw the notes of one phrase in `lane`, with how much of each note the players in `who`
+    /// hit and what their microphones heard.
+    fn paint_phrase(&self, p: &egui::Painter, lane: Rect, line: &[usize], beat: f64, who: &[usize], look: &super::look::Look) {
+        let b0 = self.song.notes[line[0]].start as f64;
+        let b1 = line.iter().map(|&i| self.song.notes[i].end()).max().unwrap_or(1) as f64;
+        let lo = line.iter().map(|&i| self.song.notes[i].pitch).min().unwrap_or(0);
+        let hi = line.iter().map(|&i| self.song.notes[i].pitch).max().unwrap_or(0);
+        let mid = (lo + hi) as f32 / 2.0;
+        let range = ((hi - lo) as f32 + 4.0).max(12.0);
+        let x = |b: f64| lane.min.x + ((b - b0) / (b1 - b0).max(1.0)) as f32 * lane.width();
+        let y = |m: f32| lane.center().y - (m - mid) / range * lane.height();
+        let h = (lane.height() / range * 0.9 * look.note_size).clamp(5.0, 44.0);
+        // guide lines every two semitones, like a stave
+        if look.guides {
+            let mut m = (mid - range / 2.0).ceil();
+            while m <= mid + range / 2.0 {
+                if (m as i32).rem_euclid(2) == 0 {
+                    p.line_segment([Pos2::new(lane.min.x, y(m)), Pos2::new(lane.max.x, y(m))], Stroke::new(1.0_f32, Color32::from_white_alpha(22)));
+                }
+                m += 1.0;
+            }
+        }
+        let many = self.singers.len() > 1;
+        // the notes are one player's (their own lane, or a single player): use their colour
+        let own = if who.len() == 1 { self.singers.get(who[0]).map(|s| s.col()) } else { None };
+        for &i in line {
+            let n = &self.song.notes[i];
+            let r = Rect::from_min_max(Pos2::new(x(n.start as f64), y(n.pitch as f32) - h / 2.0), Pos2::new(x(n.end() as f64) - 2.0, y(n.pitch as f32) + h / 2.0));
+            // a lane of one player: the normal notes take that player's colour (golden and rap
+            // notes keep theirs, so they still stand out)
+            let col = match n.kind {
+                NoteKind::Golden | NoteKind::RapGolden => GOLD,
+                NoteKind::Rap => RAP,
+                _ => own.unwrap_or(NOTE_BLUE),
+            };
+            if n.kind == NoteKind::Freestyle {
+                p.rect_stroke(r, h / 2.0, Stroke::new(2.0_f32, Color32::from_white_alpha((220.0 * look.notes) as u8)), StrokeKind::Inside);
+            } else {
+                p.rect(r, h / 2.0, col.linear_multiply(look.notes), Stroke::new(2.0_f32, col.linear_multiply((look.notes * 1.6).min(1.0))), StrokeKind::Inside);
+            }
+            // how much of the note each player hit: one band per player
+            let band = r.height() / who.len().max(1) as f32;
+            for (row, &k) in who.iter().enumerate() {
+                if let Some(hit) = self.note_hit_by(k, i) {
+                    // on notes already in the player's colour the sung part is a lighter shade
+                    let col = match own {
+                        Some(c) => lighten(c, 0.55),
+                        None if many => self.singers[k].col(),
+                        None => RAP,
+                    };
+                    let hr = Rect::from_min_size(Pos2::new(r.min.x, r.min.y + band * row as f32), Vec2::new(r.width() * hit, band));
+                    p.rect_filled(hr, if who.len() > 1 { 2.0 } else { h / 2.0 }, col.linear_multiply(0.85));
+                }
+            }
+        }
+        // what the microphones heard
+        if look.voice {
+            let t0 = self.song.beat_to_sec(b0);
+            for &k in who {
+                let Some(singer) = self.singers.get(k) else { continue };
+                let a = singer.sing.partition_point(|s| s.0 < t0);
+                for &(ts, m) in &singer.sing[a..] {
+                    let bt = self.song.sec_to_beat(ts);
+                    if bt > b1 {
+                        break;
+                    }
+                    let near = line.iter().map(|&i| &self.song.notes[i]).find(|n| (n.start as f64) <= bt && bt < n.end() as f64);
+                    let Some(n) = near else { continue };
+                    let dm = Self::sung_display(m, n.pitch + 60) - 60.0;
+                    let ok = Self::sung_diff(m, n.pitch + 60).abs() <= self.sing_tol();
+                    p.circle_filled(Pos2::new(x(bt), y(dm)), 3.0, self.sung_color(k, ok));
+                }
+            }
+        }
+        if beat >= b0 - 4.0 && beat <= b1 {
+            let px = x(beat.max(b0));
+            p.line_segment([Pos2::new(px, lane.min.y), Pos2::new(px, lane.max.y)], Stroke::new(2.0_f32, Color32::from_white_alpha(140)));
+        }
     }
 
     /// Draw one karaoke line centred on `y`, starting at `x` (or centred on `x` when `centered`).
@@ -838,4 +917,10 @@ mod tests {
         assert!(just_after.1 > 1.0 && just_after.1 < late.1, "{just_after:?}");
         assert_eq!(syllable_zoom(&song, &n, 20.0), (1.0, 1.0));
     }
+}
+
+/// `c` moved towards white by `f` (0 = as it is, 1 = white).
+fn lighten(c: Color32, f: f32) -> Color32 {
+    let m = |v: u8| (v as f32 + (255.0 - v as f32) * f).round() as u8;
+    Color32::from_rgb(m(c.r()), m(c.g()), m(c.b()))
 }

@@ -11,7 +11,8 @@ it found, and save.
 
 Although its goal is creating and editing songs, **it is also a karaoke game in its own right**: up
 to 6 players, each with their own microphone and colour, sing at the same time and compete for the
-score, also in the full-screen preview.
+score. The **🎮 Game mode** button on the start screen lets you pick songs and players and just sing,
+without going through the editor.
 
 > **About the AI:** it helps enormously with the creation work (isolating the voice, finding the
 > notes, the tempo and the lyrics), but **it is far from infallible**. Always test the song by
@@ -67,6 +68,26 @@ score, also in the full-screen preview.
   sung **grows and shrinks back** over the note (melismas too); it can be turned off.
 - Long songs (30 minutes or more) start playing at once: they are prepared in pieces while playing,
   without gaps or drift. Songs under 5 minutes are prepared whole.
+
+### Game mode (karaoke)
+- **Pick the songs** from your library, from the UltraStar songs folder on your computer (found
+  automatically) or any folder, or add loose `.txt` files. Works with lists of thousands of songs,
+  with search, «3 at random», shuffle and reordering.
+- **Listen to 10 seconds** of each song before choosing it: its `#PREVIEWSTART`, its medley (usually
+  the chorus) or, if it has neither, a piece after the first third.
+- **1 to 6 players**, each with their own name, microphone and colour. In duets each one picks which
+  singer they do.
+- **Shared notes or one lane per player**, like UltraStar: in duets each player sees their singer's
+  notes.
+- **Three difficulty levels** (Easy, Normal, Hard) that decide how much is forgiven; the closer you
+  sing to the note, the more points. Up to 10000 points per song, golden notes count double.
+- **Start just before the singing** (skipping the intro) **or from the very beginning**, and the note
+  beeps as a guide if you want them.
+- After each song, **scores and running totals**, with «Next», «Repeat» or back to choosing (also
+  with Esc).
+- **Screen look to your taste:** how dark the video is, more or less transparent notes, lyrics size
+  and position, shadow, outline or dark band behind them, colour of the sung part and lyric effects
+  (grow, bounce, glow, lines fading in, capitals). Also used by the editor's preview.
 
 ### Checks before saving
 - Finds overlapping notes, empty syllables, phrases too fast to sing, bad spacing, pauses inside

@@ -35,6 +35,20 @@ pub(super) struct Look {
     pub fade: bool,
     /// lyrics in capital letters
     pub upper: bool,
+    /// one lane of notes per player (like UltraStar) instead of one shared lane
+    pub split: bool,
+    /// behind the notes: 0 nothing, 1 soft shade, 2 dark
+    pub box_bg: u8,
+    /// a thin border around the notes' box
+    pub box_border: bool,
+    /// width of the notes' box (share of the screen)
+    pub box_w: f32,
+    /// height of the notes' box, 1 = normal
+    pub box_h: f32,
+    /// thickness of the notes, 1 = normal
+    pub note_size: f32,
+    /// guide lines behind the notes
+    pub guides: bool,
 }
 
 /// Colours for the sung part of the lyrics (the first one is the app's own colour).
@@ -65,6 +79,13 @@ impl Default for Look {
             glow: false,
             fade: true,
             upper: false,
+            split: false,
+            box_bg: 1,
+            box_border: false,
+            box_w: 0.84,
+            box_h: 1.0,
+            note_size: 1.0,
+            guides: false,
         }
     }
 }
@@ -93,6 +114,13 @@ impl Look {
                 "brillo" => l.glow = b,
                 "aparecer" => l.fade = b,
                 "mayus" => l.upper = b,
+                "carriles" => l.split = b,
+                "cuadro" => l.box_bg = v.parse().unwrap_or(l.box_bg).min(2),
+                "borde" => l.box_border = b,
+                "ancho" => l.box_w = f.unwrap_or(l.box_w).clamp(0.5, 0.98),
+                "alto" => l.box_h = f.unwrap_or(l.box_h).clamp(0.6, 1.4),
+                "grosor" => l.note_size = f.unwrap_or(l.note_size).clamp(0.5, 1.8),
+                "guias" => l.guides = b,
                 _ => {}
             }
         }
@@ -102,7 +130,7 @@ impl Look {
     pub fn to_config(&self) -> String {
         let b = |x: bool| if x { "1" } else { "0" };
         format!(
-            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={}",
+            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={}",
             self.dim,
             self.notes,
             self.lyrics,
@@ -118,7 +146,14 @@ impl Look {
             b(self.bounce),
             b(self.glow),
             b(self.fade),
-            b(self.upper)
+            b(self.upper),
+            b(self.split),
+            self.box_bg,
+            b(self.box_border),
+            self.box_w,
+            self.box_h,
+            self.note_size,
+            b(self.guides)
         )
     }
 
@@ -158,6 +193,33 @@ impl App {
             ui.add(egui::Slider::new(&mut self.look.lane_low, 0.0..=1.0).custom_formatter(|v, _| if v < 0.5 { t("arriba").to_string() } else { t("cerca de la letra").to_string() }))
                 .on_hover_text(t("Sube o baja las notas en la pantalla"));
             ui.end_row();
+        });
+        ui.add_space(4.0);
+        ui.label(RichText::new(t("Cuadro de las notas")).strong());
+        egui::Grid::new("look_box").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+            ui.label(t("Fondo"));
+            ui.horizontal_wrapped(|ui| {
+                for (v, name) in [(0u8, t("Sin sombreado")), (1, t("Suave")), (2, t("Oscuro"))] {
+                    ui.selectable_value(&mut self.look.box_bg, v, name);
+                }
+                ui.checkbox(&mut self.look.box_border, t("Con borde"));
+            });
+            ui.end_row();
+            ui.label(t("Ancho"));
+            ui.add(egui::Slider::new(&mut self.look.box_w, 0.5..=0.98).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
+            ui.end_row();
+            ui.label(t("Alto"));
+            ui.add(egui::Slider::new(&mut self.look.box_h, 0.6..=1.4).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
+            ui.end_row();
+            ui.label(t("Grosor de las notas"));
+            ui.add(egui::Slider::new(&mut self.look.note_size, 0.5..=1.8).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
+            ui.end_row();
+        });
+        ui.checkbox(&mut self.look.guides, t("Líneas de guía detrás de las notas")).on_hover_text(t("Una línea cada dos semitonos, para ver mejor cuánto sube o baja cada nota"));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(t("Notas con varios jugadores"));
+            ui.selectable_value(&mut self.look.split, false, t("Compartidas")).on_hover_text(t("Todos cantan sobre las mismas notas, cada uno con su color"));
+            ui.selectable_value(&mut self.look.split, true, t("Una fila por jugador")).on_hover_text(t("Como en UltraStar: cada jugador tiene sus propias notas y en los duetos ve las de su cantante"));
         });
         ui.add_space(4.0);
         ui.label(RichText::new(t("Subtítulos")).strong());
@@ -224,7 +286,7 @@ mod tests {
 
     #[test]
     fn look_is_saved_and_read_back() {
-        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true };
+        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true };
         assert!(Look::from_config(Some(&l.to_config())) == l);
         assert!(Look::from_config(None) == Look::default());
         assert!(Look::from_config(Some("oscuro=5;notas=x")) == Look { dim: 0.95, ..Look::default() });

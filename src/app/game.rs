@@ -92,6 +92,8 @@ pub(super) struct GameState {
     pub show_look: bool,
     /// hear the note tones while singing
     pub tones: bool,
+    /// start each song from the beginning of the audio instead of just before the singing
+    pub from_start: bool,
     /// where the songs to choose from come from (None = the app's own library)
     pub source: Option<PathBuf>,
     /// songs found in `source`
@@ -322,6 +324,11 @@ impl App {
                 }
                 self.player.seek_paused(self.song.start.max(0.0));
                 self.game.phase = Phase::Playing;
+                if self.game.from_start {
+                    // from the very beginning of the audio (or its #START): play first, so the
+                    // full-screen view doesn't jump to the first phrase
+                    self.toggle_play();
+                }
                 self.enter_preview(ctx);
             }
             Phase::Playing => {
@@ -552,6 +559,18 @@ impl App {
                                 ui.add_space(6.0);
                             }
                         });
+                        if self.singers.len() > 1 {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(t("Notas con varios jugadores"));
+                                let a = ui.selectable_value(&mut self.look.split, false, t("Compartidas")).on_hover_text(t("Todos cantan sobre las mismas notas, cada uno con su color"));
+                                let b = ui
+                                    .selectable_value(&mut self.look.split, true, t("Una fila por jugador"))
+                                    .on_hover_text(t("Como en UltraStar: cada jugador tiene sus propias notas y en los duetos ve las de su cantante"));
+                                if a.changed() || b.changed() {
+                                    self.save_config();
+                                }
+                            });
+                        }
                         if ui.button(t("🎤 Nombres y micrófonos…")).clicked() {
                             self.show_singers = true;
                         }
@@ -570,6 +589,14 @@ impl App {
                         if ui.checkbox(&mut self.game.tones, t("🎹 Que suene el pitido de las notas")).on_hover_text(t("Un tono que marca la nota que toca cantar, como guía. Apágalo para jugar solo con la canción.")).changed() {
                             self.save_config();
                         }
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(t("Empezar"));
+                            let a = ui.selectable_value(&mut self.game.from_start, false, t("Justo antes de cantar")).on_hover_text(t("Se salta la introducción: arranca dos segundos antes de la primera frase"));
+                            let b = ui.selectable_value(&mut self.game.from_start, true, t("Desde el principio")).on_hover_text(t("Suena la canción entera, con su introducción"));
+                            if a.changed() || b.changed() {
+                                self.save_config();
+                            }
+                        });
                     });
                     if self.dirty {
                         ui.label(RichText::new(t("La canción abierta en el editor tiene cambios sin guardar.")).color(GOLD));

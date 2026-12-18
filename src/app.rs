@@ -445,6 +445,7 @@ impl App {
             game: game::GameState {
                 difficulty: game::Difficulty::from_index(config.get_f32("dificultad_juego", 1.0) as usize),
                 tones: config.get("tonos_juego") == Some("1"),
+                from_start: config.get("juego_desde_inicio") == Some("1"),
                 source: config.get("carpeta_juego").filter(|s| !s.is_empty()).map(PathBuf::from).filter(|p| p.is_dir()),
                 ..Default::default()
             },
@@ -1146,6 +1147,7 @@ impl App {
         self.config.set("dificultad_juego", self.game.difficulty.index());
         self.config.set("aspecto_canto", self.look.to_config());
         self.config.set("tonos_juego", if self.game.tones { "1" } else { "0" });
+        self.config.set("juego_desde_inicio", if self.game.from_start { "1" } else { "0" });
         self.config.set("carpeta_juego", self.game.source.as_ref().map(|p| p.display().to_string()).unwrap_or_default());
         self.config.set("seguir_cursor", self.follow);
         self.config.set("modo_interfaz", if self.simple { "sencillo" } else { "avanzado" });

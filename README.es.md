@@ -11,7 +11,8 @@ revisa lo que ha encontrado y guarda.
 
 Aunque su objetivo es crear y editar canciones, **también es un juego de karaoke en sí mismo**:
 hasta 6 jugadores, cada uno con su micrófono y su color, cantan a la vez y compiten por la
-puntuación, también en la vista previa a pantalla completa.
+puntuación. Con el botón **🎮 Modo Juego** de la pantalla de inicio eliges canciones y jugadores y
+a cantar, sin pasar por el editor.
 
 > **Sobre la IA:** ayuda muchísimo en el trabajo de creación (aislar la voz, sacar las notas, el
 > ritmo y la letra), pero **está muy lejos de ser infalible**. Prueba siempre la canción cantándola
@@ -68,6 +69,27 @@ puntuación, también en la vista previa a pantalla completa.
   apagar.
 - Las canciones largas (30 minutos o más) empiezan a sonar al momento: se preparan por trozos
   mientras suenan, sin cortes ni desfases. Las de menos de 5 minutos se preparan enteras.
+
+### Modo Juego (karaoke)
+- **Elige las canciones** de tu biblioteca, de la carpeta de canciones de UltraStar que tengas en el
+  equipo (las encuentra solo) o de cualquier carpeta, o añade `.txt` sueltos. Funciona con listas
+  de miles de canciones, con buscador, «3 al azar», mezclar y reordenar.
+- **Escucha 10 segundos** de cada canción antes de elegirla: suena su `#PREVIEWSTART`, su medley
+  (normalmente el estribillo) o, si no tiene, un trozo pasado el primer tercio.
+- **De 1 a 6 jugadores**, cada uno con su nombre, su micrófono y su color. En los duetos cada uno
+  elige qué cantante hace.
+- **Notas compartidas o una fila por jugador**, como en UltraStar: en los duetos cada jugador ve las
+  notas de su cantante.
+- **Tres dificultades** (Fácil, Normal, Difícil) que deciden cuánto fallo se perdona; cuanto más
+  cerca de la nota cantes, más puntos. Hasta 10000 puntos por canción, las doradas valen el doble.
+- **Empezar justo antes de cantar** (se salta la introducción) **o desde el principio**, y el
+  pitido de las notas como guía, si lo quieres.
+- Al terminar cada canción, **puntuaciones y total acumulado**, con «Siguiente», «Repetir» o volver a
+  elegir (también con Esc).
+- **Aspecto de la pantalla a tu gusto:** cuánto oscurecer el vídeo, notas más o menos
+  transparentes, tamaño y posición de la letra, sombra, contorno o banda oscura detrás, color de lo
+  cantado y efectos de la letra (crece, rebota, brilla, frases que aparecen, mayúsculas). Vale
+  también para la vista previa del editor.
 
 ### Comprobaciones antes de guardar
 - Encuentra notas solapadas, sílabas vacías, frases demasiado rápidas para cantarlas, espacios mal
