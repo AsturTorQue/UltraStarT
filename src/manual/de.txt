@@ -4,6 +4,8 @@ Ein UltraStar-Lied ist ein Ordner mit einer Textdatei (.txt), die angibt, welche
 Musikkenntnisse sind nicht nötig: Die App hört die Stimme, findet Noten und Rhythmus, erkennt den Text und zeigt dir, was du prüfen solltest.
 UltraStarT ist ein unabhängiges, freies und kostenloses Projekt (MIT-Lizenz): Es steht in keiner Verbindung zu UltraStar Deluxe, Vocaluxe oder Performous. Beachte das Urheberrecht der Musik, Texte und Videos, die du verwendest. Mehr unter Ansicht → Über UltraStarT.
 Unter «⚙ Einstellungen» (oben, oder Strg+,) wählst du Sprache, Farben, Größe der Oberfläche (auch Strg + und Strg −) und den Modus: «Einfach» zeigt nur das Nötigste, «Erweitert» alle Werkzeuge. Änderungen werden automatisch gespeichert.
+Auch wenn es zum Erstellen und Bearbeiten gedacht ist, ist UltraStarT auch ein Karaoke-Spiel: bis zu 6 Spieler singen mit ihrem Mikrofon und kämpfen um die Punktzahl.
+Die KI hilft enorm, ist aber weit davon entfernt, unfehlbar zu sein: Teste jeden Song, indem du ihn singst, und korrigiere ihn, bevor du ihn auf einer Plattform zum Teilen von Songs hochlädst.
 
 # In 3 Schritten loslegen
 - 1. Erstelle auf dem Startbildschirm ein Projekt: «Neu aus einer Datei» oder «Neu von YouTube».
@@ -100,11 +102,16 @@ Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
 - „MIDI-Tempo verwenden“ platziert die Noten mit dem Tempo der Datei. Sonst werden BPM und GAP des Audios genutzt; stelle den „Versatz“ ein oder drücke „An der Stimme im Audio ausrichten“.
 - „Transponieren“ verschiebt alles in Halbtönen. Bei einer .kar kannst du auch den Text verwenden.
 - Danach wie gewohnt bearbeiten. Datei → „Noten als MIDI exportieren…“ speichert deine Noten als MIDI.
+## Mit einer anderen .txt vergleichen (Geist)
+- Datei → „👻 Mit einer anderen .txt vergleichen (Geist)…“ zeichnet einen anderen UltraStar-Song durchscheinend über deinen in die Karte. Praktisch, um einen Song mit ähnlichen Noten neu auszurichten (andere Version, anderer Autor…).
+- Im Fenster „Geist“ verschiebst du ihn zeitlich (Sekunden) und in der Tonhöhe (Halbtöne oder Oktaven), ohne deinen Song zu ändern. „✋ Mit der Maus verschieben“ lässt ihn direkt in der Karte ziehen.
+- „Anfang angleichen“ setzt seine erste Note an den Anfang deines Songs, „📍 Zum Cursor“ an den Wiedergabe-Cursor. Du kannst ihn ausblenden, seinen Text ausblenden oder mehr oder weniger sichtbar machen.
 ## Mit dem Mikrofon singen
 - Drücke unten „🎤 Singen“ und spiele das Lied ab. Deine Tonhöhe erscheint als grüne (getroffen) oder rote (daneben) Linie über den Noten.
 - Der grüne Balken unter jeder Note zeigt, wie gut du sie getroffen hast, dazu eine Punktzahl von 10000.
 - Die Oktave ist egal: Ein Mann kann ein Frauenlied singen.
 - Unter „🔊 Mischung“ stellst du die „Mikrofonverzögerung“ ein, falls deine Linie immer zu spät ist, und die „Toleranz beim Singen“ (Streng, Normal, Leicht).
+- Mehrere Spieler, wie in UltraStar: Klicke auf die Schaltfläche neben „🎤 Singen“, um „Spieler“ zu öffnen. Füge bis zu 6 hinzu, jeder mit Namen, Mikrofon und Farbe (und im Duett, welchen Sänger er singt). Jeder erscheint in seiner Farbe über den Noten und bekommt seine eigene Punktzahl; die Vorschau zeigt alle.
 ## Vollbildvorschau
 - „⛶ Vorschau“ zeigt das Lied wie ein Karaoke: Hintergrund, Noten, Text, der sich einfärbt, und deine Tonhöhe, wenn du singst.
 - Leertaste: Wiedergabe oder Pause. Pfeile: 5 Sekunden zurück oder vor. M: Mikrofon. Esc: beenden.

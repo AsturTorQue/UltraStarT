@@ -4,6 +4,8 @@ Uma música de UltraStar é uma pasta com um ficheiro de texto (.txt) que diz qu
 Não é preciso saber música: a app ouve a voz, encontra as notas e o ritmo, reconhece a letra e avisa do que convém rever.
 O UltraStarT é um projeto independente, livre e gratuito (licença MIT): não está ligado ao UltraStar Deluxe, Vocaluxe nem Performous. Respeita os direitos de autor da música, letras e vídeos que usares. Mais informação em Ver → Sobre o UltraStarT.
 Em «⚙ Preferências» (em cima, ou Ctrl+,) escolhes o idioma, as cores, o tamanho da interface (também com Ctrl + e Ctrl −) e o modo: «Simples» deixa só o essencial e «Avançado» mostra todas as ferramentas. As alterações guardam-se sozinhas.
+Embora o objetivo seja criar e editar, o UltraStarT é também um jogo de karaoke: até 6 jogadores cantam com o seu microfone e competem pela pontuação.
+A IA ajuda muitíssimo, mas está muito longe de ser infalível: experimenta cada canção cantando-a e ajusta-a antes de a publicar em qualquer site de partilha de canções.
 
 # Começar em 3 passos
 - 1. No ecrã Início, crie um projeto: «Novo a partir de um arquivo» ou «Novo a partir do YouTube».
@@ -102,11 +104,16 @@ Título, artista, idioma, género, ano, capa, fundo e vídeo.
 - «Usar o tempo do MIDI» coloca as notas com o tempo do ficheiro. Caso contrário, usam-se o BPM e GAP do áudio; ajuste o «Desfasamento» ou carregue em «Alinhar com a voz do áudio».
 - «Transpor» sobe ou desce tudo em semitons. Com um .kar pode usar também a letra.
 - Depois edita-se como sempre. Ficheiro → «Exportar as notas para MIDI…» guarda as suas notas em MIDI.
+## Comparar com outro .txt (fantasma)
+- Ficheiro → «👻 Comparar com outro .txt (fantasma)…» desenha outra canção UltraStar no mapa, transparente, por cima da tua. Serve para reajustar uma canção com notas parecidas (outra versão, outro autor…).
+- Na janela «Fantasma» move-lo no tempo (segundos) e de tom (semitons ou oitavas), sem mexer na tua canção. «✋ Mover com o rato» deixa arrastá-lo diretamente no mapa.
+- «Igualar o início» põe a primeira nota dele onde começa a tua canção e «📍 No cursor» no cursor de reprodução. Podes ocultá-lo, tirar a letra ou torná-lo mais ou menos visível.
 ## Cantar com o microfone
 - Carregue em «🎤 Cantar» em baixo e reproduza a música. O seu tom aparece como uma linha verde (afinado) ou vermelha (desviado) sobre as notas.
 - A barrinha verde sob cada nota mostra quanto a acertou, e verá uma pontuação em 10000.
 - A oitava não importa: um homem pode cantar uma música de mulher.
 - Em «🔊 Mistura» pode ajustar o «Atraso do microfone» se a sua linha vier sempre atrasada e a «Margem ao cantar» (Rigoroso, Normal, Fácil).
+- Vários jogadores, como no UltraStar: carrega no botão junto a «🎤 Cantar» para abrir «Jogadores». Adiciona até 6, cada um com o seu nome, microfone e cor (e num dueto, que cantor faz). Cada um aparece na sua cor sobre as notas e tem a sua pontuação; a pré-visualização mostra a de todos.
 ## Pré-visualização em ecrã inteiro
 - «⛶ Pré-visualização» mostra a música como num karaoke: fundo, notas, letra que se colore e o seu tom se cantar.
 - Espaço: reproduzir ou pausar. Setas: 5 segundos para trás ou para a frente. M: microfone. Esc: sair.

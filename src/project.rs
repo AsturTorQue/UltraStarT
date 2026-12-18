@@ -153,7 +153,7 @@ pub fn scan_library(root: &Path) -> Vec<SongEntry> {
 }
 
 fn scan(dir: &Path, depth: usize, out: &mut Vec<SongEntry>) {
-    if depth > 3 || out.len() > 5000 {
+    if depth > 3 || out.len() > 50_000 {
         return;
     }
     let Ok(rd) = std::fs::read_dir(dir) else { return };

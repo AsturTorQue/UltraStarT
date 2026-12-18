@@ -86,14 +86,26 @@ impl App {
     pub(super) fn home(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(self.th.bg).inner_margin(28.0)).show(ctx, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                ui.label(RichText::new("⭐ UltraStarT").size(32.0).strong().color(self.th.accent));
-                ui.label(RichText::new(t("Crea canciones de karaoke UltraStar a partir de cualquier audio: tonos, ritmo, letra y vídeo.")).size(16.0).color(self.th.dim));
+                // --- header: name and what it does, and the karaoke game on the right
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new("⭐ UltraStarT").size(32.0).strong().color(self.th.accent));
+                        ui.label(RichText::new(t("Crea canciones de karaoke UltraStar a partir de cualquier audio: tonos, ritmo, letra y vídeo.")).size(16.0).color(self.th.dim));
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        self.game_banner(ui);
+                    });
+                });
+                ui.add_space(10.0);
+                self.recovery_banner(ui);
+                self.update_banner(ui);
+                ui.add_space(14.0);
+
+                // --- create a song
+                ui.label(RichText::new(t("Crear una canción")).size(20.0).strong());
+                ui.add_space(4.0);
                 let row = ui.horizontal_wrapped(|ui| {
-                    if ui.button(t("📖 Manual de uso")).clicked() {
-                        self.show_manual = true;
-                    }
-                    ui.add_space(12.0);
-                    ui.label(RichText::new(t("Al abrir un audio:")).strong());
+                    ui.label(RichText::new(t("Al abrir un audio:")).color(self.th.dim));
                     // 0 = nothing, 1 = only detect the notes, 2 = everything automatically
                     let cur = if self.auto_on_create { 2 } else if self.auto_analyze { 1 } else { 0 };
                     let mut pick = cur;
@@ -111,12 +123,13 @@ impl App {
                         self.auto_analyze = pick >= 1;
                         self.save_config();
                     }
+                    ui.add_space(16.0);
+                    if ui.button(t("📖 Manual de uso")).clicked() {
+                        self.show_manual = true;
+                    }
                 });
                 self.anchor("home_auto", row.response.rect);
-                ui.add_space(8.0);
-                self.recovery_banner(ui);
-                self.update_banner(ui);
-                ui.add_space(18.0);
+                ui.add_space(10.0);
                 let busy = self.busy();
                 let card_w = ((ui.available_width() - 3.0 * 32.0 - 2.0 * 12.0) / 3.0).clamp(220.0, 420.0);
                 ui.horizontal_top(|ui| {
@@ -135,7 +148,18 @@ impl App {
                             ui.checkbox(&mut app.yt_cover, t("Portada"));
                         });
                         if !app.simple {
-                            app.media_formats(ui, busy);
+                            // the formats folded away, with what is chosen in the title
+                            let m = &app.media;
+                            let mut what = vec![];
+                            if app.yt_video {
+                                what.push(format!("{} {}p", m.vcodec.label(), m.max_height));
+                            }
+                            what.push(m.acodec.label().to_string());
+                            let warn = if app.has_ffmpeg { "" } else { "  ⚠" };
+                            egui::CollapsingHeader::new(RichText::new(format!("{}{warn}", tf("Formatos: {}", &[what.join(" · ")]))).small())
+                                .id_salt("yt_formats")
+                                .default_open(false)
+                                .show(ui, |ui| app.media_formats(ui, busy));
                             app.yt_advanced(ui, busy);
                         }
                         if app.has_ytdlp {
@@ -170,6 +194,12 @@ impl App {
                     });
                     self.anchor("home_open", r);
                 });
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(t("💡 La IA ayuda muchísimo, pero no es infalible: prueba y ajusta cada canción antes de compartirla en webs de canciones."))
+                        .small()
+                        .color(GOLD),
+                );
                 if let Some(j) = &self.job {
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
@@ -192,7 +222,8 @@ impl App {
                     ui.add_space(4.0);
                     let mut open = None;
                     let mut remove = None;
-                    for p in self.recents.clone() {
+                    let recents = self.recents.clone();
+                    self.panel(ui, |app, ui| for p in recents {
                         let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                         ui.horizontal(|ui| {
                             if ui.add_enabled(!busy, egui::Button::new("✖").small()).on_hover_text(t("Quitar de la lista o borrar…")).clicked() {
@@ -201,9 +232,9 @@ impl App {
                             if ui.add_enabled(!busy, egui::Button::new(RichText::new(format!("🎵 {name}")).size(15.0)).frame(false)).clicked() {
                                 open = Some(p.clone());
                             }
-                            ui.label(RichText::new(p.parent().map(|d| d.display().to_string()).unwrap_or_default()).small().color(self.th.dim));
+                            ui.label(RichText::new(p.parent().map(|d| d.display().to_string()).unwrap_or_default()).small().color(app.th.dim));
                         });
-                    }
+                    });
                     if let Some(p) = open {
                         self.open_txt_path(p);
                     }
@@ -217,6 +248,7 @@ impl App {
                 let lib = ui.horizontal(|ui| {
                     ui.label(RichText::new(t("Biblioteca de canciones")).size(20.0).strong());
                     ui.label(RichText::new(self.library.display().to_string()).color(self.th.dim));
+                    ui.add_space(8.0);
                     if ui.button(t("Cambiar carpeta…")).on_hover_text(t("Puedes elegir tu carpeta de canciones de UltraStar para editar las que ya tienes")).clicked() {
                         if let Some(d) = rfd::FileDialog::new().set_directory(&self.library).pick_folder() {
                             self.library = d;
@@ -236,7 +268,8 @@ impl App {
                 if self.library_list.is_none() {
                     self.library_list = Some(crate::project::scan_library(&self.library));
                 }
-                self.library_browser(ui, busy);
+                ui.add_space(4.0);
+                self.panel(ui, |app, ui| app.library_browser(ui, busy));
             });
         });
     }
@@ -387,6 +420,44 @@ impl App {
         }
     }
 
+    /// The «Modo Juego» box at the top right of the start screen.
+    fn game_banner(&mut self, ui: &mut egui::Ui) {
+        egui::Frame::new()
+            .fill(self.th.accent.linear_multiply(0.12))
+            .stroke(egui::Stroke::new(1.0_f32, self.th.accent.linear_multiply(0.5)))
+            .corner_radius(12.0)
+            .inner_margin(12.0)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(egui::Button::new(RichText::new(t("🎮 Modo Juego")).size(18.0).strong()).fill(self.th.accent.linear_multiply(0.6)).min_size(Vec2::new(150.0, 40.0)))
+                        .on_hover_text(t("Solo cantar: elige canciones de tu biblioteca y jugadores, y a pantalla completa"))
+                        .clicked()
+                    {
+                        self.open_game();
+                    }
+                    ui.add_space(6.0);
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(t("¿Solo quieres cantar?")).strong());
+                        ui.label(RichText::new(t("Karaoke con hasta 6 micrófonos y puntuación.")).small().color(self.th.dim));
+                    });
+                });
+            });
+    }
+
+    /// A plain framed box for a section of the start screen.
+    fn panel(&mut self, ui: &mut egui::Ui, body: impl FnOnce(&mut App, &mut egui::Ui)) {
+        egui::Frame::new()
+            .fill(self.th.panel)
+            .stroke(egui::Stroke::new(1.0_f32, self.th.grid[1]))
+            .corner_radius(12.0)
+            .inner_margin(14.0)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                body(self, ui);
+            });
+    }
+
     fn card(&mut self, ui: &mut egui::Ui, w: f32, icon: &str, title: &str, desc: &str, body: impl FnOnce(&mut App, &mut egui::Ui)) -> egui::Rect {
         egui::Frame::new()
             .fill(self.th.panel)
@@ -395,7 +466,7 @@ impl App {
             .inner_margin(16.0)
             .show(ui, |ui| ui.vertical(|ui| {
                 ui.set_width(w);
-                ui.set_min_height(170.0);
+                ui.set_min_height(210.0);
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(Vec2::new(40.0, 40.0), Sense::hover());
                     ui.painter().circle_filled(r.center(), 20.0, self.th.accent.linear_multiply(0.35));

@@ -4,6 +4,8 @@ Une chanson UltraStar est un dossier avec un fichier texte (.txt) qui indique qu
 Pas besoin de connaître la musique : l'application écoute la voix, trouve les notes et le rythme, reconnaît les paroles et vous signale ce qu'il faut vérifier.
 UltraStarT est un projet indépendant, libre et gratuit (licence MIT) : il n'est pas affilié à UltraStar Deluxe, Vocaluxe ni Performous. Respectez les droits d'auteur de la musique, des paroles et des vidéos que vous utilisez. Plus d'informations dans Affichage → À propos d'UltraStarT.
 Dans «⚙ Préférences» (en haut, ou Ctrl+,) vous choisissez la langue, les couleurs, la taille de l'interface (aussi Ctrl + et Ctrl −) et le mode : «Simple» garde l'essentiel et «Avancé» montre tous les outils. Les changements sont enregistrés automatiquement.
+Même si son but est de créer et d'éditer, UltraStarT est aussi un jeu de karaoké : jusqu'à 6 joueurs chantent avec leur micro et se disputent le score.
+L'IA aide énormément, mais elle est loin d'être infaillible : testez chaque chanson en la chantant et corrigez-la avant de la publier sur un site de partage de chansons.
 
 # Commencer en 3 étapes
 - 1. Sur l'écran d'Accueil, créez un projet : «Nouveau depuis un fichier» ou «Nouveau depuis YouTube».
@@ -100,11 +102,16 @@ Titre, artiste, langue, genre, année, pochette, fond et vidéo.
 - « Utiliser le tempo du MIDI » place les notes avec le tempo du fichier. Sinon, le BPM et le GAP de l'audio sont utilisés ; réglez le « Décalage » ou appuyez sur « Aligner sur la voix de l'audio ».
 - « Transposer » monte ou baisse tout en demi-tons. Avec un .kar, vous pouvez aussi utiliser ses paroles.
 - Ensuite, modifiez comme d'habitude. Fichier → « Exporter les notes en MIDI… » enregistre vos notes en MIDI.
+## Comparer avec un autre .txt (fantôme)
+- Fichier → « 👻 Comparer avec un autre .txt (fantôme)… » dessine une autre chanson UltraStar sur la carte, transparente, par-dessus la vôtre. Utile pour recaler une chanson aux notes proches (autre version, autre auteur…).
+- Dans la fenêtre « Fantôme », déplacez-le dans le temps (secondes) et en hauteur (demi-tons ou octaves) sans toucher votre chanson. « ✋ Déplacer à la souris » permet de le glisser directement sur la carte.
+- « Aligner le début » place sa première note au début de votre chanson et « 📍 Au curseur » au curseur de lecture. Vous pouvez le masquer, masquer ses paroles ou le rendre plus ou moins visible.
 ## Chanter avec le micro
 - Appuyez sur « 🎤 Chanter » en bas et lancez la chanson. Votre hauteur apparaît en ligne verte (juste) ou rouge (faux) sur les notes.
 - La petite barre verte sous chaque note montre à quel point vous l'avez réussie, avec un score sur 10000.
 - L'octave n'a pas d'importance : un homme peut chanter une chanson de femme.
 - Dans « 🔊 Mixage », réglez la « Latence du micro » si votre ligne est toujours en retard, et la « Tolérance au chant » (Strict, Normal, Facile).
+- Plusieurs joueurs, comme dans UltraStar : appuyez sur le bouton à côté de « 🎤 Chanter » pour ouvrir « Joueurs ». Ajoutez-en jusqu'à 6, chacun avec son nom, son micro et sa couleur (et dans un duo, quel chanteur il fait). Chacun apparaît dans sa couleur sur les notes et a son score ; l'aperçu montre ceux de tous.
 ## Aperçu plein écran
 - « ⛶ Aperçu » montre la chanson comme un karaoké : fond, notes, paroles qui se colorent et votre hauteur si vous chantez.
 - Espace : lecture ou pause. Flèches : 5 secondes en arrière ou en avant. M : micro. Échap : quitter.

@@ -257,6 +257,28 @@ impl App {
             rp.extend(shapes);
         }
 
+        // ---- ghost: another .txt to compare with, under the real notes
+        if let Some(g) = self.ghost.as_ref().filter(|g| g.visible) {
+            let a = g.opacity;
+            let fill = ghost::GHOST.gamma_multiply(0.22 * a);
+            let stroke = Stroke::new(1.5_f32, ghost::GHOST.gamma_multiply(a));
+            let font = FontId::proportional((self.map_text_size * 0.9).max(8.0));
+            for (s0, s1, m, text) in g.notes_secs() {
+                let b0 = self.song.sec_to_beat(s0);
+                let b1 = self.song.sec_to_beat(s1);
+                if b1 < vis_b0 || b0 > vis_b1 {
+                    continue;
+                }
+                let mf = m as f32;
+                let r = Rect::from_min_max(Pos2::new(bx(b0) + 0.5, my(mf + 0.4)), Pos2::new((bx(b1) - 0.5).max(bx(b0) + 2.0), my(mf - 0.4)));
+                rp.rect(r, 4.0, fill, stroke, StrokeKind::Inside);
+                let tx = text.trim();
+                if g.show_text && !tx.is_empty() && r.width() > 8.0 {
+                    rp.text(Pos2::new(r.min.x + 1.0, r.max.y + 1.0), Align2::LEFT_TOP, tx, font.clone(), ghost::GHOST.gamma_multiply(a * 0.9));
+                }
+            }
+        }
+
         // ---- notes
         let mut note_rects: Vec<(usize, Rect)> = vec![];
         let doubts: std::collections::HashSet<usize> = self.doubtful_notes().into_iter().map(|d| d.0).collect();
@@ -278,10 +300,15 @@ impl App {
             let sel = self.selected.contains(&i);
             let stroke = if sel { Stroke::new(2.0_f32, th.text) } else { Stroke::new(1.0_f32, c.linear_multiply(0.5)) };
             rp.rect(r, 4.0, c, stroke, StrokeKind::Inside);
-            if !other && !self.sing.is_empty() {
-                if let Some(h) = self.note_hit(i) {
-                    let hr = Rect::from_min_max(Pos2::new(r.min.x, r.max.y - 3.0), Pos2::new(r.min.x + r.width() * h, r.max.y));
-                    rp.rect_filled(hr, 1.0, Color32::from_rgb(70, 230, 110));
+            // how much of the note each player hit: a thin bar per player along the bottom
+            if self.has_sung() {
+                let n_s = self.singers.len();
+                for k in 0..n_s {
+                    if let Some(h) = self.note_hit_by(k, i) {
+                        let y1 = r.max.y - 3.0 * (n_s - 1 - k) as f32;
+                        let hr = Rect::from_min_max(Pos2::new(r.min.x, y1 - 3.0), Pos2::new(r.min.x + r.width() * h, y1));
+                        rp.rect_filled(hr, 1.0, self.sung_color(k, true));
+                    }
                 }
             }
             if self.pitch_colors && !other {
@@ -316,38 +343,57 @@ impl App {
             }
         }
 
-        // ---- what the singer sang with the microphone
-        if !self.sing.is_empty() {
-            let t0 = self.song.beat_to_sec(vis_b0);
-            let t1 = self.song.beat_to_sec(vis_b1);
-            let a = self.sing.partition_point(|x| x.0 < t0);
-            let b = self.sing.partition_point(|x| x.0 < t1);
-            let mut prev: Option<(Pos2, Color32)> = None;
+        // ---- what each player sang with their microphone, in their colour
+        let t0 = self.song.beat_to_sec(vis_b0);
+        let t1 = self.song.beat_to_sec(vis_b1);
+        for (k, singer) in self.singers.iter().enumerate() {
+            if singer.sing.is_empty() {
+                continue;
+            }
+            let a = singer.sing.partition_point(|x| x.0 < t0);
+            let b = singer.sing.partition_point(|x| x.0 < t1);
+            // in tune: thick line in the player's colour; off key: thin and paler; where there is no
+            // note of theirs: dotted. With one player: green / red / grey as always.
+            let many = self.singers.len() > 1;
+            let mut prev: Option<(Pos2, f32)> = None;
+            let mut last: Option<Pos2> = None;
             let mut shapes = vec![];
-            for &(t, m) in &self.sing[a..b] {
+            for &(t, m) in &singer.sing[a..b] {
                 let beat = self.song.sec_to_beat(t);
-                let near = self.song.notes.iter().find(|n| (!self.song.duet || n.player == self.active_player) && (n.start as f64) <= beat && (n.end() as f64) > beat);
-                let (y, col) = match near {
+                let near = self.song.notes.iter().find(|n| self.sings_note(k, n) && (n.start as f64) <= beat && (n.end() as f64) > beat);
+                let (y, col, w) = match near {
                     Some(n) => {
                         let shown = Self::sung_display(m, n.pitch + 60);
-                        let ok = (shown - (n.pitch + 60) as f32).abs() <= self.sing_tolerance;
-                        (my(shown), if ok { Color32::from_rgb(70, 230, 110) } else { Color32::from_rgb(255, 80, 80) })
+                        let ok = (shown - (n.pitch + 60) as f32).abs() <= self.sing_tol();
+                        (my(shown), self.sung_color(k, ok), if ok { 3.5 } else { 1.5 })
                     }
-                    None => (my(m), th.dim),
+                    None => (my(m), if many { singer.col().gamma_multiply(0.5) } else { th.dim }, 0.0),
                 };
                 let p = Pos2::new(bx(beat), y);
-                if let Some((q, _)) = prev {
-                    if (q.y - p.y).abs() < v.px_per_semi * 2.5 && (p.x - q.x).abs() < 12.0 {
-                        shapes.push(egui::Shape::line_segment([q, p], Stroke::new(3.0_f32, col)));
-                    } else {
-                        shapes.push(egui::Shape::circle_filled(p, 2.0, col));
+                if w == 0.0 {
+                    // dotted: one dot every few readings
+                    if prev.map(|(q, _)| (p.x - q.x).abs() >= 4.0 || (p.y - q.y).abs() > 3.0).unwrap_or(true) {
+                        shapes.push(egui::Shape::circle_filled(p, 1.5, col));
+                        prev = Some((p, 0.0));
                     }
                 } else {
-                    shapes.push(egui::Shape::circle_filled(p, 2.0, col));
+                    match prev {
+                        Some((q, qw)) if qw > 0.0 && (q.y - p.y).abs() < v.px_per_semi * 2.5 && (p.x - q.x).abs() < 12.0 => {
+                            shapes.push(egui::Shape::line_segment([q, p], Stroke::new(w, col)));
+                        }
+                        _ => shapes.push(egui::Shape::circle_filled(p, w * 0.6, col)),
+                    }
+                    prev = Some((p, w));
                 }
-                prev = Some((p, col));
+                last = Some(p);
             }
             rp.extend(shapes);
+            // with several players: their name at the end of their line, so each one knows theirs
+            if many {
+                if let Some(p) = last {
+                    rp.text(p + Vec2::new(6.0, -2.0), Align2::LEFT_BOTTOM, &singer.name, FontId::proportional(11.0), singer.col());
+                }
+            }
         }
 
         // ---- playhead
@@ -457,6 +503,30 @@ impl App {
                 self.view.scroll_beat -= ((scroll.y + scroll.x) / self.view.px_per_beat) as f64;
             }
         }
+        // ghost in «move» mode: dragging on the map moves the ghost, not the notes
+        let mut ghost_grab = false;
+        if self.ghost.as_ref().is_some_and(|g| g.move_mode && g.visible) {
+            let on_roll = |p: &Pos2| p.y >= roll.min.y && p.x >= x0;
+            if hover.is_some_and(|h| on_roll(&h)) {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
+            }
+            let bs = self.song.beat_secs();
+            let start = if resp.drag_started() { resp.interact_pointer_pos().filter(on_roll) } else { None };
+            let pointer = resp.interact_pointer_pos();
+            if let Some(g) = &mut self.ghost {
+                if let Some(p) = start {
+                    g.drag = Some((xb(p.x), ym(p.y), g.shift_s, g.shift_semi));
+                }
+                if let (Some((ob, om, s0, k0)), Some(p)) = (g.drag, pointer) {
+                    g.shift_s = ((s0 + (xb(p.x) - ob) * bs) * 1000.0).round() / 1000.0;
+                    g.shift_semi = k0 + (ym(p.y) - om).round() as i32;
+                    ghost_grab = true;
+                }
+                if resp.drag_stopped() && g.drag.take().is_some() {
+                    ghost_grab = true;
+                }
+            }
+        }
         // brush eraser: notes under the pointer disappear while the mouse button is held
         if self.brush {
             if let Some(h) = hover.filter(|h| h.y >= roll.min.y && h.x >= x0) {
@@ -473,7 +543,7 @@ impl App {
         }
         // Shift or Ctrl (Cmd on Mac): add notes to the selection / take them out
         let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command || i.modifiers.ctrl);
-        if resp.drag_started() {
+        if resp.drag_started() && !ghost_grab {
             if let Some(p) = resp.interact_pointer_pos() {
                 if p.y < wave.max.y {
                     self.drag = Some(Drag { mode: DragMode::Seek, origin: p, origin_beat: 0.0, origin_midi: 0.0, orig: vec![] });

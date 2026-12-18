@@ -253,166 +253,6 @@ impl App {
         }
     }
 
-    // ================================================================ singing
-
-    pub(super) fn toggle_mic(&mut self) {
-        if self.mic.take().is_some() {
-            self.status = t("Micrófono apagado").into();
-            return;
-        }
-        match crate::mic::Mic::start(&self.mic_device) {
-            Ok(m) => {
-                self.status = tf("Micrófono encendido ({}). Pulsa reproducir y canta.", std::slice::from_ref(&m.source));
-                self.mic = Some(m);
-                self.sing.clear();
-            }
-            Err(e) => self.status = tf("Error: {}", &[e]),
-        }
-    }
-
-    /// Collect what the microphone heard and place it on the song's timeline.
-    pub(super) fn mic_tick(&mut self) {
-        let Some(m) = &self.mic else { return };
-        let now = std::time::Instant::now();
-        let pos = self.player.position();
-        let lat = self.mic_latency_ms as f64 / 1000.0;
-        let mut got = vec![];
-        while let Ok(r) = m.rx.try_recv() {
-            got.push(r);
-        }
-        for r in got {
-            self.mic_level = r.db;
-            self.mic_now = r.midi;
-            if !self.player.playing || self.audition.is_some() {
-                continue;
-            }
-            let t = pos - now.duration_since(r.at).as_secs_f64() - lat;
-            if let Some(&(last, _)) = self.sing.last() {
-                if t < last - 0.3 {
-                    // sang over again from an earlier point: forget what came after
-                    self.sing.retain(|&(x, _)| x < t);
-                }
-            }
-            if let Some(midi) = r.midi {
-                self.sing.push((t, midi));
-            }
-        }
-    }
-
-    /// Distance in semitones between a sung pitch and a note, ignoring octaves.
-    fn sung_diff(sung: f32, note_midi: i32) -> f32 {
-        let d = (sung - note_midi as f32).rem_euclid(12.0);
-        if d > 6.0 {
-            d - 12.0
-        } else {
-            d
-        }
-    }
-
-    /// Show a sung pitch in the octave closest to the note.
-    pub(super) fn sung_display(sung: f32, note_midi: i32) -> f32 {
-        note_midi as f32 + Self::sung_diff(sung, note_midi)
-    }
-
-    /// Share of a note that was sung in tune (None if nothing was sung there).
-    pub(super) fn note_hit(&self, i: usize) -> Option<f32> {
-        let n = self.song.notes.get(i)?;
-        let t0 = self.song.beat_to_sec(n.start as f64);
-        let t1 = self.song.beat_to_sec(n.end() as f64);
-        let a = self.sing.partition_point(|x| x.0 < t0);
-        let b = self.sing.partition_point(|x| x.0 < t1);
-        if b <= a {
-            return None;
-        }
-        let ok = self.sing[a..b].iter().filter(|x| Self::sung_diff(x.1, n.pitch + 60).abs() <= self.sing_tolerance).count();
-        // frames are every 10 ms: compare with the note's length
-        let expected = ((t1 - t0) / 0.01).max(1.0);
-        Some((ok as f64 / expected).min(1.0) as f32)
-    }
-
-    /// UltraStar-style score out of 10000 for what has been sung so far.
-    pub(super) fn sing_score(&self) -> Option<u32> {
-        if self.sing.is_empty() {
-            return None;
-        }
-        let mut total = 0.0;
-        let mut got = 0.0;
-        for i in self.player_note_indices() {
-            let n = &self.song.notes[i];
-            let w = match n.kind {
-                NoteKind::Freestyle => continue,
-                NoteKind::Golden | NoteKind::RapGolden => 2.0,
-                _ => 1.0,
-            } * n.len as f64;
-            total += w;
-            if let Some(h) = self.note_hit(i) {
-                got += w * h as f64;
-            }
-        }
-        (total > 0.0).then(|| (10000.0 * got / total).round() as u32)
-    }
-
-    /// Microphone button + level for the transport bar.
-    pub(super) fn mic_bar(&mut self, ui: &mut egui::Ui) {
-        let on = self.mic.is_some();
-        let label = if on { t("🎤 Cantando") } else { t("🎤 Cantar") };
-        let b = egui::Button::new(RichText::new(label).color(if on { Color32::WHITE } else { self.th.text })).fill(if on { RAP.linear_multiply(0.7) } else { self.th.panel });
-        if ui.add(b).on_hover_text(t("Canta con el micrófono mientras suena la canción: verás tu tono sobre las notas y una puntuación")).clicked() {
-            self.toggle_mic();
-        }
-        // which audio input to use
-        let mut pick: Option<String> = None;
-        let menu = ui.menu_button("⏷", |ui| {
-            ui.label(RichText::new(t("Entrada de audio")).strong());
-            if self.mic_inputs.is_empty() {
-                self.mic_inputs = crate::mic::list_inputs();
-            }
-            if ui.selectable_label(self.mic_device.is_empty(), t("Predeterminada del sistema")).clicked() {
-                pick = Some(String::new());
-                ui.close_menu();
-            }
-            for d in self.mic_inputs.clone() {
-                if ui.selectable_label(self.mic_device == d.id, &d.name).on_hover_text(&d.id).clicked() {
-                    pick = Some(d.id.clone());
-                    ui.close_menu();
-                }
-            }
-            if self.mic_inputs.is_empty() {
-                ui.label(RichText::new(t("No se pudo ver la lista: se usa la entrada predeterminada (cámbiala en los ajustes de sonido del sistema).")).small().color(self.th.dim));
-            }
-            ui.separator();
-            if ui.button(t("↻ Buscar entradas otra vez")).on_hover_text(t("Por si acabas de conectar un micrófono")).clicked() {
-                self.mic_inputs = crate::mic::list_inputs();
-            }
-        });
-        let current = if self.mic_device.is_empty() {
-            t("Predeterminada del sistema").to_string()
-        } else {
-            self.mic_inputs.iter().find(|d| d.id == self.mic_device).map(|d| d.name.clone()).unwrap_or_else(|| self.mic_device.clone())
-        };
-        menu.response.on_hover_text(tf("Entrada de audio: {}", &[current]));
-        if let Some(id) = pick {
-            if id != self.mic_device {
-                self.mic_device = id;
-                self.save_config();
-                // switch right away if it was on
-                if self.mic.is_some() {
-                    self.mic = None;
-                    self.toggle_mic();
-                }
-            }
-        }
-        if on {
-            let lvl = ((self.mic_level + 60.0) / 50.0).clamp(0.0, 1.0);
-            let (r, _) = ui.allocate_exact_size(Vec2::new(40.0, 10.0), egui::Sense::hover());
-            ui.painter().rect_filled(r, 3.0, self.th.extreme);
-            ui.painter().rect_filled(Rect::from_min_size(r.min, Vec2::new(r.width() * lvl, r.height())), 3.0, RAP);
-            if let Some(s) = self.sing_score() {
-                ui.label(RichText::new(tf("{} puntos", &[s.to_string()])).strong().color(GOLD));
-            }
-        }
-    }
-
     // ================================================================ send to UltraStar
 
     pub(super) fn ultrastar_dir_label(&self) -> String {
@@ -512,7 +352,7 @@ impl App {
                     let sz = tex.size_vec2();
                     let scale = (full.width() / sz.x).max(full.height() / sz.y);
                     let r = Rect::from_center_size(full.center(), sz * scale);
-                    p.image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::from_gray(90));
+                    p.image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), self.look.shade());
                 }
                 None => {
                     let top = self.th.accent.linear_multiply(0.25);
@@ -538,15 +378,25 @@ impl App {
                 .unwrap_or(lines.len().saturating_sub(1));
             let white = Color32::WHITE;
             let dim = Color32::from_gray(150);
+            let look = self.look.clone();
             // header
-            let title = format!("{} — {}", self.song.artist, self.song.title);
-            p.text(full.min + Vec2::new(30.0, 24.0), Align2::LEFT_TOP, title, FontId::proportional(22.0), white);
-            let dur = self.duration().max(1.0);
-            let bar = Rect::from_min_size(Pos2::new(full.min.x + 30.0, full.min.y + 60.0), Vec2::new(full.width() * 0.35, 6.0));
-            p.rect_filled(bar, 3.0, Color32::from_white_alpha(40));
-            p.rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * (pos / dur).clamp(0.0, 1.0) as f32, 6.0)), 3.0, self.th.accent);
-            if let Some(s) = self.sing_score() {
-                p.text(Pos2::new(full.max.x - 30.0, full.min.y + 24.0), Align2::RIGHT_TOP, format!("{s}"), FontId::proportional(40.0), GOLD);
+            if look.header {
+                let title = format!("{} — {}", self.song.artist, self.song.title);
+                p.text(full.min + Vec2::new(30.0, 24.0), Align2::LEFT_TOP, title, FontId::proportional(22.0), white);
+                let dur = self.duration().max(1.0);
+                let bar = Rect::from_min_size(Pos2::new(full.min.x + 30.0, full.min.y + 60.0), Vec2::new(full.width() * 0.35, 6.0));
+                p.rect_filled(bar, 3.0, Color32::from_white_alpha(40));
+                p.rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * (pos / dur).clamp(0.0, 1.0) as f32, 6.0)), 3.0, self.th.accent);
+            }
+            // every player's score, top right, in their colour
+            let many = self.singers.len() > 1;
+            let mut sy = full.min.y + 24.0;
+            for k in 0..self.singers.len() {
+                if let Some(s) = self.score_of(k) {
+                    let (txt, col, size) = if many { (format!("{}  {s}", self.singers[k].name), self.singers[k].col(), 28.0) } else { (format!("{s}"), GOLD, 40.0) };
+                    let r = p.text(Pos2::new(full.max.x - 30.0, sy), Align2::RIGHT_TOP, txt, FontId::proportional(size), col);
+                    sy = r.max.y + 6.0;
+                }
             }
             // notes of the current phrase
             if let Some(line) = lines.get(cur) {
@@ -556,7 +406,9 @@ impl App {
                 let hi = line.iter().map(|&i| self.song.notes[i].pitch).max().unwrap_or(0);
                 let mid = (lo + hi) as f32 / 2.0;
                 let range = ((hi - lo) as f32 + 4.0).max(12.0);
-                let lane = Rect::from_min_max(Pos2::new(full.min.x + full.width() * 0.08, full.min.y + full.height() * 0.22), Pos2::new(full.max.x - full.width() * 0.08, full.min.y + full.height() * 0.62));
+                // the notes can sit higher or nearer the lyrics
+                let down = look.lane_low * 0.06;
+                let lane = Rect::from_min_max(Pos2::new(full.min.x + full.width() * 0.08, full.min.y + full.height() * (0.22 + down)), Pos2::new(full.max.x - full.width() * 0.08, full.min.y + full.height() * (0.62 + down)));
                 let x = |b: f64| lane.min.x + ((b - b0) / (b1 - b0).max(1.0)) as f32 * lane.width();
                 let y = |m: f32| lane.center().y - (m - mid) / range * lane.height();
                 let h = (lane.height() / range * 0.9).clamp(14.0, 34.0);
@@ -569,28 +421,36 @@ impl App {
                         _ => NOTE_BLUE,
                     };
                     if n.kind == NoteKind::Freestyle {
-                        p.rect_stroke(r, h / 2.0, Stroke::new(2.0_f32, Color32::from_white_alpha(120)), StrokeKind::Inside);
+                        p.rect_stroke(r, h / 2.0, Stroke::new(2.0_f32, Color32::from_white_alpha((220.0 * look.notes) as u8)), StrokeKind::Inside);
                     } else {
-                        p.rect(r, h / 2.0, col.linear_multiply(0.55), Stroke::new(2.0_f32, col), StrokeKind::Inside);
+                        p.rect(r, h / 2.0, col.linear_multiply(look.notes), Stroke::new(2.0_f32, col.linear_multiply((look.notes * 1.6).min(1.0))), StrokeKind::Inside);
                     }
-                    if let Some(hit) = self.note_hit(i) {
-                        let hr = Rect::from_min_size(r.min, Vec2::new(r.width() * hit, r.height()));
-                        p.rect_filled(hr, h / 2.0, RAP.linear_multiply(0.85));
+                    // how much of the note each player hit: one band per player
+                    let n_s = self.singers.len().max(1);
+                    let band = r.height() / n_s as f32;
+                    for k in 0..n_s {
+                        if let Some(hit) = self.note_hit_by(k, i) {
+                            let col = if n_s > 1 { self.singers[k].col() } else { RAP };
+                            let hr = Rect::from_min_size(Pos2::new(r.min.x, r.min.y + band * k as f32), Vec2::new(r.width() * hit, band));
+                            p.rect_filled(hr, if n_s > 1 { 2.0 } else { h / 2.0 }, col.linear_multiply(0.85));
+                        }
                     }
                 }
                 // what the microphone heard
                 let t0 = self.song.beat_to_sec(b0);
-                let a = self.sing.partition_point(|s| s.0 < t0);
-                for &(ts, m) in &self.sing[a..] {
-                    let bt = self.song.sec_to_beat(ts);
-                    if bt > b1 {
-                        break;
+                for (k, singer) in self.singers.iter().enumerate().filter(|_| look.voice) {
+                    let a = singer.sing.partition_point(|s| s.0 < t0);
+                    for &(ts, m) in &singer.sing[a..] {
+                        let bt = self.song.sec_to_beat(ts);
+                        if bt > b1 {
+                            break;
+                        }
+                        let near = line.iter().map(|&i| &self.song.notes[i]).find(|n| (n.start as f64) <= bt && bt < n.end() as f64);
+                        let Some(n) = near else { continue };
+                        let dm = Self::sung_display(m, n.pitch + 60) - 60.0;
+                        let ok = Self::sung_diff(m, n.pitch + 60).abs() <= self.sing_tol();
+                        p.circle_filled(Pos2::new(x(bt), y(dm)), 3.0, self.sung_color(k, ok));
                     }
-                    let near = line.iter().map(|&i| &self.song.notes[i]).find(|n| (n.start as f64) <= bt && bt < n.end() as f64);
-                    let Some(n) = near else { continue };
-                    let dm = Self::sung_display(m, n.pitch + 60) - 60.0;
-                    let ok = Self::sung_diff(m, n.pitch + 60).abs() <= self.sing_tolerance;
-                    p.circle_filled(Pos2::new(x(bt), y(dm)), 3.0, if ok { RAP } else { Color32::from_rgb(255, 90, 90) });
                 }
                 if beat >= b0 - 4.0 && beat <= b1 {
                     let px = x(beat.max(b0));
@@ -598,21 +458,38 @@ impl App {
                 }
             }
             // lyrics: current line with the sung part coloured, then the next line
+            // a new line fades and slides in for a moment after the one before it ends
+            let appear = if look.fade && cur > 0 {
+                let prev_end = lines[cur - 1].iter().map(|&i| self.song.notes[i].end()).max().unwrap_or(0) as f64;
+                ((pos - self.song.beat_to_sec(prev_end)) / 0.35).clamp(0.0, 1.0) as f32
+            } else {
+                1.0
+            };
+            let base_y = 0.72 + look.lyric_y * 0.12;
             for (k, li) in [cur, cur + 1].iter().enumerate() {
                 let Some(line) = lines.get(*li) else { continue };
-                let size = if k == 0 { 46.0 } else { 30.0 };
-                let yy = full.min.y + full.height() * if k == 0 { 0.72 } else { 0.82 };
-                let colors = if k == 0 { [self.th.accent, self.th.accent, white] } else { [dim, dim, dim] };
+                if k == 1 && !look.next_line {
+                    continue;
+                }
+                let size = if k == 0 { 46.0 } else { 30.0 } * look.lyrics;
+                let gap = (0.10 * look.lyrics).clamp(0.07, 0.14);
+                let slide = (1.0 - appear) * 18.0;
+                let yy = full.min.y + full.height() * if k == 0 { base_y } else { (base_y + gap).min(0.93) } + slide;
+                let sung = look.sung_color(self.th.accent);
+                let colors = if k == 0 { [sung, sung, white] } else { [dim, dim, dim] };
+                let colors = colors.map(|c| c.gamma_multiply(appear.max(0.05)));
                 let b = if k == 0 { beat } else { f64::MIN };
                 self.paint_lyric_line(ui, &p, line, b, size, full.center().x, yy, true, colors, true);
             }
-            p.text(
-                Pos2::new(full.center().x, full.max.y - 24.0),
-                Align2::CENTER_CENTER,
-                t("Espacio: reproducir / pausa · Flechas: ±5 s · M: micrófono · Esc: salir"),
-                FontId::proportional(14.0),
-                Color32::from_white_alpha(120),
-            );
+            if look.keys {
+                p.text(
+                    Pos2::new(full.center().x, full.max.y - 24.0),
+                    Align2::CENTER_CENTER,
+                    t("Espacio: reproducir / pausa · Flechas: ±5 s · M: micrófono · Esc: salir"),
+                    FontId::proportional(14.0),
+                    Color32::from_white_alpha(120),
+                );
+            }
             self.preview_video_bar(ui, full);
         });
     }
@@ -641,7 +518,7 @@ impl App {
                 continue;
             }
             let n = &self.song.notes[i];
-            let txt = lyric_text(n);
+            let txt = if shadow && self.look.upper { lyric_text(n).to_uppercase() } else { lyric_text(n) };
             // a melisma: the syllable lasts until the end of the «~» notes that follow it
             let mut span = n.clone();
             for &j in line[k + 1..].iter().take_while(|&&j| is_hold(j)) {
@@ -657,10 +534,42 @@ impl App {
         let total: f32 = items.iter().map(|it| it.w).sum();
         let mut x = if centered { x - total / 2.0 } else { x };
         let shadow_col = Color32::from_black_alpha(180);
+        // in the full-screen view (`shadow`), what goes behind the lyrics and the effects
+        let (backdrop, bounce, glow) = if shadow { (self.look.backdrop, self.look.bounce, self.look.glow) } else { (0, false, false) };
+        let fade = colors[2].a() as f32 / 255.0;
+        if backdrop == 3 && total > 0.0 {
+            let band = Rect::from_center_size(Pos2::new(x + total / 2.0, y), Vec2::new(total + size * 1.2, size * 1.45));
+            p.rect_filled(band, size * 0.3, Color32::from_black_alpha((150.0 * fade) as u8));
+        }
         for it in items {
+            // «rebota»: the syllable being sung jumps up and lands again
+            let y = if bounce && it.active { y - size * 0.16 * (it.prog * std::f32::consts::PI).sin() } else { y };
             let off = Vec2::splat((size * it.scale / 20.0).max(1.0));
-            if shadow || it.scale > 1.01 {
+            if shadow {
+                match backdrop {
+                    0 => {}
+                    2 => {
+                        let o = (size * it.scale / 26.0).max(1.5);
+                        let c = Color32::from_black_alpha((230.0 * fade) as u8);
+                        for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-0.7, -0.7), (0.7, -0.7), (-0.7, 0.7), (0.7, 0.7)] {
+                            p.text(Pos2::new(x + dx * o, y + dy * o), Align2::LEFT_CENTER, &it.txt, it.font.clone(), c);
+                        }
+                    }
+                    _ => {
+                        p.text(Pos2::new(x, y) + off, Align2::LEFT_CENTER, &it.txt, it.font.clone(), shadow_col.gamma_multiply(fade));
+                    }
+                }
+            } else if it.scale > 1.01 {
                 p.text(Pos2::new(x, y) + off, Align2::LEFT_CENTER, &it.txt, it.font.clone(), shadow_col);
+            }
+            if glow && it.active {
+                // «brilla»: a soft halo in the sung colour around the syllable
+                let g = colors[1].gamma_multiply(0.22);
+                let r = (size * it.scale / 14.0).max(2.0);
+                for k in 0..8 {
+                    let a = k as f32 * std::f32::consts::TAU / 8.0;
+                    p.text(Pos2::new(x + a.cos() * r, y + a.sin() * r), Align2::LEFT_CENTER, &it.txt, it.font.clone(), g);
+                }
             }
             if it.active {
                 p.text(Pos2::new(x, y), Align2::LEFT_CENTER, &it.txt, it.font.clone(), colors[2]);
@@ -889,9 +798,10 @@ impl App {
 
 /// Steps of the guided tour: (place to highlight, title, text). The first ones are on the
 /// start screen, the rest in the editor.
-pub(super) const HOME_STEPS: usize = 6;
-pub(super) const TOUR: [(&str, &str, &str); 14] = [
+pub(super) const HOME_STEPS: usize = 7;
+pub(super) const TOUR: [(&str, &str, &str); 16] = [
     ("", "¡Bienvenido a UltraStarT!", "En un minuto te enseño cómo convertir cualquier canción en un karaoke para UltraStar. Puedes saltarte el recorrido cuando quieras y volver a verlo desde Ayuda."),
+    ("", "También es un karaoke", "Aunque está pensada para crear y editar canciones, UltraStarT es también un juego de karaoke: pulsa «Cantar», hasta 6 jugadores con su micrófono, y compite por la puntuación en la vista previa a pantalla completa."),
     ("home_file", "Empieza con una canción", "Elige un audio o un vídeo de tu equipo. Se crea un proyecto: una carpeta con todo lo de esa canción."),
     ("home_yt", "O desde YouTube", "Pega un enlace y se descargan el audio, el vídeo y la portada, en los formatos que elijas."),
     ("home_open", "Canciones que ya tienes", "Abre un .txt de UltraStar para corregirlo, o prueba con el ejemplo. Desde el menú Archivo también puedes importar un MIDI."),
@@ -904,6 +814,7 @@ pub(super) const TOUR: [(&str, &str, &str); 14] = [
     ("transport", "Escuchar y cantar", "Reproduce, ajusta el volumen de la canción y de los tonos, abre la mezcla y pulsa «Cantar» para probar con tu micrófono y ver tu puntuación."),
     ("menu", "Más herramientas", "En los menús tienes la vista previa a pantalla completa, importar o exportar MIDI, enviar la canción a UltraStar y el manual (F1)."),
     ("save", "Guardar y cantar", "En el último paso guardas el .txt y, con «Enviar a UltraStar», la canción se copia directamente a tu carpeta de canciones."),
+    ("", "La IA ayuda, pero no es infalible", "La IA ahorra muchísimo trabajo, pero está lejos de acertar siempre: notas, ritmo y letra pueden tener fallos. Prueba cada canción cantándola y ajústala antes de subirla a cualquier web para compartir canciones."),
     ("", "¡Listo!", "Ya sabes lo básico. Crea tu primer proyecto y, si te atascas, pulsa F1 para abrir el manual."),
 ];
 

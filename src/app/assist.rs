@@ -113,65 +113,73 @@ impl App {
     }
 
     pub(super) fn section_choirs(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.label(RichText::new(t("👥 Coros y voces de fondo")).strong());
-        ui.label(
-            RichText::new(t("Si hay coros, armonías o una segunda voz, sepáralos: las notas y la letra saldrán solo de la voz principal."))
-                .color(self.th.dim),
-        );
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.lead_ai, false, t("Rápido (integrado)"));
-            ui.selectable_value(&mut self.lead_ai, true, t("IA (modelo karaoke)"));
-        });
-        if self.lead_ai {
-            if self.has_karaoke {
-                ui.horizontal(|ui| {
-                    ui.label(t("Modelo"));
-                    let cur = tools::KARAOKE_MODELS.iter().find(|m| m.0 == self.karaoke_model).map(|m| t(m.1)).unwrap_or(t("Rápido"));
-                    egui::ComboBox::from_id_salt("kara").selected_text(cur).show_ui(ui, |ui| {
-                        for (m, d) in tools::KARAOKE_MODELS {
-                            ui.selectable_value(&mut self.karaoke_model, m.to_string(), t(d)).on_hover_text(m);
+        let dim = self.th.dim;
+        super::ui::card(
+            ui,
+            t("👥 Coros y voces de fondo"),
+            Some(t("Si hay coros, armonías o una segunda voz, sepáralos: las notas y la letra saldrán solo de la voz principal.")),
+            dim,
+            |ui| {
+                egui::Grid::new("choir_grid").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+                    ui.label(t("Método"));
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.lead_ai, false, t("Rápido (integrado)"));
+                        ui.selectable_value(&mut self.lead_ai, true, t("IA (modelo karaoke)"));
+                    });
+                    ui.end_row();
+                    if self.lead_ai && self.has_karaoke {
+                        ui.label(t("Modelo"));
+                        let cur = tools::KARAOKE_MODELS.iter().find(|m| m.0 == self.karaoke_model).map(|m| t(m.1)).unwrap_or(t("Rápido"));
+                        egui::ComboBox::from_id_salt("kara").selected_text(cur).show_ui(ui, |ui| {
+                            for (m, d) in tools::KARAOKE_MODELS {
+                                ui.selectable_value(&mut self.karaoke_model, m.to_string(), t(d)).on_hover_text(m);
+                            }
+                        });
+                        ui.end_row();
+                    } else if !self.lead_ai {
+                        ui.label(t("Intensidad"));
+                        ui.add(egui::Slider::new(&mut self.lead_strength, 0.0..=1.0))
+                            .on_hover_text(t("Más intensidad quita más coros, pero la voz principal puede sonar más metálica"));
+                        ui.end_row();
+                    }
+                });
+                if self.lead_ai && !self.has_karaoke {
+                    ui.label(RichText::new(t("El separador de coros con IA no está instalado (unos 300 MB si ya tienes Demucs).")).color(GOLD));
+                    if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar separador de coros"))).clicked() {
+                        let log = self.tool_log.clone();
+                        self.show_log = true;
+                        self.spawn_job(t("Instalando el separador de coros"), move |p| JobMsg::KaraokeInstall(tools::install_karaoke(&log, p)));
+                    }
+                }
+                let have_voice = self.vocal.is_some() || self.voice_full.is_some();
+                let can = !self.busy() && self.audio.is_some() && (if self.lead_ai { self.has_karaoke } else { have_voice });
+                let r = ui.add_enabled(can, egui::Button::new(RichText::new(t("👥 Separar voz principal y coros")).strong()).fill(self.th.accent.linear_multiply(0.45)));
+                let r = if !self.lead_ai && !have_voice { r.on_disabled_hover_text(t("Primero aísla la voz (paso de arriba)")) } else { r };
+                if r.clicked() {
+                    self.save_config();
+                    self.start_lead_split();
+                }
+                if self.voice_full.is_some() {
+                    ui.separator();
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(RAP, t("✔ Usando solo la voz principal"));
+                        if ui.small_button(t("Volver a la voz completa")).clicked() {
+                            self.restore_full_voice();
                         }
                     });
-                });
-            } else {
-                ui.label(RichText::new(t("El separador de coros con IA no está instalado (unos 300 MB si ya tienes Demucs).")).color(GOLD));
-                if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar separador de coros"))).clicked() {
-                    let log = self.tool_log.clone();
-                    self.show_log = true;
-                    self.spawn_job(t("Instalando el separador de coros"), move |p| JobMsg::KaraokeInstall(tools::install_karaoke(&log, p)));
-                }
-            }
-        } else {
-            ui.add(egui::Slider::new(&mut self.lead_strength, 0.0..=1.0).text(t("Intensidad")))
-                .on_hover_text(t("Más intensidad quita más coros, pero la voz principal puede sonar más metálica"));
-        }
-        let have_voice = self.vocal.is_some() || self.voice_full.is_some();
-        let can = !self.busy() && self.audio.is_some() && (if self.lead_ai { self.has_karaoke } else { have_voice });
-        let r = ui.add_enabled(can, egui::Button::new(RichText::new(t("👥 Separar voz principal y coros")).strong()));
-        let r = if !self.lead_ai && !have_voice { r.on_disabled_hover_text(t("Primero aísla la voz (paso de arriba)")) } else { r };
-        if r.clicked() {
-            self.save_config();
-            self.start_lead_split();
-        }
-        if self.voice_full.is_some() {
-            ui.horizontal_wrapped(|ui| {
-                ui.colored_label(RAP, t("✔ Usando solo la voz principal"));
-                if ui.small_button(t("Volver a la voz completa")).clicked() {
-                    self.restore_full_voice();
-                }
-            });
-            if self.backing.is_some() {
-                ui.horizontal_wrapped(|ui| {
-                    if ui.small_button(t("▶ Escuchar los coros")).clicked() {
-                        self.listen_backing();
+                    if self.backing.is_some() {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.small_button(t("▶ Escuchar los coros")).clicked() {
+                                self.listen_backing();
+                            }
+                            if ui.small_button(t("Guardar coros…")).clicked() {
+                                self.save_backing();
+                            }
+                        });
                     }
-                    if ui.small_button(t("Guardar coros…")).clicked() {
-                        self.save_backing();
-                    }
-                });
-            }
-        }
+                }
+            },
+        );
     }
 
     fn listen_backing(&mut self) {
@@ -322,22 +330,30 @@ impl App {
         egui::CollapsingHeader::new(RichText::new(t("Qué va a usar")).small()).id_salt("auto_summary").default_open(true).show(ui, |ui| {
             let mut go = None;
             {
-                // one line per setting, wrapped so it fits a narrow panel
+                // one row per setting: name on the left, value wrapping in the middle, «cambiar» at the right
                 let mut row = |ui: &mut egui::Ui, what: &str, value: String, step: Option<usize>| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        ui.label(RichText::new(format!("{what}:")).small().color(dim));
-                        ui.label(RichText::new(value).small());
-                        match step {
-                            Some(s) => {
-                                if ui.add(egui::Button::new(RichText::new(t("cambiar")).small()).small()).clicked() {
-                                    go = Some(s);
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let name_w = (ui.available_width() * 0.36).clamp(80.0, 150.0);
+                        ui.allocate_ui_with_layout(Vec2::new(name_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                            ui.set_min_width(name_w);
+                            ui.add(egui::Label::new(RichText::new(what).small().color(dim)).wrap());
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                            match step {
+                                Some(s) => {
+                                    if ui.add(egui::Button::new(RichText::new(t("cambiar")).small()).small()).clicked() {
+                                        go = Some(s);
+                                    }
+                                }
+                                None => {
+                                    ui.label(RichText::new("⏷").small().color(dim)).on_hover_text(t("Se cambia aquí abajo, en este mismo paso"));
                                 }
                             }
-                            None => {
-                                ui.label(RichText::new(t("(aquí abajo)")).small().color(dim));
-                            }
-                        }
+                            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                                ui.add(egui::Label::new(RichText::new(value).small()).wrap());
+                            });
+                        });
                     });
                 };
                 let isolate = if self.ai_isolation_ready() { tools::vocal_model_name(&self.demucs_model).to_string() } else { t("Integrado (rápido); con Demucs saldría mejor").to_string() };

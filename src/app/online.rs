@@ -356,7 +356,7 @@ impl App {
 
     /// Draws the video frame that matches the audio. Returns false when there is no video to show.
     pub(super) fn preview_video(&mut self, ctx: &egui::Context, p: &egui::Painter, full: Rect) -> bool {
-        let Some(src) = self.video_src.clone().filter(|s| s.is_file()) else {
+        let Some(src) = self.video_src.clone().filter(|s| s.is_file() && self.look.video) else {
             self.pv.stream = None;
             return false;
         };
@@ -380,14 +380,15 @@ impl App {
         let sz = tex.size_vec2();
         let scale = (full.width() / sz.x).max(full.height() / sz.y);
         let r = Rect::from_center_size(full.center(), sz * scale);
-        let shade = if want < 0.0 { Color32::from_gray(35) } else { Color32::from_gray(110) };
+        let shade = if want < 0.0 { Color32::from_gray(35) } else { self.look.shade() };
         p.image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), shade);
         true
     }
 
     /// Bar to fix the video delay while watching it.
     pub(super) fn preview_video_bar(&mut self, ui: &mut egui::Ui, full: Rect) {
-        if self.video_src.is_none() {
+        // an editing tool: not while playing the game
+        if self.video_src.is_none() || self.in_game() || !self.look.video {
             return;
         }
         let r = Rect::from_center_size(Pos2::new(full.center().x, full.max.y - 62.0), Vec2::new(560.0, 34.0));

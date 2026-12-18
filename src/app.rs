@@ -31,6 +31,10 @@ mod cleanup;
 mod transcribe;
 mod prefs;
 mod replace;
+mod ghost;
+mod singers;
+mod game;
+mod look;
 pub(crate) use extras::MidiImport;
 mod home;
 mod listen;
@@ -42,6 +46,8 @@ mod ui;
 pub(crate) enum Screen {
     Home,
     Editor,
+    /// «Modo Juego»: just sing
+    Game,
 }
 
 // ---------------------------------------------------------------- colours
@@ -168,6 +174,10 @@ pub struct App {
     show_prefs: bool,
     /// «Reemplazar el audio»: what was found, waiting for the person to decide
     replace: Option<replace::ReplaceState>,
+    /// another .txt drawn faintly over the map to compare with
+    ghost: Option<ghost::Ghost>,
+    /// height of the lyrics text box in step 3 (it scrolls inside)
+    lyrics_box_h: f32,
     /// size of the lyrics written over the notes in the map
     map_text_size: f32,
     show_log: bool,
@@ -225,20 +235,19 @@ pub struct App {
     pending_auto: bool,
     show_manual: bool,
     midi_import: Option<MidiImport>,
-    mic: Option<crate::mic::Mic>,
-    /// chosen audio input ("" = system default) and the list last seen
-    mic_device: String,
+    /// the players singing along (at least one), each with their own microphone
+    singers: Vec<singers::Singer>,
+    show_singers: bool,
+    /// «Modo Juego»: songs to sing, players' scores
+    game: game::GameState,
+    /// audio inputs last seen
     mic_inputs: Vec<crate::mic::InputDevice>,
     /// simple interface: only the essential buttons
     simple: bool,
     /// notes marked «it's fine» so they're no longer flagged for review
     reviewed: std::collections::HashSet<fixes::ReviewKey>,
-    /// What the microphone heard while playing: (song time, MIDI pitch), in time order.
-    sing: Vec<(f64, f32)>,
     mic_latency_ms: f32,
     sing_tolerance: f32,
-    mic_level: f32,
-    mic_now: Option<f32>,
     ultrastar_dir: Option<PathBuf>,
     preview: bool,
     preview_tex: Option<(PathBuf, egui::TextureHandle)>,
@@ -256,6 +265,8 @@ pub struct App {
     show_words: bool,
     /// karaoke lyrics: the syllable being sung grows and shrinks back while it fills with colour
     lyric_zoom: bool,
+    /// how the full-screen singing view looks
+    look: look::Look,
     /// size of the whole interface (1.0 = normal); Ctrl + / Ctrl − / Ctrl 0 change it too
     ui_zoom: f32,
     ui_zoom_applied: bool,
@@ -366,6 +377,8 @@ impl App {
             show_about: false,
             show_prefs: false,
             replace: None,
+            ghost: None,
+            lyrics_box_h: 220.0,
             map_text_size: config.get_f32("tamano_letra_mapa", 12.0).clamp(8.0, 28.0),
             show_log: false,
             th,
@@ -427,16 +440,19 @@ impl App {
             pending_auto: false,
             show_manual: false,
             midi_import: None,
-            mic: None,
-            mic_device: config.get("microfono").unwrap_or("").to_string(),
+            singers: singers::singers_from_config(config.get("jugadores"), config.get("microfono").unwrap_or("")),
+            show_singers: false,
+            game: game::GameState {
+                difficulty: game::Difficulty::from_index(config.get_f32("dificultad_juego", 1.0) as usize),
+                tones: config.get("tonos_juego") == Some("1"),
+                source: config.get("carpeta_juego").filter(|s| !s.is_empty()).map(PathBuf::from).filter(|p| p.is_dir()),
+                ..Default::default()
+            },
             mic_inputs: vec![],
             simple: config.get("modo_interfaz") == Some("sencillo"),
             reviewed: Default::default(),
-            sing: vec![],
             mic_latency_ms: config.get_f32("retardo_micro", 120.0),
             sing_tolerance: config.get_f32("tolerancia_canto", 1.0),
-            mic_level: -90.0,
-            mic_now: None,
             ultrastar_dir: config.get("carpeta_ultrastar").filter(|s| !s.is_empty()).map(PathBuf::from),
             preview: false,
             preview_tex: None,
@@ -452,6 +468,7 @@ impl App {
             brush: false,
             show_words: config.get("palabras_en_onda") != Some("0"),
             lyric_zoom: config.get("letra_zoom") != Some("0"),
+            look: look::Look::from_config(config.get("aspecto_canto")),
             ui_zoom: config.get_f32("tamano_interfaz", 1.0).clamp(0.6, 2.5),
             ui_zoom_applied: false,
             top_right_w: 420.0,
@@ -590,7 +607,7 @@ impl App {
                     self.start_auto();
                 } else if self.auto_analyze && !from_txt {
                     self.start_analysis();
-                } else if from_txt && self.pitch_colors && !self.song.notes.is_empty() {
+                } else if from_txt && self.pitch_colors && !self.song.notes.is_empty() && !self.in_game() {
                     // a finished song: listen to the voice so each note shows whether it matches
                     self.listen_voice(pitchcheck::PitchThen::Nothing, false);
                 }
@@ -1124,7 +1141,12 @@ impl App {
         self.config.set("yt_cookies_navegador", self.yt_auth.browser.as_str());
         self.config.set("yt_cookies_archivo", self.yt_auth.cookies_file.as_str());
         self.config.set("yt_po_token", self.yt_auth.po_token.as_str());
-        self.config.set("microfono", self.mic_device.as_str());
+        self.config.set("microfono", self.singers.first().map(|s| s.device.as_str()).unwrap_or(""));
+        self.config.set("jugadores", singers::singers_to_config(&self.singers));
+        self.config.set("dificultad_juego", self.game.difficulty.index());
+        self.config.set("aspecto_canto", self.look.to_config());
+        self.config.set("tonos_juego", if self.game.tones { "1" } else { "0" });
+        self.config.set("carpeta_juego", self.game.source.as_ref().map(|p| p.display().to_string()).unwrap_or_default());
         self.config.set("seguir_cursor", self.follow);
         self.config.set("modo_interfaz", if self.simple { "sencillo" } else { "avanzado" });
         tools::set_yt_auth(self.yt_auth.clone());
@@ -1448,7 +1470,9 @@ impl App {
                 self.whisper_words = fixes::load_words(&p);
                 self.words_before_fit = None;
                 self.reviewed = fixes::load_reviewed(&p);
-                self.add_recent(p.clone());
+                if !self.in_game() {
+                    self.add_recent(p.clone());
+                }
                 self.screen = Screen::Editor;
                 self.step = 1;
                 self.analysis = None;
@@ -1998,7 +2022,7 @@ impl eframe::App for App {
         self.anchors.clear();
         self.mic_tick();
         self.timing_tick();
-        if self.mic.is_some() {
+        if self.singing() {
             ctx.request_repaint();
         }
         let was_playing = self.player.playing;
@@ -2009,6 +2033,7 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         self.handle_drops(ctx);
+        self.game_tick(ctx);
         if self.preview {
             self.preview_ui(ctx);
             self.screenshot_step(ctx);
@@ -2017,6 +2042,8 @@ impl eframe::App for App {
         self.top_bar(ctx);
         if self.screen == Screen::Home {
             self.home(ctx);
+        } else if self.screen == Screen::Game {
+            self.game_screen(ctx);
         } else {
             self.steps_bar(ctx);
             self.bottom_bar(ctx);
@@ -2043,6 +2070,12 @@ impl eframe::App for App {
         }
         if self.replace.is_some() {
             self.replace_window(ctx);
+        }
+        if self.show_singers {
+            self.singers_window(ctx);
+        }
+        if self.ghost.as_ref().is_some_and(|g| g.show_window) {
+            self.ghost_window(ctx);
         }
         if self.show_log {
             self.log_window(ctx);

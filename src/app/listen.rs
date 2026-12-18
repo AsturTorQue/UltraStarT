@@ -356,8 +356,14 @@ impl App {
                 }
             }
         }
+        // in the game the note tones are optional and there is never a click
+        let (vol_notes, vol_click) = if self.in_game() {
+            (if self.game.tones { self.vol_notes.max(0.25) } else { 0.0 }, 0.0)
+        } else {
+            (self.vol_notes, self.vol_click)
+        };
         let mut notes = vec![];
-        if layers.tones && self.vol_notes > 0.0 {
+        if layers.tones && vol_notes > 0.0 {
             let list: Vec<usize> = match only {
                 Some(v) => v.to_vec(),
                 None => (0..self.song.notes.len()).collect(),
@@ -378,10 +384,10 @@ impl App {
             notes,
             bpm: self.song.bpm,
             gap_ms: self.song.gap,
-            vol_notes: self.vol_notes,
+            vol_notes,
             tone_octave: self.tone_octave,
             timbre: self.timbre,
-            vol_click: if layers.click { self.vol_click } else { 0.0 },
+            vol_click: if layers.click { vol_click } else { 0.0 },
         }
     }
 

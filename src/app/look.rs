@@ -1,0 +1,232 @@
+//! How the full-screen singing view looks (game mode and preview): how dark the video is,
+//! how solid the notes are, lyric size and what is shown. Saved in the settings.
+
+use crate::i18n::t;
+
+use super::*;
+use egui::RichText;
+
+#[derive(Clone, PartialEq)]
+pub(super) struct Look {
+    /// 0 = video / picture as it is, 0.95 = almost black
+    pub dim: f32,
+    /// how solid the notes are (0.1 … 1)
+    pub notes: f32,
+    /// lyric size, 1 = normal
+    pub lyrics: f32,
+    /// where the notes sit: 0 = up high, 1 = close to the lyrics
+    pub lane_low: f32,
+    pub next_line: bool,
+    pub voice: bool,
+    pub header: bool,
+    pub keys: bool,
+    pub video: bool,
+    /// where the lyrics sit: 0 = just under the notes, 1 = at the bottom
+    pub lyric_y: f32,
+    /// behind the lyrics: 0 nothing, 1 shadow, 2 outline, 3 dark band
+    pub backdrop: u8,
+    /// colour of what has been sung (index into SUNG_COLORS; 0 = the app's colour)
+    pub sung: u8,
+    /// the syllable being sung jumps a little
+    pub bounce: bool,
+    /// the syllable being sung glows
+    pub glow: bool,
+    /// a new line fades and slides in
+    pub fade: bool,
+    /// lyrics in capital letters
+    pub upper: bool,
+}
+
+/// Colours for the sung part of the lyrics (the first one is the app's own colour).
+pub(super) const SUNG_COLORS: [(&str, Color32); 5] = [
+    ("Del tema", Color32::from_rgb(240, 80, 140)),
+    ("Dorado", Color32::from_rgb(255, 200, 60)),
+    ("Verde", Color32::from_rgb(70, 230, 110)),
+    ("Azul", Color32::from_rgb(90, 170, 255)),
+    ("Blanco", Color32::WHITE),
+];
+
+impl Default for Look {
+    fn default() -> Self {
+        Look {
+            dim: 0.6,
+            notes: 0.55,
+            lyrics: 1.0,
+            lane_low: 0.0,
+            next_line: true,
+            voice: true,
+            header: true,
+            keys: true,
+            video: true,
+            lyric_y: 0.0,
+            backdrop: 1,
+            sung: 0,
+            bounce: false,
+            glow: false,
+            fade: true,
+            upper: false,
+        }
+    }
+}
+
+impl Look {
+    pub fn from_config(s: Option<&str>) -> Self {
+        let mut l = Look::default();
+        for kv in s.unwrap_or("").split(';') {
+            let Some((k, v)) = kv.split_once('=') else { continue };
+            let f = v.parse::<f32>().ok();
+            let b = v == "1";
+            match k {
+                "oscuro" => l.dim = f.unwrap_or(l.dim).clamp(0.0, 0.95),
+                "notas" => l.notes = f.unwrap_or(l.notes).clamp(0.1, 1.0),
+                "letra" => l.lyrics = f.unwrap_or(l.lyrics).clamp(0.6, 1.6),
+                "carril" => l.lane_low = f.unwrap_or(l.lane_low).clamp(0.0, 1.0),
+                "siguiente" => l.next_line = b,
+                "voz" => l.voice = b,
+                "cabecera" => l.header = b,
+                "teclas" => l.keys = b,
+                "video" => l.video = b,
+                "letra_y" => l.lyric_y = f.unwrap_or(l.lyric_y).clamp(0.0, 1.0),
+                "fondo_letra" => l.backdrop = v.parse().unwrap_or(l.backdrop).min(3),
+                "color_cantado" => l.sung = v.parse().unwrap_or(l.sung).min(SUNG_COLORS.len() as u8 - 1),
+                "rebote" => l.bounce = b,
+                "brillo" => l.glow = b,
+                "aparecer" => l.fade = b,
+                "mayus" => l.upper = b,
+                _ => {}
+            }
+        }
+        l
+    }
+
+    pub fn to_config(&self) -> String {
+        let b = |x: bool| if x { "1" } else { "0" };
+        format!(
+            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={}",
+            self.dim,
+            self.notes,
+            self.lyrics,
+            self.lane_low,
+            b(self.next_line),
+            b(self.voice),
+            b(self.header),
+            b(self.keys),
+            b(self.video),
+            self.lyric_y,
+            self.backdrop,
+            self.sung,
+            b(self.bounce),
+            b(self.glow),
+            b(self.fade),
+            b(self.upper)
+        )
+    }
+
+    /// Colour of what has been sung (`accent` = the app's colour).
+    pub fn sung_color(&self, accent: Color32) -> Color32 {
+        if self.sung == 0 {
+            accent
+        } else {
+            SUNG_COLORS[(self.sung as usize).min(SUNG_COLORS.len() - 1)].1
+        }
+    }
+
+    /// Tint for the background picture / video.
+    pub fn shade(&self) -> Color32 {
+        Color32::from_gray((255.0 * (1.0 - self.dim)).round() as u8)
+    }
+}
+
+impl App {
+    /// The settings for how the singing screen looks.
+    pub(super) fn look_ui(&mut self, ui: &mut egui::Ui) {
+        let before = (self.look.clone(), self.lyric_zoom);
+        let dim = self.th.dim;
+        egui::Grid::new("look").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+            ui.label(t("Oscurecer el vídeo o la imagen"));
+            ui.add(egui::Slider::new(&mut self.look.dim, 0.0..=0.95).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)))
+                .on_hover_text(t("Cuanto más oscuro, mejor se leen las notas y la letra"));
+            ui.end_row();
+            ui.label(t("Notas opacas"));
+            ui.add(egui::Slider::new(&mut self.look.notes, 0.1..=1.0).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)))
+                .on_hover_text(t("Bájalo para que las notas sean más transparentes y se vea más el vídeo"));
+            ui.end_row();
+            ui.label(t("Tamaño de la letra"));
+            ui.add(egui::Slider::new(&mut self.look.lyrics, 0.6..=1.6).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
+            ui.end_row();
+            ui.label(t("Altura de las notas"));
+            ui.add(egui::Slider::new(&mut self.look.lane_low, 0.0..=1.0).custom_formatter(|v, _| if v < 0.5 { t("arriba").to_string() } else { t("cerca de la letra").to_string() }))
+                .on_hover_text(t("Sube o baja las notas en la pantalla"));
+            ui.end_row();
+        });
+        ui.add_space(4.0);
+        ui.label(RichText::new(t("Subtítulos")).strong());
+        egui::Grid::new("look_lyrics").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+            ui.label(t("Posición de la letra"));
+            ui.add(egui::Slider::new(&mut self.look.lyric_y, 0.0..=1.0).custom_formatter(|v, _| if v < 0.5 { t("bajo las notas").to_string() } else { t("abajo del todo").to_string() }));
+            ui.end_row();
+            ui.label(t("Detrás de la letra"));
+            ui.horizontal_wrapped(|ui| {
+                for (v, name) in [(0u8, t("Nada")), (1, t("Sombra")), (2, t("Contorno")), (3, t("Banda oscura"))] {
+                    ui.selectable_value(&mut self.look.backdrop, v, name);
+                }
+            });
+            ui.end_row();
+            ui.label(t("Color de lo cantado"));
+            ui.horizontal_wrapped(|ui| {
+                let names = [t("Del tema"), t("Dorado"), t("Verde"), t("Azul"), t("Blanco")];
+                for (k, ((_, col), name)) in SUNG_COLORS.iter().zip(names).enumerate() {
+                    // white would vanish on the light theme: show it in the normal text colour
+                    let col = if k == 0 {
+                        self.th.accent
+                    } else if *col == Color32::WHITE {
+                        self.th.text
+                    } else {
+                        *col
+                    };
+                    let txt = RichText::new(name).color(col).strong();
+                    ui.selectable_value(&mut self.look.sung, k as u8, txt);
+                }
+            });
+            ui.end_row();
+        });
+        ui.label(RichText::new(t("Efectos de la letra")).strong());
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut self.lyric_zoom, t("Crece al cantar"));
+            ui.checkbox(&mut self.look.bounce, t("Rebota")).on_hover_text(t("La sílaba que suena da un saltito"));
+            ui.checkbox(&mut self.look.glow, t("Brilla")).on_hover_text(t("La sílaba que suena se ilumina"));
+            ui.checkbox(&mut self.look.fade, t("Frases que aparecen")).on_hover_text(t("Cada frase nueva entra con un fundido suave"));
+            ui.checkbox(&mut self.look.upper, t("En mayúsculas"));
+        });
+        ui.label(RichText::new(t("Qué se ve")).strong());
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut self.look.video, t("Vídeo de fondo")).on_hover_text(t("Si lo quitas se ve la imagen de fondo o un degradado"));
+            ui.checkbox(&mut self.look.next_line, t("Ver la frase siguiente"));
+            ui.checkbox(&mut self.look.voice, t("Ver lo que se canta")).on_hover_text(t("Los puntos de color con el tono de cada micrófono"));
+            ui.checkbox(&mut self.look.header, t("Título y progreso"));
+            ui.checkbox(&mut self.look.keys, t("Ayuda de teclas"));
+        });
+        ui.horizontal(|ui| {
+            if ui.small_button(t("↩ Valores de siempre")).clicked() {
+                self.look = Look::default();
+            }
+            ui.label(RichText::new(t("También se usa en la vista previa del editor.")).small().color(dim));
+        });
+        if before != (self.look.clone(), self.lyric_zoom) {
+            self.save_config();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn look_is_saved_and_read_back() {
+        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true };
+        assert!(Look::from_config(Some(&l.to_config())) == l);
+        assert!(Look::from_config(None) == Look::default());
+        assert!(Look::from_config(Some("oscuro=5;notas=x")) == Look { dim: 0.95, ..Look::default() });
+    }
+}

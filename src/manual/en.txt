@@ -4,6 +4,8 @@ An UltraStar song is a folder with a text file (.txt) that says which note is su
 You don't need to know music: the app listens to the voice, finds the notes and the rhythm, recognises the lyrics and tells you what is worth checking.
 UltraStarT is an independent, free and open-source project (MIT license): it is not affiliated with UltraStar Deluxe, Vocaluxe or Performous. Respect the copyright of the music, lyrics and videos you use. More in View → About UltraStarT.
 In «⚙ Preferences» (top bar, or Ctrl+,) you choose the language, colours, interface size (also Ctrl + and Ctrl −) and the mode: «Simple» keeps only the essentials to make a song and «Advanced» shows every tool. Changes are saved automatically.
+Although its goal is creating and editing, UltraStarT is also a karaoke game: up to 6 players sing with their microphones and compete for the score.
+The AI helps enormously, but it is far from infallible: test each song by singing it and fix it before uploading it to any song-sharing site.
 
 # Start in 3 steps
 - 1. On the Home screen, create a project: «New from a file» or «New from YouTube».
@@ -109,11 +111,16 @@ Title, artist, language, genre, year, cover, background and video.
 - “Use the MIDI tempo” places the notes with the file's tempo. Otherwise the audio's BPM and GAP are used; adjust the “Offset” or press “Align with the voice in the audio”.
 - “Transpose” moves everything up or down in semitones. With a .kar you can also use its lyrics.
 - Then edit as usual. File → “Export the notes to MIDI…” saves your notes as MIDI.
+## Compare with another .txt (ghost)
+- File → “👻 Compare with another .txt (ghost)…” draws another UltraStar song on the map, see-through, over yours. Useful to re-time a song with similar notes (another version, another author…).
+- In the “Ghost” window you move it in time (seconds) and pitch (semitones or octaves) without touching your song. “✋ Move with the mouse” lets you drag it right on the map.
+- “Match the start” puts its first note where your song starts and “📍 To the cursor” at the playback cursor. You can hide it, hide its lyrics or make it more or less visible.
 ## Singing with the microphone
 - Press “🎤 Sing” at the bottom and play the song. Your pitch appears as a green line (in tune) or red line (off) over the notes.
 - The green bar under each note shows how well you hit it, and you get a score out of 10000.
 - The octave doesn't matter: a man can sing a woman's song.
 - In “🔊 Mix” you can adjust the “Microphone delay” if your line is always late, and the “Singing tolerance” (Strict, Normal, Easy).
+- Several players, as in UltraStar: press the button next to “🎤 Sing” to open “Players”. Add up to 6, each with their name, microphone and colour (and in a duet, which singer they are). Each one shows up in their colour over the notes and gets their own score; the preview shows everybody's.
 ## Full-screen preview
 - “⛶ Preview” shows the song like a karaoke: background, notes, lyrics that light up and your pitch if you sing.
 - Space: play or pause. Arrows: 5 seconds back or forward. M: microphone. Esc: exit.

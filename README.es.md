@@ -9,6 +9,14 @@ las notas, el ritmo y la letra por ti, y luego te deja corregirlo todo en un edi
 cómodo. Está pensado para quien nunca ha hecho una canción de UltraStar: empieza con un botón,
 revisa lo que ha encontrado y guarda.
 
+Aunque su objetivo es crear y editar canciones, **también es un juego de karaoke en sí mismo**:
+hasta 6 jugadores, cada uno con su micrófono y su color, cantan a la vez y compiten por la
+puntuación, también en la vista previa a pantalla completa.
+
+> **Sobre la IA:** ayuda muchísimo en el trabajo de creación (aislar la voz, sacar las notas, el
+> ritmo y la letra), pero **está muy lejos de ser infalible**. Prueba siempre la canción cantándola
+> y ajústala antes de subirla a cualquier plataforma online para compartir canciones.
+
 ![El editor de notas con la canción de ejemplo](docs/editor.png)
 
 ## Qué hace

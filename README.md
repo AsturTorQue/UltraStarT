@@ -9,6 +9,14 @@ tempo and the lyrics for you, and then lets you fix everything in a friendly not
 meant for people who have never made an UltraStar song before: start with one button, review what
 it found, and save.
 
+Although its goal is creating and editing songs, **it is also a karaoke game in its own right**: up
+to 6 players, each with their own microphone and colour, sing at the same time and compete for the
+score, also in the full-screen preview.
+
+> **About the AI:** it helps enormously with the creation work (isolating the voice, finding the
+> notes, the tempo and the lyrics), but **it is far from infallible**. Always test the song by
+> singing it and fix it before uploading it to any online song-sharing platform.
+
 ![The note editor with the built-in example song](docs/editor.png)
 
 ## What it does

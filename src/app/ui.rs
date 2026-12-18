@@ -13,9 +13,34 @@ impl Section {
     pub(super) fn show<R>(self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         ui.add_space(4.0);
         ui.label(RichText::new(self.title).strong().size(19.0));
-        ui.add_space(4.0);
+        ui.add_space(6.0);
         add(ui)
     }
+}
+
+/// One block of the side panel: a framed box with a title, an optional short explanation and its
+/// controls, so every step reads the same way.
+pub(super) fn card<R>(ui: &mut egui::Ui, title: &str, hint: Option<&str>, dim: Color32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let fill = ui.visuals().faint_bg_color;
+    let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+    let r = egui::Frame::new()
+        .fill(fill)
+        .stroke(stroke)
+        .corner_radius(8.0)
+        .inner_margin(egui::Margin::same(10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.label(RichText::new(title).strong().size(15.0));
+            if let Some(h) = hint {
+                ui.label(RichText::new(h).small().color(dim));
+            }
+            ui.add_space(2.0);
+            add(ui)
+        })
+        .inner;
+    ui.add_space(8.0);
+    r
 }
 
 impl App {
@@ -54,6 +79,20 @@ impl App {
                     {
                         ui.close_menu();
                         self.replace_audio_dialog();
+                    }
+                    if ui
+                        .button(t("👻 Comparar con otro .txt (fantasma)…"))
+                        .on_hover_text(t("Dibuja otra canción UltraStar en el mapa, transparente, para comparar sus notas con las tuyas. Se mueve aparte y no cambia tu canción."))
+                        .clicked()
+                    {
+                        ui.close_menu();
+                        self.open_ghost_dialog();
+                    }
+                    if let Some(g) = &mut self.ghost {
+                        if !g.show_window && ui.button(t("👻 Ventana del fantasma")).clicked() {
+                            g.show_window = true;
+                            ui.close_menu();
+                        }
                     }
                     if adv && ui.button(t("🎹 Importar MIDI…")).clicked() {
                         ui.close_menu();
@@ -295,7 +334,12 @@ impl App {
     }
 
     /// Save and open audio: the right end of the top bar (language and colours are in Preferencias).
+    /// Only in the editor: on the start screen and in the game there is nothing to save.
     fn top_right(&mut self, ui: &mut egui::Ui) {
+        if self.screen != Screen::Editor {
+            self.top_right_w = 0.0;
+            return;
+        }
         if ui.button(RichText::new(t("💾 Guardar .txt")).strong()).clicked() {
             self.save_txt(false);
         }
@@ -417,39 +461,44 @@ impl App {
     }
 
     fn section_audio(&mut self, ui: &mut egui::Ui) {
+        let dim = self.th.dim;
         Self::header("1", t("Audio y voz"), true).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                if ui.add_enabled(!self.busy(), egui::Button::new(t("📂 Abrir audio o vídeo…"))).clicked() {
-                    self.open_audio_dialog();
-                }
-                if ui.checkbox(&mut self.auto_analyze, t("Analizar al abrir")).changed() {
-                    self.save_config();
+            card(ui, t("🎵 Audio de la canción"), None, dim, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_enabled(!self.busy(), egui::Button::new(t("📂 Abrir audio o vídeo…"))).clicked() {
+                        self.open_audio_dialog();
+                    }
+                    if ui.checkbox(&mut self.auto_analyze, t("Analizar al abrir")).changed() {
+                        self.save_config();
+                    }
+                });
+                match &self.audio {
+                    Some(a) => {
+                        ui.label(RichText::new(a.file_name()).strong());
+                        ui.label(
+                            RichText::new(format!(
+                                "{} · {} Hz · {}",
+                                fmt_time(a.duration()),
+                                a.sr,
+                                if a.channels.len() > 1 { t("estéreo") } else { t("mono") }
+                            ))
+                            .color(dim),
+                        );
+                    }
+                    None => {
+                        ui.label(RichText::new(t("Sin audio. Formatos: MP3, OGG, WAV, FLAC, M4A, MP4…")).color(dim));
+                    }
                 }
             });
-            match &self.audio {
-                Some(a) => {
-                    ui.label(RichText::new(a.file_name()).strong());
-                    ui.label(format!(
-                        "{} · {} Hz · {}",
-                        fmt_time(a.duration()),
-                        a.sr,
-                        if a.channels.len() > 1 { t("estéreo") } else { t("mono") }
-                    ));
-                }
-                None => {
-                    ui.label(RichText::new(t("Sin audio. Formatos: MP3, OGG, WAV, FLAC, M4A, MP4…")).color(self.th.dim));
-                }
-            }
-            ui.add_space(4.0);
-            ui.label(RichText::new(t("🎤 Aislar la voz")).strong());
-            ui.label(RichText::new(t("Quitar la música mejora mucho la detección de tonos y de la letra.")).color(self.th.dim));
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.sep_ai, false, t("Rápido (integrado)"));
-                ui.selectable_value(&mut self.sep_ai, true, t("IA de alta calidad"));
-            });
-            if self.sep_ai {
-                if self.has_demucs || self.has_karaoke {
+            card(ui, t("🎤 Aislar la voz"), Some(t("Quitar la música mejora mucho la detección de tonos y de la letra.")), dim, |ui| {
+                egui::Grid::new("iso_grid").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+                    ui.label(t("Método"));
                     ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.sep_ai, false, t("Rápido (integrado)"));
+                        ui.selectable_value(&mut self.sep_ai, true, t("IA de alta calidad"));
+                    });
+                    ui.end_row();
+                    if self.sep_ai && (self.has_demucs || self.has_karaoke) {
                         ui.label(t("Modelo"));
                         egui::ComboBox::from_id_salt("dm").selected_text(tools::vocal_model_name(&self.demucs_model)).show_ui(ui, |ui| {
                             for (m, _) in tools::VOCAL_MODELS {
@@ -459,18 +508,22 @@ impl App {
                                 }
                             }
                         });
-                    });
-                    if tools::is_roformer(&self.demucs_model) {
-                        ui.label(RichText::new(t("RoFormer es más nuevo que Demucs y deja la voz más limpia, con menos restos de instrumentos. La primera vez descarga el modelo (unos 200–900 MB).")).small().color(self.th.dim));
+                        ui.end_row();
+                    } else if !self.sep_ai && !self.simple {
+                        ui.label(t("Intensidad"));
+                        ui.add(egui::Slider::new(&mut self.sep_strength, 0.0..=1.0))
+                            .on_hover_text(t("Más intensidad quita más música, pero puede recortar la voz"));
+                        ui.end_row();
                     }
+                });
+                if self.sep_ai && tools::is_roformer(&self.demucs_model) && (self.has_demucs || self.has_karaoke) {
+                    ui.label(RichText::new(t("RoFormer es más nuevo que Demucs y deja la voz más limpia, con menos restos de instrumentos. La primera vez descarga el modelo (unos 200–900 MB).")).small().color(dim));
                 }
-                if !self.ai_isolation_ready() {
+                if self.sep_ai && !self.ai_isolation_ready() {
                     if tools::is_roformer(&self.demucs_model) {
                         ui.label(RichText::new(t("RoFormer necesita el separador con IA (audio-separator), que no está instalado.")).color(GOLD));
                         if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar el separador con IA"))).clicked() {
-                            let log = self.tool_log.clone();
-                            self.show_log = true;
-                            self.spawn_job(t("Instalando el separador de coros"), move |p| JobMsg::KaraokeInstall(tools::install_karaoke(&log, p)));
+                            self.start_install_extra("karaoke");
                         }
                     } else {
                         ui.label(RichText::new(t("Demucs no está instalado todavía.")).color(GOLD));
@@ -479,52 +532,50 @@ impl App {
                         }
                     }
                 }
-            } else if !self.simple {
-                ui.add(egui::Slider::new(&mut self.sep_strength, 0.0..=1.0).text(t("Intensidad")))
-                    .on_hover_text(t("Más intensidad quita más música, pero puede recortar la voz"));
-            }
-            let can = self.audio.is_some() && !self.busy() && (!self.sep_ai || self.ai_isolation_ready());
-            if ui
-                .add_enabled(can, egui::Button::new(RichText::new(t("🎤 Aislar voz")).strong()).fill(self.th.accent.linear_multiply(0.45)))
-                .clicked()
-            {
-                self.save_config();
-                self.start_isolation();
-            }
-            ui.horizontal_wrapped(|ui| {
-                if !self.simple
-                    && ui
-                    .add_enabled(!self.busy(), egui::Button::new(t("Cargar pista de voz…")))
-                    .on_hover_text(t("Si ya tienes la voz aislada (por ejemplo de UVR o Demucs), cárgala aquí"))
-                    .clicked()
-                {
-                    if let Some(p) = rfd::FileDialog::new().add_filter("Audio", &["wav", "mp3", "flac", "ogg", "m4a"]).pick_file() {
-                        self.spawn_job(t("Cargando pista de voz"), move |_| JobMsg::Vocal(audio::load_audio(&p)));
+                ui.horizontal_wrapped(|ui| {
+                    let can = self.audio.is_some() && !self.busy() && (!self.sep_ai || self.ai_isolation_ready());
+                    if ui
+                        .add_enabled(can, egui::Button::new(RichText::new(t("🎤 Aislar voz")).strong()).fill(self.th.accent.linear_multiply(0.45)))
+                        .clicked()
+                    {
+                        self.save_config();
+                        self.start_isolation();
                     }
+                    if !self.simple
+                        && ui
+                            .add_enabled(!self.busy(), egui::Button::new(t("Cargar pista de voz…")))
+                            .on_hover_text(t("Si ya tienes la voz aislada (por ejemplo de UVR o Demucs), cárgala aquí"))
+                            .clicked()
+                    {
+                        if let Some(p) = rfd::FileDialog::new().add_filter("Audio", &["wav", "mp3", "flac", "ogg", "m4a"]).pick_file() {
+                            self.spawn_job(t("Cargando pista de voz"), move |_| JobMsg::Vocal(audio::load_audio(&p)));
+                        }
+                    }
+                });
+                if self.vocal.is_some() {
+                    ui.separator();
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(RAP, t("✔ Voz aislada lista"));
+                        ui.checkbox(&mut self.use_vocal, t("Usarla al analizar"));
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.checkbox(&mut self.listen_vocal, t("Escuchar solo la voz"));
+                        if ui.small_button(t("Guardar voz…")).clicked() {
+                            self.save_track(true);
+                        }
+                        if self.instrumental.is_some() && ui.small_button(t("Guardar instrumental…")).clicked() {
+                            self.save_track(false);
+                        }
+                        if ui.small_button(t("Quitar")).clicked() {
+                            self.vocal = None;
+                            self.instrumental = None;
+                            self.voice_full = None;
+                            self.backing = None;
+                            self.listen_vocal = false;
+                        }
+                    });
                 }
             });
-            if self.vocal.is_some() {
-                ui.horizontal_wrapped(|ui| {
-                    ui.colored_label(RAP, t("✔ Voz aislada lista"));
-                    ui.checkbox(&mut self.use_vocal, t("Usarla al analizar"));
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut self.listen_vocal, t("Escuchar solo la voz"));
-                    if ui.small_button(t("Guardar voz…")).clicked() {
-                        self.save_track(true);
-                    }
-                    if self.instrumental.is_some() && ui.small_button(t("Guardar instrumental…")).clicked() {
-                        self.save_track(false);
-                    }
-                    if ui.small_button(t("Quitar")).clicked() {
-                        self.vocal = None;
-                        self.instrumental = None;
-                        self.voice_full = None;
-                        self.backing = None;
-                        self.listen_vocal = false;
-                    }
-                });
-            }
             if !self.simple {
                 self.section_choirs(ui);
             }
@@ -532,201 +583,238 @@ impl App {
     }
 
     fn section_analysis(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .button(t("🎹 Importar MIDI…"))
-                .on_hover_text(t("¿Tienes la melodía en MIDI? Impórtala y parte de ella en lugar de detectar las notas"))
-                .clicked()
-            {
-                self.open_midi_dialog();
-            }
-        });
+        let dim = self.th.dim;
         Self::header("2", t("Análisis: tonos, ritmo y notas"), true).show(ui, |ui| {
-            let can = self.audio.is_some() && !self.busy();
-            ui.horizontal(|ui| {
-                if ui
-                    .add_enabled(can, egui::Button::new(RichText::new(t("🔍 Analizar audio")).strong()).fill(self.th.accent.linear_multiply(0.55)))
-                    .clicked()
-                {
-                    self.start_analysis();
-                }
-                if ui
-                    .add_enabled(self.analysis.is_some() && !self.busy(), egui::Button::new(t("↻ Regenerar notas")))
-                    .on_hover_text(t("Rehace las notas con el BPM, GAP y ajustes actuales sin volver a analizar"))
-                    .clicked()
-                {
-                    self.requantize();
-                }
-            });
-            if !self.song.notes.is_empty()
-                && ui
-                    .checkbox(&mut self.keep_grid, tf("Mantener el BPM ({}) y el GAP de la canción", &[format!("{:.2}", self.song.bpm)]))
-                    .on_hover_text(t("Al analizar, las notas nuevas se colocan en la rejilla de la canción que ya tienes, con la misma resolución, en vez de cambiar el BPM por el que detecte el análisis. Si solo quieres corregir tonos sin tocar los tiempos, usa «Recalcular solo los tonos»."))
-                    .changed()
+            card(ui, t("🔍 Sacar las notas"), Some(t("Detecta el tono de la voz y el ritmo, y crea las notas.")), dim, |ui| {
+                let can = self.audio.is_some() && !self.busy();
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(can, egui::Button::new(RichText::new(t("🔍 Analizar audio")).strong()).fill(self.th.accent.linear_multiply(0.55)))
+                        .clicked()
+                    {
+                        self.start_analysis();
+                    }
+                    if ui
+                        .add_enabled(self.analysis.is_some() && !self.busy(), egui::Button::new(t("↻ Regenerar notas")))
+                        .on_hover_text(t("Rehace las notas con el BPM, GAP y ajustes actuales sin volver a analizar"))
+                        .clicked()
+                    {
+                        self.requantize();
+                    }
+                    if ui
+                        .button(t("🎹 Importar MIDI…"))
+                        .on_hover_text(t("¿Tienes la melodía en MIDI? Impórtala y parte de ella en lugar de detectar las notas"))
+                        .clicked()
+                    {
+                        self.open_midi_dialog();
+                    }
+                });
+                if !self.song.notes.is_empty()
+                    && ui
+                        .checkbox(&mut self.keep_grid, tf("Mantener el BPM ({}) y el GAP de la canción", &[format!("{:.2}", self.song.bpm)]))
+                        .on_hover_text(t("Al analizar, las notas nuevas se colocan en la rejilla de la canción que ya tienes, con la misma resolución, en vez de cambiar el BPM por el que detecte el análisis. Si solo quieres corregir tonos sin tocar los tiempos, usa «Recalcular solo los tonos»."))
+                        .changed()
                 {
                     self.save_config();
                 }
-            // a song that already has notes: check / fix only the pitch
-            let can_pitch = self.audio.is_some() && !self.song.notes.is_empty() && !self.busy();
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add_enabled(can_pitch, egui::Button::new(t("🎵 Recalcular solo los tonos")))
-                    .on_hover_text(t("Mantiene la letra y los tiempos y pone a cada nota el tono que canta la voz (en la octava más cercana a la que tenía)"))
-                    .clicked()
-                {
-                    self.repitch(false);
-                }
-                if !self.simple
-                    && ui
-                    .add_enabled(can_pitch, egui::Button::new(t("🎤 Puntuación de prueba")))
-                    .on_hover_text(t("Qué puntuación sacaría alguien que cantase exactamente como la voz original. Si sale baja, hay notas que no casan."))
-                    .clicked()
-                {
-                    self.open_score();
-                }
-                if !self.simple
-                    && ui
-                    .add_enabled(can_pitch, egui::Button::new(t("Gráfico del tono…")))
-                    .on_hover_text(t("Guarda una imagen con la curva de la voz sobre las notas"))
-                    .clicked()
-                {
-                    self.save_pitch_picture();
-                }
-                if ui
-                    .add_enabled(!self.song.notes.is_empty(), egui::Button::new(t("🔧 Limpiar notas…")))
-                    .on_hover_text(t("Quita notas fantasma, corrige saltos de octava y une cantos alargados partidos en varias notas"))
-                    .clicked()
-                {
-                    self.cleanup.show = true;
+                if let Some(a) = &self.analysis {
+                    ui.separator();
+                    egui::Grid::new("res").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                        ui.label(RichText::new(t("Tempo detectado")).color(dim));
+                        ui.label(RichText::new(tf("{} pulsaciones/min", &[format!("{:.1}", a.tempo)])).strong());
+                        ui.end_row();
+                        ui.label(RichText::new(t("Tonalidad")).color(dim));
+                        ui.label(RichText::new(&a.key_name).strong());
+                        ui.end_row();
+                        let voiced = a.track.midi.iter().filter(|m| !m.is_nan()).count();
+                        ui.label(RichText::new(t("Voz detectada")).color(dim));
+                        ui.label(tf("{}% del audio", &[format!("{:.0}", 100.0 * voiced as f32 / a.track.midi.len().max(1) as f32)]));
+                        ui.end_row();
+                    });
                 }
             });
-            if let Some(a) = &self.analysis {
-                egui::Grid::new("res").num_columns(2).show(ui, |ui| {
-                    ui.label(t("Tempo detectado"));
-                    ui.label(RichText::new(tf("{} pulsaciones/min", &[format!("{:.1}", a.tempo)])).strong());
-                    ui.end_row();
-                    ui.label(t("Tonalidad"));
-                    ui.label(RichText::new(&a.key_name).strong());
-                    ui.end_row();
-                    let voiced = a.track.midi.iter().filter(|m| !m.is_nan()).count();
-                    ui.label(t("Voz detectada"));
-                    ui.label(tf("{}% del audio", &[format!("{:.0}", 100.0 * voiced as f32 / a.track.midi.len().max(1) as f32)]));
-                    ui.end_row();
-                });
-            }
-            ui.separator();
-            if self.simple {
-                ui.label(RichText::new(t("El tempo, el GAP y los ajustes de detección están en el modo Avanzado (arriba).")).small().color(self.th.dim));
-                return;
-            }
-            egui::Grid::new("bpm").num_columns(2).show(ui, |ui| {
-                ui.label("#BPM").on_hover_text(t("En UltraStar un pulso dura 15/BPM segundos"));
-                ui.horizontal(|ui| {
-                    ui.add(egui::DragValue::new(&mut self.bpm_edit).speed(0.1).range(10.0..=2000.0).max_decimals(2));
-                    let (step, tempo) = super::listen::metronome_step(self.song.bpm);
-                    if step != 4.0 {
-                        ui.label(RichText::new(tf("metrónomo a {} ppm", &[format!("{tempo:.1}")])).small().color(self.th.dim)).on_hover_text(t(
-                            "Este BPM es un múltiplo del ritmo real (muchas canciones lo usan para colocar las notas con más detalle). No hace falta cambiarlo: el metrónomo marca el ritmo real.",
-                        ));
-                    }
-                    if (self.bpm_edit - self.song.bpm).abs() > 1e-6 {
-                        if ui.small_button(t("aplicar")).on_hover_text(t("Cambia solo el BPM: las notas se desplazan en el tiempo")).clicked() {
-                            self.song.bpm = self.bpm_edit;
-                            self.dirty = true;
-                        }
-                        if ui
-                            .small_button(t("sin mover notas"))
-                            .on_hover_text(t("Reescala las notas para que sigan sonando en el mismo momento"))
-                            .clicked()
-                        {
-                            let b = self.bpm_edit;
-                            self.rescale_bpm(b);
-                        }
-                    }
-                });
-                ui.end_row();
-                ui.label("");
-                ui.horizontal(|ui| {
-                    if ui.small_button("×2").on_hover_text(t("Doble resolución, mismas posiciones")).clicked() {
-                        let b = self.song.bpm * 2.0;
-                        self.rescale_bpm(b);
-                    }
-                    if ui.small_button("÷2").clicked() {
-                        let b = self.song.bpm / 2.0;
-                        self.rescale_bpm(b);
-                    }
-                    if ui.button(t("👏 Tocar el ritmo")).on_hover_text(t("Pulsa varias veces al ritmo de la música para medir el tempo")).clicked() {
-                        let now = Instant::now();
-                        if self.tempo_taps.last().map(|t| now.duration_since(*t).as_secs_f64() > 2.0).unwrap_or(false) {
-                            self.tempo_taps.clear();
-                        }
-                        self.tempo_taps.push(now);
-                        if self.tempo_taps.len() > 9 {
-                            self.tempo_taps.remove(0);
-                        }
-                        if self.tempo_taps.len() >= 3 {
-                            let span = self.tempo_taps.last().unwrap().duration_since(self.tempo_taps[0]).as_secs_f64();
-                            let tempo = 60.0 * (self.tempo_taps.len() - 1) as f64 / span;
-                            self.tempo_override_val = (tempo * 10.0).round() / 10.0;
-                            self.tempo_override_on = true;
-                            self.status = tf("Tempo tocado: {}. Pulsa «Analizar audio» para usarlo.", &[format!("{:.1}", tempo)]);
-                        }
-                    }
-                });
-                ui.end_row();
-                ui.label("#GAP (ms)").on_hover_text(t("Momento del audio donde cae el pulso 0"));
-                ui.horizontal(|ui| {
-                    if ui.add(egui::DragValue::new(&mut self.song.gap).speed(5.0).range(-10000.0..=600000.0).max_decimals(0)).changed() {
-                        self.dirty = true;
-                    }
-                    if ui.small_button("−10").clicked() {
-                        self.song.gap -= 10.0;
-                        self.dirty = true;
-                    }
-                    if ui.small_button("+10").clicked() {
-                        self.song.gap += 10.0;
-                        self.dirty = true;
-                    }
+            card(ui, t("🎵 Comprobar y arreglar los tonos"), Some(t("Para una canción que ya tiene notas.")), dim, |ui| {
+                let can_pitch = self.audio.is_some() && !self.song.notes.is_empty() && !self.busy();
+                ui.horizontal_wrapped(|ui| {
                     if ui
-                        .add_enabled(!self.busy(), egui::Button::new(t("🎯 Con la voz")).small())
-                        .on_hover_text(t("Escucha dónde canta la voz y mueve el GAP para que las notas caigan justo ahí"))
+                        .add_enabled(can_pitch, egui::Button::new(t("🎵 Recalcular solo los tonos")))
+                        .on_hover_text(t("Mantiene la letra y los tiempos y pone a cada nota el tono que canta la voz (en la octava más cercana a la que tenía)"))
                         .clicked()
                     {
-                        self.auto_gap();
+                        self.repitch(false);
+                    }
+                    if ui
+                        .add_enabled(!self.song.notes.is_empty(), egui::Button::new(t("🔧 Limpiar notas…")))
+                        .on_hover_text(t("Quita notas fantasma, corrige saltos de octava y une cantos alargados partidos en varias notas"))
+                        .clicked()
+                    {
+                        self.cleanup.show = true;
+                    }
+                    if !self.simple
+                        && ui
+                            .add_enabled(can_pitch, egui::Button::new(t("🎤 Puntuación de prueba")))
+                            .on_hover_text(t("Qué puntuación sacaría alguien que cantase exactamente como la voz original. Si sale baja, hay notas que no casan."))
+                            .clicked()
+                    {
+                        self.open_score();
+                    }
+                    if !self.simple
+                        && ui
+                            .add_enabled(can_pitch, egui::Button::new(t("Gráfico del tono…")))
+                            .on_hover_text(t("Guarda una imagen con la curva de la voz sobre las notas"))
+                            .clicked()
+                    {
+                        self.save_pitch_picture();
                     }
                 });
-                ui.end_row();
-                ui.label(t("Tempo fijo"));
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.tempo_override_on, "");
-                    ui.add_enabled(
-                        self.tempo_override_on,
-                        egui::DragValue::new(&mut self.tempo_override_val).speed(0.1).range(30.0..=300.0).suffix(t(" ppm")),
-                    );
+            });
+            if self.simple {
+                ui.label(RichText::new(t("El tempo, el GAP y los ajustes de detección están en el modo Avanzado (arriba).")).small().color(dim));
+                return;
+            }
+            card(ui, t("⏱ Tempo y GAP"), Some(t("En UltraStar un pulso dura 15/BPM segundos; el GAP es el momento del audio donde cae el pulso 0.")), dim, |ui| {
+                self.tempo_grid(ui);
+            });
+            card(ui, t("⚙ Cómo se detectan las notas"), Some(t("Se usa la próxima vez que pulses «Analizar audio».")), dim, |ui| {
+                self.detection_grid(ui);
+                egui::CollapsingHeader::new(t("Ajustes avanzados de detección")).default_open(false).show(ui, |ui| {
+                    let s = &mut self.settings;
+                    ui.checkbox(&mut s.vocal_focus, t("Realzar la voz (centro y frecuencias medias)"));
+                    ui.add(egui::Slider::new(&mut s.yin_threshold, 0.05..=0.5).text(t("Tolerancia de tono")));
+                    ui.add(egui::Slider::new(&mut s.energy_gate_db, 15.0..=60.0).text(t("Umbral de silencio (dB)")));
+                    ui.add(egui::Slider::new(&mut s.min_note_ms, 40.0..=300.0).text(t("Nota mínima (ms)")));
+                    ui.add(egui::Slider::new(&mut s.split_semitones, 0.4..=2.0).text(t("Cambio de nota (semitonos)")));
+                    ui.add(egui::Slider::new(&mut s.phrase_gap_s, 0.2..=2.0).text(t("Pausa entre frases (s)")));
+                    ui.add(egui::Slider::new(&mut s.max_line_notes, 4..=30).text(t("Notas máx. por frase")));
+                    ui.horizontal(|ui| {
+                        ui.label(t("Rango de voz"));
+                        ui.add(egui::DragValue::new(&mut s.min_midi).range(24.0..=80.0).custom_formatter(|v, _| song::midi_name(v as i32)));
+                        ui.label(t("a"));
+                        ui.add(egui::DragValue::new(&mut s.max_midi).range(40.0..=100.0).custom_formatter(|v, _| song::midi_name(v as i32)));
+                    });
+                    ui.checkbox(&mut s.fill_small_gaps, t("Unir huecos de 1 pulso"));
+                    ui.checkbox(&mut s.golden_long_notes, t("Marcar notas largas como doradas"));
+                    if ui.button(t("Restaurar valores")).clicked() {
+                        *s = AnalysisSettings::default();
+                    }
                 });
+            });
+        });
+    }
+
+    /// #BPM, #GAP and a fixed tempo.
+    fn tempo_grid(&mut self, ui: &mut egui::Ui) {
+        egui::Grid::new("bpm").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+            ui.label("#BPM").on_hover_text(t("En UltraStar un pulso dura 15/BPM segundos"));
+            ui.horizontal_wrapped(|ui| {
+                ui.add(egui::DragValue::new(&mut self.bpm_edit).speed(0.1).range(10.0..=2000.0).max_decimals(2));
+                if (self.bpm_edit - self.song.bpm).abs() > 1e-6 {
+                    if ui.small_button(t("aplicar")).on_hover_text(t("Cambia solo el BPM: las notas se desplazan en el tiempo")).clicked() {
+                        self.song.bpm = self.bpm_edit;
+                        self.dirty = true;
+                    }
+                    if ui.small_button(t("sin mover notas")).on_hover_text(t("Reescala las notas para que sigan sonando en el mismo momento")).clicked() {
+                        let b = self.bpm_edit;
+                        self.rescale_bpm(b);
+                    }
+                }
+            });
+            ui.end_row();
+            ui.label("");
+            ui.horizontal_wrapped(|ui| {
+                if ui.small_button("×2").on_hover_text(t("Doble resolución, mismas posiciones")).clicked() {
+                    let b = self.song.bpm * 2.0;
+                    self.rescale_bpm(b);
+                }
+                if ui.small_button("÷2").clicked() {
+                    let b = self.song.bpm / 2.0;
+                    self.rescale_bpm(b);
+                }
+                if ui.small_button(t("👏 Tocar el ritmo")).on_hover_text(t("Pulsa varias veces al ritmo de la música para medir el tempo")).clicked() {
+                    let now = Instant::now();
+                    if self.tempo_taps.last().map(|t| now.duration_since(*t).as_secs_f64() > 2.0).unwrap_or(false) {
+                        self.tempo_taps.clear();
+                    }
+                    self.tempo_taps.push(now);
+                    if self.tempo_taps.len() > 9 {
+                        self.tempo_taps.remove(0);
+                    }
+                    if self.tempo_taps.len() >= 3 {
+                        let span = self.tempo_taps.last().unwrap().duration_since(self.tempo_taps[0]).as_secs_f64();
+                        let tempo = 60.0 * (self.tempo_taps.len() - 1) as f64 / span;
+                        self.tempo_override_val = (tempo * 10.0).round() / 10.0;
+                        self.tempo_override_on = true;
+                        self.status = tf("Tempo tocado: {}. Pulsa «Analizar audio» para usarlo.", &[format!("{:.1}", tempo)]);
+                    }
+                }
+            });
+            ui.end_row();
+            let (step, tempo) = super::listen::metronome_step(self.song.bpm);
+            if step != 4.0 {
+                ui.label("");
+                ui.label(RichText::new(tf("metrónomo a {} ppm", &[format!("{tempo:.1}")])).small().color(self.th.dim)).on_hover_text(t(
+                    "Este BPM es un múltiplo del ritmo real (muchas canciones lo usan para colocar las notas con más detalle). No hace falta cambiarlo: el metrónomo marca el ritmo real.",
+                ));
                 ui.end_row();
-                ui.label(t("Resolución"));
-                let label = |m: f64| match m as i32 {
-                    1 => t("Normal (semicorcheas)"),
-                    2 => t("Fina (fusas)"),
-                    _ => t("Muy fina"),
+            }
+            ui.label("#GAP (ms)").on_hover_text(t("Momento del audio donde cae el pulso 0"));
+            ui.horizontal_wrapped(|ui| {
+                if ui.add(egui::DragValue::new(&mut self.song.gap).speed(5.0).range(-10000.0..=600000.0).max_decimals(0)).changed() {
+                    self.dirty = true;
+                }
+                if ui.small_button("−10").clicked() {
+                    self.song.gap -= 10.0;
+                    self.dirty = true;
+                }
+                if ui.small_button("+10").clicked() {
+                    self.song.gap += 10.0;
+                    self.dirty = true;
+                }
+                if ui
+                    .add_enabled(!self.busy(), egui::Button::new(t("🎯 Con la voz")).small())
+                    .on_hover_text(t("Escucha dónde canta la voz y mueve el GAP para que las notas caigan justo ahí"))
+                    .clicked()
+                {
+                    self.auto_gap();
+                }
+            });
+            ui.end_row();
+            ui.label(t("Tempo fijo"));
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut self.tempo_override_on, "");
+                ui.add_enabled(self.tempo_override_on, egui::DragValue::new(&mut self.tempo_override_val).speed(0.1).range(30.0..=300.0).suffix(t(" ppm")));
+            });
+            ui.end_row();
+        });
+    }
+
+    /// Resolution, pitch engine and false-note filter.
+    fn detection_grid(&mut self, ui: &mut egui::Ui) {
+        egui::Grid::new("detect").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+            ui.label(t("Resolución"));
+            let label = |m: f64| match m as i32 {
+                1 => t("Normal (semicorcheas)"),
+                2 => t("Fina (fusas)"),
+                _ => t("Muy fina"),
+            };
+            egui::ComboBox::from_id_salt("res_combo").selected_text(label(self.settings.bpm_multiplier)).show_ui(ui, |ui| {
+                for m in [1.0, 2.0, 4.0] {
+                    ui.selectable_value(&mut self.settings.bpm_multiplier, m, label(m));
+                }
+            });
+            ui.end_row();
+            ui.label(t("Detección de tono"));
+            ui.vertical(|ui| {
+                let name = |k: &str| match k {
+                    "tiny" => t("IA rápida (CREPE tiny)"),
+                    "full" => t("IA precisa (CREPE full)"),
+                    "rmvpe" => t("IA para canto (RMVPE)"),
+                    _ => t("Integrada (rápida)"),
                 };
-                egui::ComboBox::from_id_salt("res_combo").selected_text(label(self.settings.bpm_multiplier)).show_ui(ui, |ui| {
-                    for m in [1.0, 2.0, 4.0] {
-                        ui.selectable_value(&mut self.settings.bpm_multiplier, m, label(m));
-                    }
-                });
-                ui.end_row();
-                ui.label(t("Detección de tono"));
-                ui.horizontal(|ui| {
-                    let name = |k: &str| match k {
-                        "tiny" => t("IA rápida (CREPE tiny)"),
-                        "full" => t("IA precisa (CREPE full)"),
-                        "rmvpe" => t("IA para canto (RMVPE)"),
-                        _ => t("Integrada (rápida)"),
-                    };
-                    let before = self.pitch_engine.clone();
-                    egui::ComboBox::from_id_salt("pitch_engine").selected_text(name(&self.pitch_engine)).show_ui(ui, |ui| {
+                let before = self.pitch_engine.clone();
+                egui::ComboBox::from_id_salt("pitch_engine")
+                    .selected_text(name(&self.pitch_engine))
+                    .show_ui(ui, |ui| {
                         for k in ["integrado", "tiny", "full", "rmvpe"] {
                             let ok = match k {
                                 "integrado" => true,
@@ -740,203 +828,213 @@ impl App {
                     })
                     .response
                     .on_hover_text(t("CREPE y RMVPE son IAs que siguen el tono de la voz mejor que la detección integrada, sobre todo con música de fondo. CREPE «tiny» es rápida y «full» precisa pero lenta sin tarjeta gráfica. RMVPE está entrenada con canto: suele acertar más con voces que cantan y aguanta mejor los restos de instrumentos. Se usa al analizar."));
-                    if self.pitch_engine != before {
-                        self.save_config();
-                    }
-                });
-                ui.end_row();
+                if self.pitch_engine != before {
+                    self.save_config();
+                }
                 if !self.has_crepe || !self.has_rmvpe {
-                    ui.label("");
                     let txt = if self.has_crepe { t("Instalar RMVPE…") } else if self.has_rmvpe { t("Instalar CREPE…") } else { t("Instalar CREPE o RMVPE…") };
                     if ui.add_enabled(!self.busy(), egui::Button::new(txt).small()).clicked() {
                         self.show_tools = true;
                     }
-                    ui.end_row();
                 }
-                ui.label(t("Filtro de notas falsas"));
-                let r = ui
-                    .add(egui::Slider::new(&mut self.settings.strictness, 0.0..=1.0).show_value(true).custom_formatter(|v, _| {
-                        if v <= 0.01 {
-                            t("Apagado").to_string()
-                        } else if v < 0.3 {
-                            t("Suave").to_string()
-                        } else if v < 0.65 {
-                            t("Normal").to_string()
-                        } else {
-                            t("Estricto").to_string()
-                        }
-                    }))
-                    .on_hover_text(t("Súbelo si salen notas donde no se canta (respiraciones, instrumentos, ruido). Bájalo si faltan notas. Se aplica al momento, sin volver a analizar."));
-                if r.drag_stopped() || (r.changed() && !r.dragged()) {
-                    self.save_config();
-                    if self.analysis.is_some() && !self.busy() {
-                        self.requantize();
+            });
+            ui.end_row();
+            ui.label(t("Filtro de notas falsas"));
+            let r = ui
+                .add(egui::Slider::new(&mut self.settings.strictness, 0.0..=1.0).show_value(true).custom_formatter(|v, _| {
+                    if v <= 0.01 {
+                        t("Apagado").to_string()
+                    } else if v < 0.3 {
+                        t("Suave").to_string()
+                    } else if v < 0.65 {
+                        t("Normal").to_string()
+                    } else {
+                        t("Estricto").to_string()
                     }
+                }))
+                .on_hover_text(t("Súbelo si salen notas donde no se canta (respiraciones, instrumentos, ruido). Bájalo si faltan notas. Se aplica al momento, sin volver a analizar."));
+            if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                self.save_config();
+                if self.analysis.is_some() && !self.busy() {
+                    self.requantize();
                 }
-                ui.end_row();
-            });
-            egui::CollapsingHeader::new(t("Ajustes avanzados de detección")).default_open(false).show(ui, |ui| {
-                let s = &mut self.settings;
-                ui.checkbox(&mut s.vocal_focus, t("Realzar la voz (centro y frecuencias medias)"));
-                ui.add(egui::Slider::new(&mut s.yin_threshold, 0.05..=0.5).text(t("Tolerancia de tono")));
-                ui.add(egui::Slider::new(&mut s.energy_gate_db, 15.0..=60.0).text(t("Umbral de silencio (dB)")));
-                ui.add(egui::Slider::new(&mut s.min_note_ms, 40.0..=300.0).text(t("Nota mínima (ms)")));
-                ui.add(egui::Slider::new(&mut s.split_semitones, 0.4..=2.0).text(t("Cambio de nota (semitonos)")));
-                ui.add(egui::Slider::new(&mut s.phrase_gap_s, 0.2..=2.0).text(t("Pausa entre frases (s)")));
-                ui.add(egui::Slider::new(&mut s.max_line_notes, 4..=30).text(t("Notas máx. por frase")));
-                ui.horizontal(|ui| {
-                    ui.label(t("Rango de voz"));
-                    ui.add(egui::DragValue::new(&mut s.min_midi).range(24.0..=80.0).custom_formatter(|v, _| song::midi_name(v as i32)));
-                    ui.label(t("a"));
-                    ui.add(egui::DragValue::new(&mut s.max_midi).range(40.0..=100.0).custom_formatter(|v, _| song::midi_name(v as i32)));
-                });
-                ui.checkbox(&mut s.fill_small_gaps, t("Unir huecos de 1 pulso"));
-                ui.checkbox(&mut s.golden_long_notes, t("Marcar notas largas como doradas"));
-                if ui.button(t("Restaurar valores")).clicked() {
-                    *s = AnalysisSettings::default();
-                }
-            });
+            }
+            ui.end_row();
         });
     }
 
     fn section_lyrics(&mut self, ui: &mut egui::Ui) {
+        let dim = self.th.dim;
         Self::header("3", t("Letra"), true).show(ui, |ui| {
-            ui.label(RichText::new(t("Una frase por línea. Sílabas separadas con guion (can-ción).")).color(self.th.dim));
-            ui.add(
-                egui::TextEdit::multiline(&mut self.lyrics)
-                    .desired_rows(7)
-                    .desired_width(f32::INFINITY)
-                    .hint_text(t("Es-ta es u-na can-ción\npa-ra can-tar con-mi-go"))
-                    .font(egui::TextStyle::Monospace),
-            );
-            ui.horizontal(|ui| {
-                ui.label(t("Sílabas en"));
-                let name = |l: SyllableLang| match l {
-                    SyllableLang::Spanish => t("Español"),
-                    SyllableLang::English => t("Inglés"),
-                    SyllableLang::Words => t("Por palabras"),
-                };
-                egui::ComboBox::from_id_salt("syl").selected_text(name(self.syl_lang)).show_ui(ui, |ui| {
-                    for l in [SyllableLang::Spanish, SyllableLang::English, SyllableLang::Words] {
-                        ui.selectable_value(&mut self.syl_lang, l, name(l));
+            card(ui, t("📝 Texto de la letra"), Some(t("Una frase por línea. Sílabas separadas con guion (can-ción).")), dim, |ui| {
+                // a long text scrolls inside its own box instead of taking the whole panel
+                egui::Frame::new()
+                    .fill(ui.visuals().extreme_bg_color)
+                    .inner_margin(egui::Margin::same(4))
+                    .stroke(ui.visuals().widgets.inactive.bg_stroke)
+                    .corner_radius(4.0)
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt("lyrics_scroll").max_height(self.lyrics_box_h).auto_shrink([false, true]).show(ui, |ui| {
+                            ui.add(
+                                egui::TextEdit::multiline(&mut self.lyrics)
+                                    .desired_rows(8)
+                                    .desired_width(f32::INFINITY)
+                                    .frame(false)
+                                    .hint_text(t("Es-ta es u-na can-ción\npa-ra can-tar con-mi-go"))
+                                    .font(egui::TextStyle::Monospace),
+                            );
+                        });
+                    });
+                // drag handle to make the box taller or shorter
+                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 8.0), Sense::drag());
+                let c = if resp.hovered() || resp.dragged() { self.th.accent } else { dim.linear_multiply(0.6) };
+                ui.painter().line_segment([r.center() - Vec2::new(18.0, 0.0), r.center() + Vec2::new(18.0, 0.0)], egui::Stroke::new(2.0_f32, c));
+                if resp.hovered() || resp.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                }
+                if resp.dragged() {
+                    self.lyrics_box_h = (self.lyrics_box_h + resp.drag_delta().y).clamp(80.0, 900.0);
+                }
+                let syl = self.tap_syllables().len();
+                let notes = self.player_note_indices().len();
+                ui.colored_label(if syl == notes { RAP } else { GOLD }, tf("{} sílabas · {} notas", &[(syl).to_string(), (notes).to_string()]));
+                ui.horizontal(|ui| {
+                    ui.label(t("Sílabas en"));
+                    let name = |l: SyllableLang| match l {
+                        SyllableLang::Spanish => t("Español"),
+                        SyllableLang::English => t("Inglés"),
+                        SyllableLang::Words => t("Por palabras"),
+                    };
+                    egui::ComboBox::from_id_salt("syl").selected_text(name(self.syl_lang)).show_ui(ui, |ui| {
+                        for l in [SyllableLang::Spanish, SyllableLang::English, SyllableLang::Words] {
+                            ui.selectable_value(&mut self.syl_lang, l, name(l));
+                        }
+                    });
+                    if ui.button(t("✂ Separar sílabas")).clicked() {
+                        self.lyrics = song::hyphenate_text(&self.lyrics, self.syl_lang);
                     }
                 });
-            });
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(t("✂ Separar sílabas")).clicked() {
-                    self.lyrics = song::hyphenate_text(&self.lyrics, self.syl_lang);
-                }
-                if ui.button(RichText::new(t("Poner letra en las notas")).strong()).clicked() {
-                    self.assign_lyrics(true);
-                }
-                if ui.button(t("⟲ Leer de las notas")).clicked() {
-                    self.lyrics = song::lyrics_from_notes(&self.song, self.active_player);
-                }
-            });
-            if ui.add_enabled(!self.busy(), egui::Button::new(t("🌐 Buscar letra sincronizada en internet…")))
-                .on_hover_text(t("Busca la letra en LRCLIB; si trae tiempos, se coloca sola en las notas"))
-                .clicked()
-            {
-                self.open_lrc();
-            }
-            if ui
-                .add_enabled(!self.busy() && !self.song.notes.is_empty(), egui::Button::new(t("🔤 Revisar ortografía")))
-                .on_hover_text(t("Marca las palabras de la letra que no están en el diccionario del idioma de la canción"))
-                .clicked()
-            {
-                self.open_spelling();
-            }
-            ui.checkbox(&mut self.auto_assign, t("Poner la letra automáticamente tras analizar"));
-            let syl = self.tap_syllables().len();
-            let notes = self.player_note_indices().len();
-            ui.colored_label(if syl == notes { RAP } else { GOLD }, tf("{} sílabas · {} notas", &[(syl).to_string(), (notes).to_string()]));
-            ui.separator();
-            ui.label(RichText::new(t("Reconocer la letra del audio (Whisper)")).strong());
-            ui.horizontal(|ui| {
-                ui.label(t("Modelo"));
-                egui::ComboBox::from_id_salt("wm").selected_text(self.whisper_model.clone()).show_ui(ui, |ui| {
-                    for m in ["tiny", "base", "small", "medium", "large-v3", "turbo"] {
-                        ui.selectable_value(&mut self.whisper_model, m.to_string(), m);
-                    }
-                });
-                let can = self.can_transcribe() && !self.busy() && self.audio.is_some();
-                if ui
-                    .add_enabled(can, egui::Button::new(RichText::new(t("Transcribir")).strong()).fill(self.th.accent.linear_multiply(0.45)))
-                    .on_hover_text(t("Usa la voz aislada si la hay; el idioma es el de «Datos de la canción»")).clicked() {
-                    self.save_config();
-                    self.start_whisper();
-                }
-            });
-            if !self.simple { ui.horizontal_wrapped(|ui| {
-                let r = ui
-                    .add_enabled(self.has_whisperx, egui::Checkbox::new(&mut self.use_whisperx, t("Usar WhisperX (cada palabra en su momento exacto)")))
-                    .on_hover_text(t("WhisperX alinea cada palabra con la voz: la letra cae mucho mejor en las notas. Usa los mismos modelos que Whisper."));
-                if r.changed() {
-                    self.save_config();
-                }
-                if !self.has_whisperx && ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar WhisperX…")).small()).clicked() {
-                    self.show_tools = true;
-                }
-            }); }
-            if !self.can_transcribe() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(t("Whisper no está instalado.")).color(self.th.dim));
-                    if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar herramientas de IA…"))).clicked() {
-                        self.show_tools = true;
+                    if ui.add(egui::Button::new(RichText::new(t("Poner letra en las notas")).strong()).fill(self.th.accent.linear_multiply(0.45))).clicked() {
+                        self.assign_lyrics(true);
+                    }
+                    if ui.button(t("⟲ Leer de las notas")).clicked() {
+                        self.lyrics = song::lyrics_from_notes(&self.song, self.active_player);
                     }
                 });
-            }
-            if !self.whisper_words.is_empty() {
+                ui.checkbox(&mut self.auto_assign, t("Poner la letra automáticamente tras analizar"));
+            });
+            card(ui, t("🎤 Reconocer la letra del audio"), Some(t("Whisper escucha la voz y escribe lo que se canta; WhisperX además sabe el momento de cada palabra.")), dim, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button(t("Colocar la letra por tiempos")).on_hover_text(t("Usa el momento en que se canta cada palabra")).clicked() {
-                        self.assign_by_time();
-                    }
+                    ui.label(t("Modelo"));
+                    egui::ComboBox::from_id_salt("wm").selected_text(self.whisper_model.clone()).show_ui(ui, |ui| {
+                        for m in ["tiny", "base", "small", "medium", "large-v3", "turbo"] {
+                            ui.selectable_value(&mut self.whisper_model, m.to_string(), m);
+                        }
+                    });
+                    let can = self.can_transcribe() && !self.busy() && self.audio.is_some();
                     if ui
-                        .add_enabled(!self.busy(), egui::Button::new(t("🎯 Ajustar las palabras a la voz")))
-                        .on_hover_text(t("Whisper y WhisperX a veces colocan una frase segundos antes o después (sobre todo tras una introducción de música). Esto mueve cada frase a donde la voz canta de verdad, según la voz del audio y las notas."))
+                        .add_enabled(can, egui::Button::new(RichText::new(t("Transcribir")).strong()).fill(self.th.accent.linear_multiply(0.45)))
+                        .on_hover_text(t("Usa la voz aislada si la hay; el idioma es el de «Datos de la canción»"))
                         .clicked()
                     {
-                        self.fit_words_to_voice();
+                        self.save_config();
+                        self.start_whisper();
                     }
-                    if self.words_before_fit.is_some() && ui.small_button(t("↩ Deshacer el ajuste")).clicked() {
-                        self.undo_fit_words();
-                    }
+                });
+                if !self.simple {
+                    ui.horizontal_wrapped(|ui| {
+                        let r = ui
+                            .add_enabled(self.has_whisperx, egui::Checkbox::new(&mut self.use_whisperx, t("Usar WhisperX (cada palabra en su momento exacto)")))
+                            .on_hover_text(t("WhisperX alinea cada palabra con la voz: la letra cae mucho mejor en las notas. Usa los mismos modelos que Whisper."));
+                        if r.changed() {
+                            self.save_config();
+                        }
+                        if !self.has_whisperx && ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar WhisperX…")).small()).clicked() {
+                            self.show_tools = true;
+                        }
+                    });
+                }
+                if !self.can_transcribe() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(t("Whisper no está instalado.")).color(dim));
+                        if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar herramientas de IA…"))).clicked() {
+                            self.show_tools = true;
+                        }
+                    });
+                }
+                if !self.whisper_words.is_empty() {
+                    ui.separator();
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(t("Colocar la letra por tiempos")).on_hover_text(t("Usa el momento en que se canta cada palabra")).clicked() {
+                            self.assign_by_time();
+                        }
+                        if ui
+                            .add_enabled(!self.busy(), egui::Button::new(t("🎯 Ajustar las palabras a la voz")))
+                            .on_hover_text(t("Whisper y WhisperX a veces colocan una frase segundos antes o después (sobre todo tras una introducción de música). Esto mueve cada frase a donde la voz canta de verdad, según la voz del audio y las notas."))
+                            .clicked()
+                        {
+                            self.fit_words_to_voice();
+                        }
+                        if self.words_before_fit.is_some() && ui.small_button(t("↩ Deshacer el ajuste")).clicked() {
+                            self.undo_fit_words();
+                        }
+                    });
                     if !self.simple
                         && ui
-                        .checkbox(&mut self.show_words, t("Ver las palabras sobre la onda"))
-                        .on_hover_text(t("Las palabras que reconoció Whisper, en el momento en que se cantan. Se guardan con el proyecto."))
-                        .changed()
+                            .checkbox(&mut self.show_words, t("Ver las palabras sobre la onda"))
+                            .on_hover_text(t("Las palabras que reconoció Whisper, en el momento en que se cantan. Se guardan con el proyecto."))
+                            .changed()
                     {
                         self.save_config();
                     }
+                }
+            });
+            card(ui, t("🔎 Buscar y revisar"), None, dim, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(!self.busy(), egui::Button::new(t("🌐 Buscar letra sincronizada en internet…")))
+                        .on_hover_text(t("Busca la letra en LRCLIB; si trae tiempos, se coloca sola en las notas"))
+                        .clicked()
+                    {
+                        self.open_lrc();
+                    }
+                    if ui
+                        .add_enabled(!self.busy() && !self.song.notes.is_empty(), egui::Button::new(t("🔤 Revisar ortografía")))
+                        .on_hover_text(t("Marca las palabras de la letra que no están en el diccionario del idioma de la canción"))
+                        .clicked()
+                    {
+                        self.open_spelling();
+                    }
+                    let has_text = self.song.notes.iter().any(|n| n.player == self.active_player && !n.text.trim().is_empty() && n.text.trim() != "~");
+                    let tip = if self.whisper_words.is_empty() {
+                        t("Primero transcribe con Whisper (o busca la letra sincronizada): así se sabe qué se oye y cuándo")
+                    } else {
+                        t("Compara la letra de las notas con lo que se oye: palabras fuera de sitio o que no se cantan ahí")
+                    };
+                    if ui
+                        .add_enabled(has_text && !self.whisper_words.is_empty(), egui::Button::new(t("🔎 ¿Casa la letra con lo que se oye?")))
+                        .on_hover_text(tip)
+                        .on_disabled_hover_text(tip)
+                        .clicked()
+                    {
+                        self.open_lyrics_check();
+                    }
                 });
-            }
-            let has_text = self.song.notes.iter().any(|n| n.player == self.active_player && !n.text.trim().is_empty() && n.text.trim() != "~");
-            let tip = if self.whisper_words.is_empty() {
-                t("Primero transcribe con Whisper (o busca la letra sincronizada): así se sabe qué se oye y cuándo")
-            } else {
-                t("Compara la letra de las notas con lo que se oye: palabras fuera de sitio o que no se cantan ahí")
-            };
-            if ui
-                .add_enabled(has_text && !self.whisper_words.is_empty(), egui::Button::new(t("🔎 ¿Casa la letra con lo que se oye?")))
-                .on_hover_text(tip)
-                .on_disabled_hover_text(tip)
-                .clicked()
-            {
-                self.open_lyrics_check();
-            }
+            });
         });
     }
 
     fn section_song(&mut self, ui: &mut egui::Ui) {
+        let dim = self.th.dim;
         Self::header("4", t("Datos de la canción"), false).show(ui, |ui| {
             let mut changed = false;
-            {
+            card(ui, t("📋 Datos"), None, dim, |ui| {
                 let s = &mut self.song;
-                egui::Grid::new("meta").num_columns(2).show(ui, |ui| {
+                egui::Grid::new("meta").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
                     let mut row = |ui: &mut egui::Ui, label: &str, v: &mut String| {
                         ui.label(label);
-                        changed |= ui.add(egui::TextEdit::singleline(v).desired_width(190.0)).changed();
+                        changed |= ui.add(egui::TextEdit::singleline(v).desired_width(f32::INFINITY)).changed();
                         ui.end_row();
                     };
                     row(ui, t("Título"), &mut s.title);
@@ -955,122 +1053,137 @@ impl App {
                     });
                     ui.end_row();
                 });
-            }
-            ui.add_space(4.0);
-            self.timing_block(ui);
-            let mut duet = self.song.duet;
-            let mut duet_changed = false;
-            ui.horizontal(|ui| {
-                duet_changed = ui.checkbox(&mut duet, t("Dueto (dos cantantes)")).changed();
-                if ui.small_button(t("👥 Desde dos pistas…")).on_hover_text(t("Saca las notas de cada cantante de su propia pista de voz")).clicked() {
-                    self.duet.show = true;
+            });
+            card(
+                ui,
+                t("⏱ Tiempos de la canción"),
+                Some(t("Pon la reproducción donde quieras (clic en la onda o en la regla) y pulsa «📍 Aquí» para usar ese momento.")),
+                dim,
+                |ui| self.timing_block(ui),
+            );
+            card(ui, t("👥 Dueto"), None, dim, |ui| {
+                let mut duet = self.song.duet;
+                let mut duet_changed = false;
+                ui.horizontal_wrapped(|ui| {
+                    duet_changed = ui.checkbox(&mut duet, t("Dueto (dos cantantes)")).changed();
+                    if ui.small_button(t("👥 Desde dos pistas…")).on_hover_text(t("Saca las notas de cada cantante de su propia pista de voz")).clicked() {
+                        self.duet.show = true;
+                    }
+                });
+                if duet_changed {
+                    self.song.duet = duet;
+                    changed = true;
+                    if !duet {
+                        for n in self.song.notes.iter_mut() {
+                            n.player = 0;
+                        }
+                        self.active_player = 0;
+                    }
+                }
+                if self.song.duet {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut self.song.p1_name).desired_width(120.0));
+                        ui.add(egui::TextEdit::singleline(&mut self.song.p2_name).desired_width(120.0));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label(t("Editando:"));
+                        if ui.selectable_label(self.active_player == 0, RichText::new(t("Cantante 1")).color(NOTE_BLUE)).clicked() {
+                            self.active_player = 0;
+                            self.selected.clear();
+                        }
+                        if ui.selectable_label(self.active_player == 1, RichText::new(t("Cantante 2")).color(NOTE_P2)).clicked() {
+                            self.active_player = 1;
+                            self.selected.clear();
+                        }
+                    });
+                    ui.label(RichText::new(t("Al analizar se generan las notas del cantante que estás editando.")).small().color(dim));
                 }
             });
-            if duet_changed {
-                self.song.duet = duet;
-                changed = true;
-                if !duet {
-                    for n in self.song.notes.iter_mut() {
-                        n.player = 0;
-                    }
-                    self.active_player = 0;
-                }
-            }
-            if self.song.duet {
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.song.p1_name).desired_width(120.0));
-                    ui.add(egui::TextEdit::singleline(&mut self.song.p2_name).desired_width(120.0));
-                });
-                ui.horizontal(|ui| {
-                    ui.label(t("Editando:"));
-                    if ui.selectable_label(self.active_player == 0, RichText::new(t("Cantante 1")).color(NOTE_BLUE)).clicked() {
-                        self.active_player = 0;
-                        self.selected.clear();
-                    }
-                    if ui.selectable_label(self.active_player == 1, RichText::new(t("Cantante 2")).color(NOTE_P2)).clicked() {
-                        self.active_player = 1;
-                        self.selected.clear();
-                    }
-                });
-                ui.label(RichText::new(t("Al analizar se generan las notas del cantante que estás editando.")).small().color(self.th.dim));
-            }
             if changed {
                 self.dirty = true;
             }
-            ui.add_space(4.0);
-            for (which, label) in [(0u8, t("Portada…")), (1, t("Fondo…")), (2, t("Vídeo…"))] {
-                ui.horizontal(|ui| {
-                    if ui.button(label).clicked() {
-                        self.pick_media(which);
+            card(ui, t("🖼 Portada, fondo y vídeo"), None, dim, |ui| {
+                egui::Grid::new("media").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+                    for (which, label) in [(0u8, t("Portada…")), (1, t("Fondo…")), (2, t("Vídeo…"))] {
+                        if ui.button(label).clicked() {
+                            self.pick_media(which);
+                        }
+                        let v = match which {
+                            0 => &self.song.cover,
+                            1 => &self.song.background,
+                            _ => &self.song.video,
+                        };
+                        ui.add(egui::Label::new(RichText::new(if v.is_empty() { t("—") } else { v.as_str() }).color(dim)).truncate());
+                        ui.end_row();
                     }
-                    let v = match which {
-                        0 => &self.song.cover,
-                        1 => &self.song.background,
-                        _ => &self.song.video,
-                    };
-                    ui.label(RichText::new(if v.is_empty() { t("—") } else { v.as_str() }).color(self.th.dim));
-                });
-            }
-            if !self.song.video.is_empty() {
-                ui.horizontal(|ui| {
-                    ui.label(t("Desfase del vídeo (s)"));
-                    if ui.add(egui::DragValue::new(&mut self.song.video_gap).speed(0.01)).on_hover_text(t("#VIDEOGAP: segundos que se adelanta o retrasa el vídeo respecto al audio")).changed() {
-                        self.dirty = true;
+                    if !self.song.video.is_empty() {
+                        ui.label(t("Desfase del vídeo (s)"));
+                        if ui
+                            .add(egui::DragValue::new(&mut self.song.video_gap).speed(0.01))
+                            .on_hover_text(t("#VIDEOGAP: segundos que se adelanta o retrasa el vídeo respecto al audio"))
+                            .changed()
+                        {
+                            self.dirty = true;
+                        }
+                        ui.end_row();
                     }
                 });
-            }
+            });
         });
     }
 
     fn section_export(&mut self, ui: &mut egui::Ui) {
+        let dim = self.th.dim;
         Self::header("5", t("Guardar"), true).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(t("Formato"));
-                ui.selectable_value(&mut self.format, FormatVersion::Classic, t("Clásico (compatible)"));
-                ui.selectable_value(&mut self.format, FormatVersion::V110, "1.1.0");
+            card(ui, t("💾 Guardar el archivo"), None, dim, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(t("Formato"));
+                    ui.selectable_value(&mut self.format, FormatVersion::Classic, t("Clásico (compatible)"));
+                    ui.selectable_value(&mut self.format, FormatVersion::V110, "1.1.0");
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add(egui::Button::new(RichText::new(t("💾 Guardar .txt")).strong()).fill(self.th.accent.linear_multiply(0.45))).clicked() {
+                        self.save_txt(false);
+                    }
+                    if ui.button(t("Guardar como…")).clicked() {
+                        self.save_txt(true);
+                    }
+                    if ui.button(t("Exportar carpeta")).on_hover_text(t("Crea «Artista - Título» con el txt, el audio y las imágenes")).clicked() {
+                        self.export_folder();
+                    }
+                    if !self.simple && ui.button(t("Exportar MIDI")).clicked() {
+                        self.export_midi();
+                    }
+                    if ui.button(t("Copiar txt")).clicked() {
+                        ui.ctx().copy_text(self.song.to_txt(self.format));
+                        self.status = t("Texto UltraStar copiado al portapapeles").into();
+                    }
+                });
+                if let Some(p) = &self.txt_path {
+                    ui.label(RichText::new(p.display().to_string()).small().color(dim));
+                }
+                self.checks_line(ui);
             });
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(RichText::new(t("💾 Guardar .txt")).strong()).clicked() {
-                    self.save_txt(false);
-                }
-                if ui.button(t("Guardar como…")).clicked() {
-                    self.save_txt(true);
-                }
-                if ui.button(t("Exportar carpeta")).on_hover_text(t("Crea «Artista - Título» con el txt, el audio y las imágenes")).clicked() {
-                    self.export_folder();
-                }
-                if !self.simple && ui.button(t("Exportar MIDI")).clicked() {
-                    self.export_midi();
-                }
-                if ui.button(t("Copiar txt")).clicked() {
-                    ui.ctx().copy_text(self.song.to_txt(self.format));
-                    self.status = t("Texto UltraStar copiado al portapapeles").into();
-                }
-            });
-            if let Some(p) = &self.txt_path {
-                ui.label(RichText::new(p.display().to_string()).small().color(self.th.dim));
-            }
-            self.checks_line(ui);
-            ui.add_space(6.0);
-            ui.label(RichText::new(t("🎤 Cantarla en UltraStar")).strong());
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add(egui::Button::new(RichText::new(t("🎤 Enviar a UltraStar")).strong()).fill(self.th.accent.linear_multiply(0.5)))
-                    .on_hover_text(t("Copia la canción (txt, audio, vídeo e imágenes) a la carpeta de canciones de UltraStar"))
-                    .clicked()
-                {
-                    self.send_to_ultrastar();
-                }
-                if ui.button(t("⛶ Vista previa")).clicked() {
-                    let ctx = ui.ctx().clone();
-                    self.enter_preview(&ctx);
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(self.ultrastar_dir_label()).small().color(self.th.dim));
-                if ui.small_button(t("Cambiar…")).clicked() {
-                    self.choose_ultrastar_dir();
-                }
+            card(ui, t("🎤 Cantarla en UltraStar"), None, dim, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add(egui::Button::new(RichText::new(t("🎤 Enviar a UltraStar")).strong()).fill(self.th.accent.linear_multiply(0.5)))
+                        .on_hover_text(t("Copia la canción (txt, audio, vídeo e imágenes) a la carpeta de canciones de UltraStar"))
+                        .clicked()
+                    {
+                        self.send_to_ultrastar();
+                    }
+                    if ui.button(t("⛶ Vista previa")).clicked() {
+                        let ctx = ui.ctx().clone();
+                        self.enter_preview(&ctx);
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(self.ultrastar_dir_label()).small().color(dim));
+                    if ui.small_button(t("Cambiar…")).clicked() {
+                        self.choose_ultrastar_dir();
+                    }
+                });
             });
             egui::CollapsingHeader::new(t("Ver el archivo .txt")).default_open(false).show(ui, |ui| {
                 let mut t = self.song.to_txt(self.format);

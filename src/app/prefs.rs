@@ -114,6 +114,7 @@ impl App {
                 }
                 ui.end_row();
             });
+            egui::CollapsingHeader::new(t("🎨 Pantalla de canto (vista previa y Modo Juego)")).id_salt("prefs_look").show(ui, |ui| self.look_ui(ui));
 
             ui.separator();
             section(ui, t("Editor y análisis"));

@@ -24,12 +24,6 @@ impl App {
     }
 
     pub(super) fn timing_block(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new(t("⏱ Tiempos de la canción")).strong());
-        ui.label(
-            RichText::new(t("Pon la reproducción donde quieras (clic en la onda o en la regla) y pulsa «📍 Aquí» para usar ese momento."))
-                .small()
-                .color(self.th.dim),
-        );
         let here = self.player.position();
         let dur = self.duration().max(1.0);
         let here_txt = format!("{:.2} s", here);
