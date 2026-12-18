@@ -246,6 +246,8 @@ impl App {
                     } else {
                         *col
                     };
+                    // once chosen it sits on the selection colour: then white, so it can be read
+                    let col = if self.look.sung == k as u8 { Color32::WHITE } else { col };
                     let txt = RichText::new(name).color(col).strong();
                     ui.selectable_value(&mut self.look.sung, k as u8, txt);
                 }

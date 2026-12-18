@@ -22,7 +22,21 @@ without going through the editor.
 > notes, the tempo and the lyrics), but **it is far from infallible**. Always test the song by
 > singing it and fix it before uploading it to any online song-sharing platform.
 
-![The note editor with the built-in example song](docs/editor.png)
+![The note editor with the built-in example song](docs/en/editor.png)
+
+## Screenshots
+
+| | |
+|:---:|:---:|
+| ![Start screen](docs/en/home.png) | ![Game mode: songs, players and difficulty](docs/en/game.png) |
+| **Start:** make a song or go and sing | **Game mode:** songs, players and difficulty |
+| ![Kiosk mode](docs/en/kiosk.png) | ![Two players, one lane each](docs/en/sing.png) |
+| **Kiosk mode:** cover grid, preview and details | **Singing:** one lane of notes per player |
+| ![Lyrics on a dark band in gold](docs/en/sing2.png) | ![Singing screen look](docs/en/look.png) |
+| **Shared notes**, lyrics on a dark band in gold | **Screen look**, to your taste |
+
+*The songs in the screenshots are made up and their covers generated for the example; the editor
+shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 
 ## What it does
 

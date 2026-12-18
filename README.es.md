@@ -22,7 +22,21 @@ a cantar, sin pasar por el editor.
 > ritmo y la letra), pero **está muy lejos de ser infalible**. Prueba siempre la canción cantándola
 > y ajústala antes de subirla a cualquier plataforma online para compartir canciones.
 
-![El editor de notas con la canción de ejemplo](docs/editor.png)
+![El editor de notas con la canción de ejemplo](docs/es/editor.png)
+
+## Capturas
+
+| | |
+|:---:|:---:|
+| ![Pantalla de inicio](docs/es/home.png) | ![Modo Juego: canciones, jugadores y dificultad](docs/es/game.png) |
+| **Inicio:** crear una canción o ir a cantar | **Modo Juego:** canciones, jugadores y dificultad |
+| ![Modo kiosko](docs/es/kiosk.png) | ![Dos jugadores, una fila cada uno](docs/es/sing.png) |
+| **Modo kiosko:** rejilla de carátulas, vista previa y ficha | **Cantando:** una fila de notas por jugador |
+| ![Letra con banda oscura y color dorado](docs/es/sing2.png) | ![Aspecto de la pantalla de canto](docs/es/look.png) |
+| **Notas compartidas**, letra con banda oscura y dorado | **Aspecto de la pantalla**, a tu gusto |
+
+*Las canciones de las capturas son inventadas y sus portadas están generadas para el ejemplo; la del
+editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 
 ## Qué hace
 
