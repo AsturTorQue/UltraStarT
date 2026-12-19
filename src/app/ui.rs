@@ -20,6 +20,16 @@ impl Section {
 
 /// One block of the side panel: a framed box with a title, an optional short explanation and its
 /// controls, so every step reads the same way.
+/// Name of a #BPM multiplier in the analysis options.
+pub(super) fn resolution_label(m: f64) -> &'static str {
+    match m as i32 {
+        1 => t("×1 (Mismo BPM)"),
+        2 => t("×2 (Fina)"),
+        8 => t("×8 (Placebo)"),
+        _ => t("×4 (Muy fina)"),
+    }
+}
+
 pub(super) fn card<R>(ui: &mut egui::Ui, title: &str, hint: Option<&str>, dim: Color32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let fill = ui.visuals().faint_bg_color;
     let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
@@ -831,14 +841,26 @@ impl App {
     fn detection_grid(&mut self, ui: &mut egui::Ui) {
         egui::Grid::new("detect").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
             ui.label(t("Resolución"));
-            let label = |m: f64| match m as i32 {
-                1 => t("Normal (semicorcheas)"),
-                2 => t("Fina (fusas)"),
-                _ => t("Muy fina"),
-            };
-            egui::ComboBox::from_id_salt("res_combo").selected_text(label(self.settings.bpm_multiplier)).show_ui(ui, |ui| {
-                for m in [1.0, 2.0, 4.0] {
-                    ui.selectable_value(&mut self.settings.bpm_multiplier, m, label(m));
+            ui.vertical(|ui| {
+                let before = self.settings.bpm_multiplier;
+                egui::ComboBox::from_id_salt("res_combo").selected_text(resolution_label(self.settings.bpm_multiplier)).show_ui(ui, |ui| {
+                    for m in [1.0, 2.0, 4.0, 8.0] {
+                        ui.selectable_value(&mut self.settings.bpm_multiplier, m, resolution_label(m));
+                    }
+                });
+                if self.settings.bpm_multiplier != before {
+                    self.config.set("resolucion", self.settings.bpm_multiplier);
+                    self.config.save();
+                }
+                let m = self.settings.bpm_multiplier;
+                let hint = if m <= 1.0 {
+                    t("El #BPM del texto es el tempo de la canción (80 BPM = #BPM:80). Las notas solo pueden caer cada semicorchea.").to_string()
+                } else {
+                    tf("Una canción a 80 BPM se guarda con #BPM:{} en el texto: suena igual, pero las notas se colocan con más precisión.", &[format!("{}", 80.0 * m)])
+                };
+                ui.label(RichText::new(hint).small().color(self.th.dim));
+                if m >= 8.0 {
+                    ui.label(RichText::new(t("×8 apenas se nota frente a ×4: solo hace los números más grandes.")).small().color(GOLD));
                 }
             });
             ui.end_row();

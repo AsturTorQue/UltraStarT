@@ -5,6 +5,9 @@ use crate::i18n::{t, tf};
 use super::*;
 use egui::{Align2, FontId, Rect, RichText, Sense, Stroke, StrokeKind};
 
+/// Furthest zoom-out: a whole song fits even with #BPM ×8.
+pub(super) const MIN_PX_PER_BEAT: f32 = 0.2;
+
 impl App {
     /// Make the notes from `lo` to `hi` (MIDI) fill the height of the roll, with one row to spare.
     fn fit_pitch_rows(&mut self, lo: f32, hi: f32, height: f32) {
@@ -84,7 +87,8 @@ impl App {
                 self.fit_pitch_rows(lo, hi, roll.height());
                 let w = (full.max.x - x0) as f64;
                 let span = (last - first + 8.0).max(32.0);
-                self.view.px_per_beat = ((w / span) as f32).clamp(2.0, 30.0);
+                // fine grids (#BPM ×4, ×8) have many more beats: let the whole song fit anyway
+                self.view.px_per_beat = ((w / span) as f32).clamp(MIN_PX_PER_BEAT, 30.0);
                 self.view.scroll_beat = first - 4.0;
             }
         }
@@ -146,15 +150,19 @@ impl App {
             1
         } else if v.px_per_beat >= 2.5 {
             4
-        } else {
+        } else if v.px_per_beat >= 0.6 {
             16
+        } else {
+            64
         };
         let label_every: i64 = if v.px_per_beat >= 6.0 {
             16
         } else if v.px_per_beat >= 2.0 {
             64
-        } else {
+        } else if v.px_per_beat >= 0.8 {
             128
+        } else {
+            512
         };
         let mut b = (vis_b0.floor() as i64).div_euclid(step) * step;
         while (b as f64) <= vis_b1 {
@@ -491,7 +499,7 @@ impl App {
                     self.follow_hold = true;
                 }
                 let anchor = xb(h.x);
-                self.view.px_per_beat = (self.view.px_per_beat * zoom).clamp(1.0, 120.0);
+                self.view.px_per_beat = (self.view.px_per_beat * zoom).clamp(MIN_PX_PER_BEAT, 120.0);
                 self.view.scroll_beat = anchor - ((h.x - x0) / self.view.px_per_beat) as f64;
             } else if alt {
                 self.view.pitch_top += (scroll.y + scroll.x) / self.view.px_per_semi;

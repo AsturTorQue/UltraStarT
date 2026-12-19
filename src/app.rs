@@ -397,6 +397,13 @@ impl App {
         let theme_id = ThemeId::from_key(config.get("tema").unwrap_or("dark"));
         let th = crate::theme::theme(theme_id);
         crate::theme::apply(&cc.egui_ctx, &th);
+        // the normal font has no arrows (← → ↑ ↓ showed as boxes): take them from the
+        // monospace one that egui already brings
+        let mut fonts = egui::FontDefinitions::default();
+        if let Some(list) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+            list.push("Hack".to_owned());
+        }
+        cc.egui_ctx.set_fonts(fonts);
         cc.egui_ctx.all_styles_mut(|s| {
             s.spacing.item_spacing = Vec2::new(8.0, 6.0);
             s.spacing.button_padding = Vec2::new(8.0, 4.0);
@@ -409,7 +416,14 @@ impl App {
             use_vocal: true,
             listen_vocal: false,
             analysis: None,
-            settings: AnalysisSettings { strictness: config.get_f32("filtro_notas", 0.4), ..AnalysisSettings::default() },
+            settings: AnalysisSettings {
+                strictness: config.get_f32("filtro_notas", 0.4),
+                bpm_multiplier: match config.get_f32("resolucion", analysis::DEFAULT_BPM_MULTIPLIER as f32) as i32 {
+                    m @ (1 | 2 | 4 | 8) => m as f64,
+                    _ => analysis::DEFAULT_BPM_MULTIPLIER,
+                },
+                ..AnalysisSettings::default()
+            },
             tempo_override_on: false,
             tempo_override_val: 120.0,
             auto_analyze: matches!(config.get("al_abrir"), Some("todo") | Some("notas")),
@@ -2093,7 +2107,7 @@ impl App {
             self.view.px_per_beat = (self.view.px_per_beat * 1.25).min(120.0);
         }
         if !cmd && pressed(Key::Minus) {
-            self.view.px_per_beat = (self.view.px_per_beat / 1.25).max(1.0);
+            self.view.px_per_beat = (self.view.px_per_beat / 1.25).max(editor::MIN_PX_PER_BEAT);
         }
         if pressed(Key::Home) {
             self.go_to_start();

@@ -373,11 +373,7 @@ impl App {
                     "rmvpe" if self.has_rmvpe => t("IA para canto (RMVPE)"),
                     _ => t("Integrada (rápida)"),
                 };
-                let res = match self.settings.bpm_multiplier as i32 {
-                    1 => t("Normal (semicorcheas)"),
-                    2 => t("Fina (fusas)"),
-                    _ => t("Muy fina"),
-                };
+                let res = super::ui::resolution_label(self.settings.bpm_multiplier);
                 let v = self.settings.strictness;
                 let filter = if v <= 0.01 { t("Apagado") } else if v < 0.3 { t("Suave") } else if v < 0.65 { t("Normal") } else { t("Estricto") };
                 row(ui, t("Detección de tono"), engine.to_string(), Some(1));

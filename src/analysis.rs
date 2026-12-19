@@ -12,6 +12,9 @@ pub const HOP_S: f64 = HOP as f64 / ANALYSIS_SR as f64;
 /// time of the centre of frame 0
 pub const FRAME_OFFSET_S: f64 = 512.0 / ANALYSIS_SR as f64;
 
+/// The text gets #BPM = tempo × 4: a finer grid, so notes sit closer to the voice.
+pub const DEFAULT_BPM_MULTIPLIER: f64 = 4.0;
+
 #[derive(Clone, Debug)]
 pub struct AnalysisSettings {
     pub vocal_focus: bool,
@@ -27,7 +30,7 @@ pub struct AnalysisSettings {
     pub max_line_notes: usize,
     /// Use this tempo instead of detecting
     pub tempo_override: Option<f64>,
-    /// #BPM = tempo * this (1 = beats are sixteenth notes)
+    /// #BPM = tempo * this (1 = beats are sixteenth notes; 4, the default, = finer grid)
     pub bpm_multiplier: f64,
     pub fill_small_gaps: bool,
     pub golden_long_notes: bool,
@@ -48,7 +51,7 @@ impl Default for AnalysisSettings {
             phrase_gap_s: 0.55,
             max_line_notes: 14,
             tempo_override: None,
-            bpm_multiplier: 1.0,
+            bpm_multiplier: DEFAULT_BPM_MULTIPLIER,
             fill_small_gaps: true,
             golden_long_notes: false,
             strictness: 0.4,
