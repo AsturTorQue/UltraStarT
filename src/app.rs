@@ -248,6 +248,9 @@ pub struct App {
     has_ffmpeg: bool,
     /// Video formats the installed ffmpeg can't make.
     ff_missing: Vec<tools::VCodec>,
+    /// Version and place of yt-dlp and ffmpeg for the Tools window (None until looked up).
+    deps: std::sync::Arc<std::sync::Mutex<Option<[Option<tools::DepInfo>; 2]>>>,
+    deps_asked: bool,
     pub(crate) media: tools::MediaOpts,
     config: Config,
     selected: BTreeSet<usize>,
@@ -457,6 +460,8 @@ impl App {
             has_ytdlp: tools::find_ytdlp().is_some(),
             has_ffmpeg: tools::has_ffmpeg(),
             ff_missing: tools::missing_encoders(),
+            deps: Default::default(),
+            deps_asked: false,
             media: tools::MediaOpts {
                 vcodec: tools::VCodec::from_key(config.get("formato_video").unwrap_or("h264")),
                 container: tools::Container::from_key(config.get("contenedor_video").unwrap_or("mp4")),
@@ -759,6 +764,7 @@ impl App {
             }
             JobMsg::YtInstall(r) => {
                 self.has_ytdlp = tools::find_ytdlp().is_some();
+                self.deps_asked = false;
                 match r {
                     Ok(()) => self.status = t("yt-dlp instalado: ya puedes crear proyectos desde YouTube").into(),
                     Err(e) => {
@@ -770,6 +776,7 @@ impl App {
             JobMsg::FfInstall(r) => {
                 self.has_ffmpeg = tools::has_ffmpeg();
                 self.ff_missing = tools::missing_encoders();
+                self.deps_asked = false;
                 match r {
                     Ok(()) => self.status = t("ffmpeg instalado: ya se pueden convertir el vídeo y el audio a cualquier formato").into(),
                     Err(e) => {

@@ -1381,6 +1381,10 @@ impl App {
             ui.painter().circle_filled(c, 18.0, Color32::from_black_alpha(160));
             egui::Spinner::new().size(22.0).paint_at(ui, Rect::from_center_size(c, Vec2::splat(22.0)));
         }
+        if e.has_video {
+            ui.add_space(6.0);
+            self.ffmpeg_missing_ui(ui, 18.0);
+        }
         ui.add_space(14.0);
         ui.label(RichText::new(&e.title).size(30.0).strong().color(Color32::WHITE));
         ui.label(RichText::new(&e.artist).size(23.0).color(accent));

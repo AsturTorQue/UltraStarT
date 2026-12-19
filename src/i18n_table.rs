@@ -1666,4 +1666,18 @@ Dettagli salvati in:
 {}
 
 {}"],
+    ["🎬 Los vídeos no se verán: falta ffmpeg", "🎬 Videos won't show: ffmpeg is missing", "🎬 Os vídeos não vão aparecer: falta o ffmpeg", "🎬 Les vidéos ne s'afficheront pas : ffmpeg manque", "🎬 Videos werden nicht angezeigt: ffmpeg fehlt", "🎬 I video non si vedranno: manca ffmpeg"],
+    ["Instalando… {} %", "Installing… {} %", "A instalar… {} %", "Installation… {} %", "Installiere… {} %", "Installazione… {} %"],
+    ["Instalar ffmpeg (unos 80 MB)", "Install ffmpeg (about 80 MB)", "Instalar ffmpeg (cerca de 80 MB)", "Installer ffmpeg (environ 80 Mo)", "ffmpeg installieren (etwa 80 MB)", "Installa ffmpeg (circa 80 MB)"],
+    ["Se guarda en la carpeta de la app, sin tocar el sistema:
+{}", "It goes in the app's own folder, without touching the system:
+{}", "Fica na pasta da app, sem mexer no sistema:
+{}", "Il va dans le dossier de l'application, sans toucher au système :
+{}", "Es kommt in den Ordner der App, ohne das System zu verändern:
+{}", "Va nella cartella dell'app, senza toccare il sistema:
+{}"],
+    ["Descargado por la app, en:", "Downloaded by the app, in:", "Descarregado pela app, em:", "Téléchargé par l'application, dans :", "Von der App heruntergeladen, in:", "Scaricato dall'app, in:"],
+    ["Del sistema (PATH), en:", "From the system (PATH), in:", "Do sistema (PATH), em:", "Du système (PATH), dans :", "Vom System (PATH), in:", "Dal sistema (PATH), in:"],
+    ["Abrir la carpeta", "Open the folder", "Abrir a pasta", "Ouvrir le dossier", "Ordner öffnen", "Apri la cartella"],
+    ["(se llama desde {}, que es un enlace a ese archivo)", "(it is called from {}, which is a link to that file)", "(é chamado a partir de {}, que é uma ligação para esse ficheiro)", "(il est appelé depuis {}, qui est un lien vers ce fichier)", "(es wird über {} aufgerufen, eine Verknüpfung zu dieser Datei)", "(viene chiamato da {}, che è un collegamento a quel file)"],
 ];

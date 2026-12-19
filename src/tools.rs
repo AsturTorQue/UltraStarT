@@ -1192,7 +1192,7 @@ fn exe_name(name: &str) -> String {
     }
 }
 
-fn ffmpeg_local_dir() -> PathBuf {
+pub fn ffmpeg_local_dir() -> PathBuf {
     data_dir().join("ffmpeg")
 }
 
@@ -1207,6 +1207,43 @@ pub fn find_ffmpeg() -> Option<PathBuf> {
 
 pub fn has_ffmpeg() -> bool {
     find_ffmpeg().is_some()
+}
+
+/// What the Tools window says about yt-dlp or ffmpeg: which version, and from where.
+#[derive(Clone, Debug, Default)]
+pub struct DepInfo {
+    /// Where it was found (in the app's folder or on the PATH).
+    pub found: PathBuf,
+    /// The real file, when `found` is a link to it (common on Linux).
+    pub real: Option<PathBuf>,
+    pub version: String,
+    /// Installed by the app (its own folder) rather than by the system.
+    pub own: bool,
+}
+
+/// Looks for "ffmpeg" or "yt-dlp" and asks it its version (runs it once: call it off the UI thread).
+pub fn dep_info(name: &str) -> Option<DepInfo> {
+    let ffmpeg = name == "ffmpeg";
+    let found = if ffmpeg { find_ffmpeg() } else { find_ytdlp() }?;
+    let own = found.starts_with(data_dir());
+    let real = std::fs::canonicalize(&found).ok().map(|p| {
+        // Windows writes canonical paths as \\?\C:\…
+        let s = p.display().to_string();
+        PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s))
+    });
+    let real = real.filter(|r| *r != found);
+    let mut c = Command::new(&found);
+    c.arg(if ffmpeg { "-version" } else { "--version" });
+    quiet(&mut c);
+    let out = c.output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+    Some(DepInfo { found, real, version: version_of(name, &out), own })
+}
+
+/// "ffmpeg version 7.1.1-static https://…" → "7.1.1-static"; yt-dlp prints just the version.
+fn version_of(name: &str, out: &str) -> String {
+    let first = out.lines().next().unwrap_or("").trim();
+    let v = if name == "ffmpeg" { first.strip_prefix("ffmpeg version ").and_then(|r| r.split_whitespace().next()).unwrap_or(first) } else { first };
+    v.chars().take(40).collect()
 }
 
 fn quiet(c: &mut Command) {
@@ -1428,6 +1465,14 @@ pub fn install_ffmpeg(log: &Log, progress: &Progress) -> Result<(), String> {
 #[cfg(test)]
 mod media_tests {
     use super::*;
+
+    #[test]
+    fn reads_the_versions_of_the_helpers() {
+        assert_eq!(version_of("ffmpeg", "ffmpeg version 7.1.1-static https://johnvansickle.com Copyright (c)\nbuilt with gcc"), "7.1.1-static");
+        assert_eq!(version_of("ffmpeg", "ffmpeg version N-118896-g9f0970ee35-20250317 Copyright"), "N-118896-g9f0970ee35-20250317");
+        assert_eq!(version_of("yt-dlp", "2025.12.08\n"), "2025.12.08");
+        assert_eq!(version_of("yt-dlp", ""), "");
+    }
 
     #[test]
     fn youtube_cookies_and_po_token_arguments() {

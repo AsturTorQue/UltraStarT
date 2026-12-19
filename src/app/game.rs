@@ -787,6 +787,30 @@ impl App {
         });
     }
 
+    /// Videos need ffmpeg: when it is missing, say so and offer to install it right here.
+    pub(super) fn ffmpeg_missing_ui(&mut self, ui: &mut egui::Ui, size: f32) {
+        if self.has_ffmpeg {
+            return;
+        }
+        let installing = self.job.as_ref().filter(|j| j.label == t("Instalando ffmpeg")).map(|j| j.progress.get());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(t("🎬 Los vídeos no se verán: falta ffmpeg")).size(size).color(GOLD));
+            match installing {
+                Some(p) => {
+                    ui.add(egui::Spinner::new());
+                    ui.label(RichText::new(tf("Instalando… {} %", &[format!("{:.0}", p * 100.0)])).size(size));
+                }
+                None => {
+                    let where_ = tools::ffmpeg_local_dir().display().to_string();
+                    let b = egui::Button::new(RichText::new(t("Instalar ffmpeg (unos 80 MB)")).size(size));
+                    if ui.add_enabled(!self.busy(), b).on_hover_text(tf("Se guarda en la carpeta de la app, sin tocar el sistema:\n{}", &[where_])).clicked() {
+                        self.start_install_ffmpeg();
+                    }
+                }
+            }
+        });
+    }
+
     /// «🔊 Volumen»: a slider and quick − / + buttons for how loud the songs sound.
     pub(super) fn game_volume_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
@@ -869,6 +893,9 @@ impl App {
                         }
                     });
                     let shown = self.game_filtered(&list);
+                    if list.iter().any(|e| e.has_video) {
+                        self.ffmpeg_missing_ui(ui, 14.0);
+                    }
                     if list.is_empty() {
                         ui.label(RichText::new(t("No hay canciones con audio en esta carpeta. Elige otra arriba o añade .txt sueltos.")).color(dim));
                     }

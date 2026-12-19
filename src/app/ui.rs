@@ -1554,6 +1554,7 @@ impl App {
                     self.refresh_ai_tools();
                     self.has_ytdlp = tools::find_ytdlp().is_some();
                     self.has_ffmpeg = tools::has_ffmpeg();
+                    self.deps_asked = false;
                 }
                 if ui.button(t("Ver registro")).clicked() {
                     self.show_log = true;
@@ -1564,14 +1565,35 @@ impl App {
             ui.separator();
             ui.label(RichText::new(t("Dependencias")).strong());
             ui.label(RichText::new(t("YouTube cambia a menudo: si una descarga falla, actualiza yt-dlp. ffmpeg solo hace falta actualizarlo si un formato no se convierte.")).color(self.th.dim));
-            egui::Grid::new("tools_grid2").num_columns(3).show(ui, |ui| {
-                let busy = self.busy();
-                for (name, ok, yt) in [("yt-dlp", self.has_ytdlp, true), ("ffmpeg", self.has_ffmpeg, false)] {
-                    ui.label(RichText::new(name).strong());
+            // version and place, looked up in the background (each one is run once)
+            if !self.deps_asked && !self.busy() {
+                self.deps_asked = true;
+                let (slot, ctx) = (self.deps.clone(), ui.ctx().clone());
+                std::thread::spawn(move || {
+                    let found = [tools::dep_info("yt-dlp"), tools::dep_info("ffmpeg")];
+                    if let Ok(mut s) = slot.lock() {
+                        *s = Some(found);
+                    }
+                    ctx.request_repaint();
+                });
+            }
+            let deps = self.deps.lock().ok().and_then(|d| d.clone());
+            let busy = self.busy();
+            for (i, (name, ok, yt)) in [("yt-dlp", self.has_ytdlp, true), ("ffmpeg", self.has_ffmpeg, false)].into_iter().enumerate() {
+                let info = deps.as_ref().and_then(|d| d[i].clone());
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.add_sized([70.0, 18.0], egui::Label::new(RichText::new(name).strong()));
                     if ok {
                         ui.colored_label(RAP, t("✔ instalado"));
                     } else {
                         ui.colored_label(GOLD, t("no instalado"));
+                    }
+                    if let Some(d) = &info {
+                        let v = if d.version.is_empty() { "?".to_string() } else { d.version.clone() };
+                        ui.label(RichText::new(tf("versión {}", &[v])).strong());
+                    } else if ok && deps.is_none() {
+                        ui.add(egui::Spinner::new().size(12.0));
                     }
                     let label = if ok { tf("Actualizar {}", &[name.to_string()]) } else { tf("Instalar {}", &[name.to_string()]) };
                     if ui.add_enabled(!busy, egui::Button::new(label)).clicked() {
@@ -1582,10 +1604,33 @@ impl App {
                             self.start_install_ffmpeg();
                         }
                     }
-                    ui.end_row();
+                });
+                if let Some(d) = &info {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add_space(74.0);
+                        let from = if d.own { t("Descargado por la app, en:") } else { t("Del sistema (PATH), en:") };
+                        ui.label(RichText::new(from).small().color(self.th.dim));
+                        let place = d.real.as_ref().unwrap_or(&d.found);
+                        ui.add(egui::Label::new(RichText::new(place.display().to_string()).small().monospace()).selectable(true));
+                        if ui.small_button("📂").on_hover_text(t("Abrir la carpeta")).clicked() {
+                            if let Some(dir) = place.parent() {
+                                tools::open_folder(dir);
+                            }
+                        }
+                    });
+                    if d.real.is_some() {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.add_space(74.0);
+                            ui.label(RichText::new(tf("(se llama desde {}, que es un enlace a ese archivo)", &[d.found.display().to_string()])).small().color(self.th.dim));
+                        });
+                    }
                 }
-            });
+            }
         });
+        if !open {
+            // look again the next time the window opens
+            self.deps_asked = false;
+        }
         self.show_tools = open;
     }
 
