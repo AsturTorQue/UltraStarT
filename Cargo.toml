@@ -36,5 +36,10 @@ cpal = "0.15"
 # game controllers (on Linux they are read directly)
 gilrs = "0.11"
 
+[target.'cfg(windows)'.dependencies]
+# DirectX 12 (eframe leaves it out): the only way to draw in virtual machines without a graphics
+# card, through the software renderer Windows brings (WARP)
+wgpu = { version = "24", default-features = false, features = ["dx12"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
