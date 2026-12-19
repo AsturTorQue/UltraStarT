@@ -49,6 +49,8 @@ pub(super) struct Look {
     pub note_size: f32,
     /// guide lines behind the notes
     pub guides: bool,
+    /// a countdown before the lyrics start again after a pause
+    pub countdown: bool,
 }
 
 /// Colours for the sung part of the lyrics (the first one is the app's own colour).
@@ -86,6 +88,7 @@ impl Default for Look {
             box_h: 1.0,
             note_size: 1.0,
             guides: false,
+            countdown: true,
         }
     }
 }
@@ -121,6 +124,7 @@ impl Look {
                 "alto" => l.box_h = f.unwrap_or(l.box_h).clamp(0.6, 1.4),
                 "grosor" => l.note_size = f.unwrap_or(l.note_size).clamp(0.5, 1.8),
                 "guias" => l.guides = b,
+                "aviso" => l.countdown = b,
                 _ => {}
             }
         }
@@ -130,7 +134,7 @@ impl Look {
     pub fn to_config(&self) -> String {
         let b = |x: bool| if x { "1" } else { "0" };
         format!(
-            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={}",
+            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={};aviso={}",
             self.dim,
             self.notes,
             self.lyrics,
@@ -153,7 +157,8 @@ impl Look {
             self.box_w,
             self.box_h,
             self.note_size,
-            b(self.guides)
+            b(self.guides),
+            b(self.countdown)
         )
     }
 
@@ -266,6 +271,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.look.video, t("Vídeo de fondo")).on_hover_text(t("Si lo quitas se ve la imagen de fondo o un degradado"));
             ui.checkbox(&mut self.look.next_line, t("Ver la frase siguiente"));
+            ui.checkbox(&mut self.look.countdown, t("Aviso antes de que empiece la letra")).on_hover_text(t("Una cuenta atrás y una barra que se vacía cuando la letra va a empezar tras una pausa"));
             ui.checkbox(&mut self.look.voice, t("Ver lo que se canta")).on_hover_text(t("Los puntos de color con el tono de cada micrófono"));
             ui.checkbox(&mut self.look.header, t("Título y progreso"));
             ui.checkbox(&mut self.look.keys, t("Ayuda de teclas"));
@@ -288,7 +294,7 @@ mod tests {
 
     #[test]
     fn look_is_saved_and_read_back() {
-        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true };
+        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true, countdown: false };
         assert!(Look::from_config(Some(&l.to_config())) == l);
         assert!(Look::from_config(None) == Look::default());
         assert!(Look::from_config(Some("oscuro=5;notas=x")) == Look { dim: 0.95, ..Look::default() });

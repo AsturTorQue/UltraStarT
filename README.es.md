@@ -102,6 +102,14 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   cerca de la nota cantes, más puntos. Hasta 10000 puntos por canción, las doradas valen el doble.
 - **Empezar justo antes de cantar** (se salta la introducción) **o desde el principio**, y el
   pitido de las notas como guía, si lo quieres.
+- **⚡ Canciones cortas:** solo el estribillo de cada canción (su medley o unos 40 segundos), para
+  rondas rápidas.
+- **🔥 Duelo:** dos jugadores cara a cara, cada uno en su fila, con un marcador en directo que se
+  inclina hacia el que va ganando.
+- **🎵 Solo escuchar:** la lista suena entera con su letra y su vídeo, sin micrófonos ni puntos.
+- **Aviso antes de la letra:** tras una pausa, una cuenta atrás 3-2-1 avisa de que vuelve a cantarse.
+- **Volumen** del juego y **ajustes de cada micrófono:** ganancia, sensibilidad y una prueba con
+  medidor de nivel y la nota que oye.
 - Al terminar cada canción, **puntuaciones y total acumulado**, con «Siguiente», «Repetir» o volver a
   elegir (también con Esc).
 - **Aspecto de la pantalla a tu gusto:** cuánto oscurecer el vídeo, notas más o menos
@@ -110,7 +118,22 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   también para la vista previa del editor.
 - **Modo kiosko** a pantalla completa: las canciones en una rejilla con sus carátulas; al pararte en
   una suena su trozo y se ve su vídeo, con una ficha (año, idioma, duración, BPM, notas, registro,
-  velocidad…). Se maneja con el teclado o el ratón y todas las opciones están en sus menús.
+  velocidad, veces cantada y récord…). Se maneja con el teclado, el ratón o **un mando** (Xbox,
+  PlayStation o genérico) y todas las opciones están en sus menús:
+  - **Ordenar y agrupar** por artista, título, año (por décadas), género, idioma, edición, las más
+    cantadas o las recientes, y ver **solo los duetos**, **solo las que tienen vídeo** o **solo las
+    favoritas** (★).
+  - **Cola de peticiones:** cada uno escribe su nombre al añadir su canción y la pantalla avisa
+    «¡Le toca a Marta!».
+  - **Volumen** siempre a mano y salir con Esc (pregunta antes).
+  - **🎲 Sorpréndeme:** elige una canción al azar con una ruleta de carátulas.
+  - **🏆 Récords:** las canciones más cantadas y la mejor puntuación de cada una (quién, cuándo y en
+    qué dificultad).
+  - **🎈 Modo fiesta:** de 2 a 4 equipos y varias rondas (canciones al azar o las de la lista); cada
+    equipo se lleva la media de sus jugadores y gana el que gane más rondas. Con «por turnos» canta
+    un jugador de cada equipo en cada ronda, para muchos jugadores y pocos micrófonos.
+  - **Salvapantallas:** si nadie toca nada, va enseñando canciones a pantalla completa con su
+    portada, su vídeo y su música.
 
 ### Comprobaciones antes de guardar
 - Encuentra notas solapadas, sílabas vacías, frases demasiado rápidas para cantarlas, espacios mal

@@ -108,6 +108,7 @@ mod tests {
             include_str!("app/game.rs"),
             include_str!("app/look.rs"),
             include_str!("app/kiosk.rs"),
+            include_str!("app/party.rs"),
             include_str!("spell.rs"),
             include_str!("check.rs"),
             include_str!("mic.rs"),

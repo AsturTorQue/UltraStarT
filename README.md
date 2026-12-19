@@ -101,6 +101,13 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   sing to the note, the more points. Up to 10000 points per song, golden notes count double.
 - **Start just before the singing** (skipping the intro) **or from the very beginning**, and the note
   beeps as a guide if you want them.
+- **⚡ Short songs:** just the chorus of each song (its medley or about 40 seconds), for quick rounds.
+- **🔥 Duel:** two players face to face, each on their own lane, with a live scoreboard that leans
+  towards whoever is winning.
+- **🎵 Just listen:** the whole list plays with its lyrics and video, without microphones or scores.
+- **Warning before the lyrics:** after a pause, a 3-2-1 countdown tells you the singing is coming back.
+- Game **volume** and **settings for each microphone:** gain, sensitivity and a test with a level
+  meter and the note it hears.
 - After each song, **scores and running totals**, with «Next», «Repeat» or back to choosing (also
   with Esc).
 - **Screen look to your taste:** how dark the video is, more or less transparent notes, lyrics size
@@ -108,7 +115,21 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   (grow, bounce, glow, lines fading in, capitals). Also used by the editor's preview.
 - **Kiosk mode** in full screen: the songs in a grid with their covers; stopping on one plays its
   piece and shows its video, with a details card (year, language, length, BPM, notes, range,
-  speed…). Works with keyboard or mouse, and every option is in its menus.
+  speed, times sung and record…). Works with keyboard, mouse or **a game controller** (Xbox,
+  PlayStation or generic), and every option is in its menus:
+  - **Order and group** by artist, title, year (by decade), genre, language, edition, most sung or
+    recent, and show **only duets**, **only songs with video** or **only favourites** (★).
+  - **Request queue:** everyone writes their name when adding their song and the screen calls
+    «Your turn, Marta!».
+  - **Volume** always at hand, and leave with Esc (it asks first).
+  - **🎲 Surprise me:** picks a song at random with a spinning wheel of covers.
+  - **🏆 Records:** the most sung songs and each one's best score (who, when and on which
+    difficulty).
+  - **🎈 Party mode:** 2 to 4 teams and several rounds (random songs or the list); each team gets
+    its players' average and the team that wins most rounds wins. With «taking turns» one player of
+    each team sings each round, for many players and few microphones.
+  - **Screen saver:** when nobody touches anything, it shows songs full screen with their cover,
+    video and music.
 
 ### Checks before saving
 - Finds overlapping notes, empty syllables, phrases too fast to sing, bad spacing, pauses inside

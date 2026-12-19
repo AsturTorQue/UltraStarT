@@ -302,7 +302,7 @@ impl App {
             rp.rect(r, 4.0, c, stroke, StrokeKind::Inside);
             // how much of the note each player hit: a thin bar per player along the bottom
             if self.has_sung() {
-                let n_s = self.singers.len();
+                let n_s = self.players();
                 for k in 0..n_s {
                     if let Some(h) = self.note_hit_by(k, i) {
                         let y1 = r.max.y - 3.0 * (n_s - 1 - k) as f32;
@@ -346,7 +346,7 @@ impl App {
         // ---- what each player sang with their microphone, in their colour
         let t0 = self.song.beat_to_sec(vis_b0);
         let t1 = self.song.beat_to_sec(vis_b1);
-        for (k, singer) in self.singers.iter().enumerate() {
+        for (k, singer) in self.singers.iter().enumerate().take(self.players()) {
             if singer.sing.is_empty() {
                 continue;
             }
@@ -354,7 +354,7 @@ impl App {
             let b = singer.sing.partition_point(|x| x.0 < t1);
             // in tune: thick line in the player's colour; off key: thin and paler; where there is no
             // note of theirs: dotted. With one player: green / red / grey as always.
-            let many = self.singers.len() > 1;
+            let many = self.players() > 1;
             let mut prev: Option<(Pos2, f32)> = None;
             let mut last: Option<Pos2> = None;
             let mut shapes = vec![];
@@ -722,6 +722,7 @@ impl App {
                     self.audition_selected(Listen::Alternate);
                     ui.close_menu();
                 }
+                self.ripple_row(ui, t("Esta nota y las siguientes:"), false);
                 if self.song.duet && ui.button(t("Pasar al otro cantante")).clicked() {
                     self.push_undo();
                     for i in self.sel_vec() {
@@ -747,6 +748,7 @@ impl App {
                         self.toggle_play();
                     }
                 }
+                self.ripple_row(ui, t("Todas las notas desde aquí:"), true);
                 ui.separator();
                 if ui.button(t("↕ Notas usadas")).clicked() {
                     self.vfit = Some(true);
@@ -802,6 +804,33 @@ impl App {
     }
 
     /// Hear only this note's piece of the song, its tone, or both, right on the map.
+    /// «⏪ 4 · ⏪ 1 · 1 ⏩ · 4 ⏩»: move these notes and every one after them, like cutting or
+    /// stretching a film strip (the menu stays open to press again). `at_play`: from the play
+    /// position instead of the selected notes.
+    fn ripple_row(&mut self, ui: &mut egui::Ui, label: &str, at_play: bool) {
+        ui.separator();
+        ui.label(RichText::new(label).small().color(self.th.dim))
+            .on_hover_text(t("Como cortar o estirar una cinta: se mueven todas las notas que vienen detrás (de los dos cantantes) y la pausa de antes se acorta o se alarga. También con Ctrl + ⏴ / ⏵ (con Mayús, de 4 en 4)."));
+        ui.horizontal(|ui| {
+            for (txt, d, tip) in [
+                ("⏪ 4", -4, t("4 pulsos antes")),
+                ("⏪ 1", -1, t("1 pulso antes")),
+                ("1 ⏩", 1, t("1 pulso después")),
+                ("4 ⏩", 4, t("4 pulsos después")),
+            ] {
+                if ui.button(txt).on_hover_text(tip).clicked() {
+                    let from = if at_play { self.song.sec_to_beat(self.player.position()).floor() as i32 } else { self.ripple_point() };
+                    let moved = self.ripple_from(from, d);
+                    if at_play && moved != 0 {
+                        // the play position goes along with the notes, ready for the next press
+                        let tt = self.song.beat_to_sec((from + moved) as f64);
+                        self.player.seek_paused(tt.max(0.0));
+                    }
+                }
+            }
+        });
+    }
+
     fn note_listen_bar(&mut self, ui: &mut egui::Ui, i: usize) {
         let mut mode = None;
         if ui.small_button(t("🎤 Audio")).on_hover_text(t("Solo lo que suena en la canción durante esta nota")).clicked() {

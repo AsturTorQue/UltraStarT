@@ -65,7 +65,7 @@ pub fn new_project_dir(library: &Path, base: &str) -> PathBuf {
     dir
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SongEntry {
     pub txt: PathBuf,
     pub artist: String,
@@ -82,6 +82,8 @@ pub struct SongEntry {
     pub missing: Vec<String>,
     /// text encoding of the file when it isn't plain UTF-8
     pub old_encoding: bool,
+    /// sung by two singers (P1 / P2)
+    pub duet: bool,
 }
 
 /// Read just enough of a .txt to list it.
@@ -95,6 +97,7 @@ pub fn read_entry(txt: &Path) -> Option<SongEntry> {
     let (mut genre, mut language, mut edition, mut year, mut creator) = (String::new(), String::new(), String::new(), String::new(), String::new());
     let mut others: Vec<String> = vec![];
     let mut notes = 0;
+    let mut duet = false;
     for l in text.lines() {
         if let Some(r) = l.strip_prefix('#') {
             if let Some((k, v)) = r.split_once(':') {
@@ -109,11 +112,15 @@ pub fn read_entry(txt: &Path) -> Option<SongEntry> {
                     "YEAR" => year = v.trim().into(),
                     "CREATOR" | "AUTHOR" => creator = v.trim().into(),
                     "COVER" | "BACKGROUND" | "VOCALS" | "INSTRUMENTAL" => others.push(v.trim().into()),
+                    "P1" | "P2" | "DUETSINGERP1" | "DUETSINGERP2" => duet = true,
                     _ => {}
                 }
             }
         } else if l.starts_with([':', '*', 'F', 'R', 'G']) {
             notes += 1;
+        } else if let Some(r) = l.strip_prefix('P') {
+            // «P1» / «P 2» lines split a duet between its two singers
+            duet |= matches!(r.trim(), "1" | "2" | "3");
         }
     }
     let has_audio = !audio.is_empty() && dir.join(&audio).exists();
@@ -141,6 +148,7 @@ pub fn read_entry(txt: &Path) -> Option<SongEntry> {
         creator,
         missing,
         old_encoding: enc != crate::textenc::Encoding::Utf8,
+        duet,
     })
 }
 

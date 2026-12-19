@@ -22,6 +22,7 @@ mod spell;
 mod pdf;
 mod net;
 mod video;
+mod pad;
 
 use std::path::PathBuf;
 

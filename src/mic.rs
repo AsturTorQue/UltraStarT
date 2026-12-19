@@ -3,7 +3,7 @@
 //! Windows/macOS: native audio input (cpal).
 
 use crate::i18n::t;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::Instant;
@@ -20,8 +20,45 @@ pub struct Reading {
     pub db: f32,
 }
 
+/// How a microphone is tuned, changed live while it listens: gain (dB, how much louder the
+/// sound is made) and gate (dB, how loud it must be to count as singing: lower = more sensitive).
+pub struct MicSettings {
+    gain: AtomicU32,
+    gate: AtomicU32,
+}
+
+pub const DEFAULT_GATE_DB: f32 = -55.0;
+
+impl Default for MicSettings {
+    fn default() -> Self {
+        MicSettings::new(0.0, DEFAULT_GATE_DB)
+    }
+}
+
+impl MicSettings {
+    pub fn new(gain_db: f32, gate_db: f32) -> Self {
+        let s = MicSettings { gain: AtomicU32::new(0), gate: AtomicU32::new(0) };
+        s.set(gain_db, gate_db);
+        s
+    }
+
+    pub fn set(&self, gain_db: f32, gate_db: f32) {
+        self.gain.store(10f32.powf(gain_db / 20.0).to_bits(), Ordering::Relaxed);
+        self.gate.store(gate_db.to_bits(), Ordering::Relaxed);
+    }
+
+    fn gain(&self) -> f32 {
+        f32::from_bits(self.gain.load(Ordering::Relaxed))
+    }
+
+    fn gate(&self) -> f32 {
+        f32::from_bits(self.gate.load(Ordering::Relaxed))
+    }
+}
+
 pub struct Mic {
     pub rx: Receiver<Reading>,
+    pub settings: Arc<MicSettings>,
     stop: Arc<AtomicBool>,
     #[cfg(target_os = "linux")]
     child: Option<std::process::Child>,
@@ -46,22 +83,24 @@ pub struct Tracker {
     buf: Vec<f32>,
     since: usize,
     tx: Sender<Reading>,
+    settings: Arc<MicSettings>,
 }
 
 impl Tracker {
-    pub fn new(tx: Sender<Reading>) -> Self {
-        Tracker { buf: Vec::with_capacity(WIN * 2), since: 0, tx }
+    pub fn new(tx: Sender<Reading>, settings: Arc<MicSettings>) -> Self {
+        Tracker { buf: Vec::with_capacity(WIN * 2), since: 0, tx, settings }
     }
     pub fn push(&mut self, samples: &[f32]) -> bool {
+        let gain = self.settings.gain();
         for &s in samples {
-            self.buf.push(s);
+            self.buf.push((s * gain).clamp(-1.0, 1.0));
             if self.buf.len() > WIN * 8 {
                 self.buf.drain(..self.buf.len() - WIN);
             }
             self.since += 1;
             if self.since >= HOP && self.buf.len() >= WIN {
                 self.since = 0;
-                let (midi, db) = yin(&self.buf[self.buf.len() - WIN..]);
+                let (midi, db) = yin_gate(&self.buf[self.buf.len() - WIN..], self.settings.gate());
                 if self.tx.send(Reading { at: Instant::now(), midi, db }).is_err() {
                     return false;
                 }
@@ -72,10 +111,16 @@ impl Tracker {
 }
 
 /// Pitch of one 1024-sample frame at 16 kHz (YIN). Returns (MIDI, dB).
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn yin(x: &[f32]) -> (Option<f32>, f32) {
+    yin_gate(x, DEFAULT_GATE_DB)
+}
+
+/// The same, with sounds quieter than `gate` dB taken as silence.
+pub fn yin_gate(x: &[f32], gate: f32) -> (Option<f32>, f32) {
     let e: f32 = x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32;
     let db = 10.0 * (e + 1e-12).log10();
-    if db < -55.0 {
+    if db < gate {
         return (None, db);
     }
     let w = 512usize;
@@ -173,7 +218,7 @@ pub fn list_inputs() -> Vec<InputDevice> {
 
 impl Mic {
     /// Start listening to the chosen input ("" = the system's default microphone).
-    pub fn start(device: &str) -> Result<Mic, String> {
+    pub fn start(device: &str, settings: Arc<MicSettings>) -> Result<Mic, String> {
         #[cfg(target_os = "linux")]
         {
             let rate = MIC_SR.to_string();
@@ -192,7 +237,7 @@ impl Mic {
             for (cmd, args) in candidates {
                 let mut c = std::process::Command::new(cmd);
                 c.args(&args);
-                if let Ok(m) = Self::start_with(c, cmd) {
+                if let Ok(m) = Self::start_with(c, cmd, settings.clone()) {
                     return Ok(m);
                 }
             }
@@ -200,13 +245,13 @@ impl Mic {
         }
         #[cfg(not(target_os = "linux"))]
         {
-            native_start(device)
+            native_start(device, settings)
         }
     }
 
     /// Read raw 32-bit float mono samples at 16 kHz from a program's output.
     #[cfg(target_os = "linux")]
-    pub fn start_with(mut c: std::process::Command, name: &str) -> Result<Mic, String> {
+    pub fn start_with(mut c: std::process::Command, name: &str, settings: Arc<MicSettings>) -> Result<Mic, String> {
         use std::io::Read;
         c.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).stdin(std::process::Stdio::null());
         let mut child = c.spawn().map_err(|e| e.to_string())?;
@@ -219,8 +264,9 @@ impl Mic {
         let (tx, rx) = channel();
         let stop = Arc::new(AtomicBool::new(false));
         let stop2 = stop.clone();
+        let set2 = settings.clone();
         std::thread::spawn(move || {
-            let mut tr = Tracker::new(tx);
+            let mut tr = Tracker::new(tx, set2);
             let mut bytes = [0u8; 4096];
             let mut rest: Vec<u8> = vec![];
             while !stop2.load(Ordering::Relaxed) {
@@ -237,12 +283,12 @@ impl Mic {
                 }
             }
         });
-        Ok(Mic { rx, stop, child: Some(child), source: name.to_string() })
+        Ok(Mic { rx, settings, stop, child: Some(child), source: name.to_string() })
     }
 }
 
 #[cfg(not(target_os = "linux"))]
-fn native_start(device: &str) -> Result<Mic, String> {
+fn native_start(device: &str, settings: Arc<MicSettings>) -> Result<Mic, String> {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     let host = cpal::default_host();
     let chosen = if device.is_empty() {
@@ -258,7 +304,7 @@ fn native_start(device: &str) -> Result<Mic, String> {
     let config: cpal::StreamConfig = cfg.into();
     let (tx, rx) = channel();
     let stop = Arc::new(AtomicBool::new(false));
-    let tracker = std::sync::Mutex::new((Tracker::new(tx), 0.0f64));
+    let tracker = std::sync::Mutex::new((Tracker::new(tx, settings.clone()), 0.0f64));
     let step = sr / MIC_SR as f64;
     // mono + simple resampling to 16 kHz
     let feed = move |frames: &mut dyn Iterator<Item = f32>| {
@@ -323,7 +369,7 @@ fn native_start(device: &str) -> Result<Mic, String> {
     }
     .map_err(|e| e.to_string())?;
     stream.play().map_err(|e| e.to_string())?;
-    Ok(Mic { rx, stop, _stream: Some(stream), source: dev.name().unwrap_or_default() })
+    Ok(Mic { rx, settings, stop, _stream: Some(stream), source: dev.name().unwrap_or_default() })
 }
 
 #[cfg(test)]
@@ -354,6 +400,21 @@ mod tests {
         assert!(yin(&vec![0.0; WIN]).0.is_none());
     }
 
+    #[test]
+    fn the_gate_and_the_gain_change_what_is_heard() {
+        // a quiet A4 (about −43 dB): heard normally, silence with a stricter gate
+        let x: Vec<f32> = (0..WIN).map(|i| 0.01 * (2.0 * std::f32::consts::PI * 440.0 * i as f32 / MIC_SR as f32).sin()).collect();
+        assert!(yin_gate(&x, -55.0).0.is_some());
+        assert!(yin_gate(&x, -35.0).0.is_none());
+        // +12 dB of gain makes it loud enough again
+        let (tx, rx) = channel();
+        let mut tr = Tracker::new(tx, Arc::new(MicSettings::new(12.0, -35.0)));
+        let long: Vec<f32> = x.iter().cycle().take(WIN * 2).cloned().collect();
+        tr.push(&long);
+        let r: Vec<Reading> = rx.try_iter().collect();
+        assert!(r.iter().any(|r| r.midi.is_some()), "{:?}", r.iter().map(|r| r.db).collect::<Vec<_>>());
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn reads_raw_float_stream_from_a_program() {
@@ -363,7 +424,7 @@ mod tests {
         }
         let mut c = std::process::Command::new("ffmpeg");
         c.args(["-loglevel", "error", "-re", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-f", "f32le", "-ar", "16000", "-ac", "1", "-"]);
-        let mic = Mic::start_with(c, "ffmpeg").unwrap();
+        let mic = Mic::start_with(c, "ffmpeg", Arc::new(MicSettings::default())).unwrap();
         let mut got = vec![];
         let t0 = Instant::now();
         while t0.elapsed().as_secs_f32() < 2.5 {

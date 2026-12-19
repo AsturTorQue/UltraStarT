@@ -36,6 +36,8 @@ mod singers;
 mod game;
 mod look;
 mod kiosk;
+mod stats;
+mod party;
 pub(crate) use extras::MidiImport;
 mod home;
 mod listen;
@@ -82,6 +84,50 @@ fn fmt_time(t: f64) -> String {
     let m = (t / 60.0) as u32;
     let s = t - m as f64 * 60.0;
     format!("{:02}:{:05.2}", m, s)
+}
+
+/// How far the notes from `beat` on can really move by `d` beats: forward always; back only
+/// until, for each singer, the first of them touches the end of the note before (or beat 0).
+fn ripple_limit(notes: &[Note], beat: i32, d: i32) -> i32 {
+    if d >= 0 {
+        return if notes.iter().any(|n| n.start >= beat) { d } else { 0 };
+    }
+    let mut d = d;
+    let mut any = false;
+    for p in 0..=1u8 {
+        let Some(first) = notes.iter().filter(|n| n.player == p && n.start >= beat).map(|n| n.start).min() else { continue };
+        any = true;
+        let before = notes.iter().filter(|n| n.player == p && n.start < beat).map(|n| n.end()).max().unwrap_or(0);
+        d = d.max((before - first).min(0));
+    }
+    if any { d } else { 0 }
+}
+
+#[cfg(test)]
+mod ripple_tests {
+    use super::*;
+
+    fn note(start: i32, len: i32) -> Note {
+        Note { start, len, pitch: 0, text: "la".into(), kind: NoteKind::Normal, line_break_after: false, player: 0 }
+    }
+
+    #[test]
+    fn the_strip_stretches_and_cuts_without_overlapping() {
+        let notes = vec![note(0, 4), note(10, 2), note(14, 2)];
+        // stretch: always
+        assert_eq!(ripple_limit(&notes, 10, 5), 5);
+        // cut: only down to the end of the note before (4), so at most 6 back
+        assert_eq!(ripple_limit(&notes, 10, -3), -3);
+        assert_eq!(ripple_limit(&notes, 10, -20), -6);
+        // already touching: it cannot go back
+        let tight = vec![note(0, 10), note(10, 2)];
+        assert_eq!(ripple_limit(&tight, 10, -1), 0);
+        // nothing after that point
+        assert_eq!(ripple_limit(&notes, 50, 2), 0);
+        // from the first note: down to beat 0
+        assert_eq!(ripple_limit(&notes, 0, -3), 0);
+        assert_eq!(ripple_limit(&[note(5, 2)], 0, -9), -5);
+    }
 }
 
 // ---------------------------------------------------------------- state
@@ -179,6 +225,8 @@ pub struct App {
     ghost: Option<ghost::Ghost>,
     /// height of the lyrics text box in step 3 (it scrolls inside)
     lyrics_box_h: f32,
+    /// words glued after a «~» (note index, separate it?), see song::glued_after_hold
+    glue_ticks: Vec<(usize, bool)>,
     /// size of the lyrics written over the notes in the map
     map_text_size: f32,
     show_log: bool,
@@ -243,6 +291,8 @@ pub struct App {
     game: game::GameState,
     /// audio inputs last seen
     mic_inputs: Vec<crate::mic::InputDevice>,
+    /// a microphone being tried in the players window
+    mic_test: Option<singers::MicTest>,
     /// simple interface: only the essential buttons
     simple: bool,
     /// notes marked «it's fine» so they're no longer flagged for review
@@ -380,6 +430,7 @@ impl App {
             replace: None,
             ghost: None,
             lyrics_box_h: 220.0,
+            glue_ticks: vec![],
             map_text_size: config.get_f32("tamano_letra_mapa", 12.0).clamp(8.0, 28.0),
             show_log: false,
             th,
@@ -447,11 +498,19 @@ impl App {
                 difficulty: game::Difficulty::from_index(config.get_f32("dificultad_juego", 1.0) as usize),
                 tones: config.get("tonos_juego") == Some("1"),
                 from_start: config.get("juego_desde_inicio") == Some("1"),
+                short: config.get("juego_cortas") == Some("1"),
+                duel: config.get("juego_duelo") == Some("1"),
+                volume: config.get_f32("volumen_juego", 0.8).clamp(0.0, 1.0),
                 kiosk: config.get("juego_kiosko") == Some("1"),
                 source: config.get("carpeta_juego").filter(|s| !s.is_empty()).map(PathBuf::from).filter(|p| p.is_dir()),
+                kv: kiosk::KioskView::from_config(&config),
+                stats: stats::Stats::load(),
+                party: party::Party::from_config(&config),
+                pad: if screenshot.is_none() { kiosk::PadState::start(&cc.egui_ctx) } else { Default::default() },
                 ..Default::default()
             },
             mic_inputs: vec![],
+            mic_test: None,
             simple: config.get("modo_interfaz") == Some("sencillo"),
             reviewed: Default::default(),
             mic_latency_ms: config.get_f32("retardo_micro", 120.0),
@@ -1150,8 +1209,13 @@ impl App {
         self.config.set("aspecto_canto", self.look.to_config());
         self.config.set("tonos_juego", if self.game.tones { "1" } else { "0" });
         self.config.set("juego_desde_inicio", if self.game.from_start { "1" } else { "0" });
+        self.config.set("juego_cortas", if self.game.short { "1" } else { "0" });
+        self.config.set("juego_duelo", if self.game.duel { "1" } else { "0" });
+        self.config.set("volumen_juego", format!("{:.2}", self.game.volume));
         self.config.set("juego_kiosko", if self.game.kiosk { "1" } else { "0" });
         self.config.set("carpeta_juego", self.game.source.as_ref().map(|p| p.display().to_string()).unwrap_or_default());
+        self.game.kv.to_config(&mut self.config);
+        self.game.party.to_config(&mut self.config);
         self.config.set("seguir_cursor", self.follow);
         self.config.set("modo_interfaz", if self.simple { "sencillo" } else { "avanzado" });
         tools::set_yt_auth(self.yt_auth.clone());
@@ -1653,6 +1717,37 @@ impl App {
         }
     }
 
+    /// Like cutting or stretching a film strip: every note from `beat` on (of every singer) moves
+    /// `d` beats, so a pause is made longer or shorter. Going back stops at the note before, so
+    /// nothing runs over it. Returns how far it really moved.
+    pub(super) fn ripple_from(&mut self, beat: i32, d: i32) -> i32 {
+        let d = ripple_limit(&self.song.notes, beat, d);
+        if d == 0 {
+            self.status = t("No se puede mover: no hay notas detrás o ya tocan con la de antes").into();
+            return 0;
+        }
+        self.push_undo();
+        let mut moved = 0;
+        for n in &mut self.song.notes {
+            if n.start >= beat {
+                n.start += d;
+                moved += 1;
+            }
+        }
+        self.resort_keep_selection();
+        self.dirty = true;
+        self.status = tf("{} notas movidas {} pulsos (desde aquí hasta el final)", &[moved.to_string(), format!("{d:+}")]);
+        d
+    }
+
+    /// Where the notes from the first selected one (or from the play position) on start.
+    pub(super) fn ripple_point(&self) -> i32 {
+        match self.selected.iter().map(|&i| self.song.notes[i].start).min() {
+            Some(b) => b,
+            None => self.song.sec_to_beat(self.player.position()).floor() as i32,
+        }
+    }
+
     fn resize_selected(&mut self, d: i32) {
         if self.selected.is_empty() {
             return;
@@ -1884,6 +1979,13 @@ impl App {
             if pressed(Key::A) {
                 self.selected = (0..self.song.notes.len()).filter(|&i| self.song.notes[i].player == self.active_player).collect();
             }
+            // Ctrl + ← / →: this note and all the ones after it (a pause shorter / longer)
+            for (k, d) in [(Key::ArrowLeft, -1), (Key::ArrowRight, 1)] {
+                if pressed(k) && self.screen == Screen::Editor && !self.preview {
+                    let from = self.ripple_point();
+                    self.ripple_from(from, if shift { d * 4 } else { d });
+                }
+            }
             return;
         }
         if pressed(Key::Delete) || pressed(Key::Backspace) {
@@ -2021,6 +2123,11 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// Game controllers act as keys.
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.pad_input(ctx, raw_input);
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ui_zoom_tick(ctx);
         self.poll_job();

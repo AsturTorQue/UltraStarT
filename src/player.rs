@@ -4,7 +4,19 @@
 #[cfg(target_os = "linux")]
 use crate::i18n::{t, tf};
 
+use std::sync::atomic::{AtomicU32, Ordering as VolOrdering};
 use std::time::Instant;
+
+/// Volume of everything that sounds (1 = as it is), changed live while playing.
+static VOLUME: AtomicU32 = AtomicU32::new(0x3f80_0000); // 1.0
+
+pub fn set_volume(v: f32) {
+    VOLUME.store(v.clamp(0.0, 1.0).to_bits(), VolOrdering::Relaxed);
+}
+
+pub fn volume() -> f32 {
+    f32::from_bits(VOLUME.load(VolOrdering::Relaxed))
+}
 
 pub struct Player {
     pub playing: bool,
@@ -109,7 +121,9 @@ impl Player {
         #[cfg(target_os = "linux")]
         {
             let path = std::env::temp_dir().join("ultrastar_creador_play.wav");
-            if let Err(e) = crate::audio::write_wav_ch(&path, &samples[start * ch as usize..], sr, ch) {
+            let vol = volume();
+            let part: Vec<f32> = samples[start * ch as usize..].iter().map(|x| x * vol).collect();
+            if let Err(e) = crate::audio::write_wav_ch(&path, &part, sr, ch) {
                 self.last_error = Some(tf("No se pudo preparar el audio: {}", &[(e).to_string()]));
                 return;
             }
@@ -202,7 +216,7 @@ impl Player {
                         }
                     }
                 });
-                let first_bytes: Vec<u8> = first.iter().flat_map(|v| v.to_le_bytes()).collect();
+                let first_bytes: Vec<u8> = first.iter().flat_map(|v| (v * volume()).to_le_bytes()).collect();
                 let stop3 = stop.clone();
                 std::thread::spawn(move || {
                     if stdin.write_all(&first_bytes).is_err() {
@@ -212,7 +226,8 @@ impl Player {
                         if stop3.load(Ordering::Relaxed) {
                             return;
                         }
-                        let bytes: Vec<u8> = block.iter().flat_map(|v| v.to_le_bytes()).collect();
+                        let vol = volume();
+                        let bytes: Vec<u8> = block.iter().flat_map(|v| (v * vol).to_le_bytes()).collect();
                         if stdin.write_all(&bytes).is_err() {
                             return;
                         }
@@ -395,8 +410,10 @@ mod native {
                     &config,
                     move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
                         let mut st = s2.lock().unwrap();
+                        let vol = super::volume();
                         for frame in data.chunks_mut(ch) {
-                            let v = next(&mut st);
+                            let (l, r) = next(&mut st);
+                            let v = (l * vol, r * vol);
                             put(frame, v, |x| x);
                         }
                     },
@@ -407,8 +424,10 @@ mod native {
                     &config,
                     move |data: &mut [i16], _: &cpal::OutputCallbackInfo| {
                         let mut st = s2.lock().unwrap();
+                        let vol = super::volume();
                         for frame in data.chunks_mut(ch) {
-                            let v = next(&mut st);
+                            let (l, r) = next(&mut st);
+                            let v = (l * vol, r * vol);
                             put(frame, v, |x| (x.clamp(-1.0, 1.0) * 32767.0) as i16);
                         }
                     },
@@ -419,8 +438,10 @@ mod native {
                     &config,
                     move |data: &mut [u16], _: &cpal::OutputCallbackInfo| {
                         let mut st = s2.lock().unwrap();
+                        let vol = super::volume();
                         for frame in data.chunks_mut(ch) {
-                            let v = next(&mut st);
+                            let (l, r) = next(&mut st);
+                            let v = (l * vol, r * vol);
                             put(frame, v, |x| ((x.clamp(-1.0, 1.0) * 32767.0) as i32 + 32768) as u16);
                         }
                     },

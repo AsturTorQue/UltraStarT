@@ -25,6 +25,10 @@ pub(super) enum Phase {
 pub(super) struct Round {
     pub title: String,
     pub scores: Vec<(String, Color32, u32)>,
+    /// in a party: the points of each team (team, points)
+    pub teams: Vec<(usize, u32)>,
+    /// who beat the song's record, if someone did
+    pub record: Option<String>,
 }
 
 /// How strict the game is: how far from the note still counts, and how much of each note
@@ -94,6 +98,20 @@ pub(super) struct GameState {
     pub tones: bool,
     /// start each song from the beginning of the audio instead of just before the singing
     pub from_start: bool,
+    /// «Canciones cortas»: only the chorus (the medley, or about SHORT_S seconds) of each song
+    pub short: bool,
+    /// who asked for each song of the list (its .txt → name), for «Le toca a Marta»
+    pub requests: std::collections::HashMap<PathBuf, String>,
+    /// the name typed in the kiosk for the next songs added to the list
+    pub requester: String,
+    /// when the song being sung started: «Le toca a…» shows for a few seconds
+    pub turn_at: Option<std::time::Instant>,
+    /// «Duelo»: two players face to face, one lane each and a live scoreboard
+    pub duel: bool,
+    /// while singing a short song: the beats it goes from and to
+    pub window: Option<(i32, i32)>,
+    /// how loud the songs sound in the game (0 … 1)
+    pub volume: f32,
     /// where the songs to choose from come from (None = the app's own library)
     pub source: Option<PathBuf>,
     /// songs found in `source`
@@ -110,11 +128,23 @@ pub(super) struct GameState {
     pub clip: Clip,
     /// full-screen song grid («modo kiosko»)
     pub kiosk: bool,
+    /// «Solo escuchar»: the list plays like a music player, with lyrics and video but no
+    /// microphones, beeps or scores, one song after the other
+    pub listen: bool,
     pub kv: super::kiosk::KioskView,
+    /// times sung and records
+    pub stats: super::stats::Stats,
+    /// teams and rounds
+    pub party: super::party::Party,
+    /// game controllers
+    pub pad: super::kiosk::PadState,
 }
 
 /// How long the little listen of a song lasts.
 const CLIP_S: f64 = 10.0;
+
+/// The kiosk button's pink (the same in every theme, so it always stands out).
+const KIOSK_PINK: Color32 = Color32::from_rgb(232, 62, 140);
 
 /// A piece of a song ready to play.
 pub(super) struct ClipData {
@@ -213,6 +243,32 @@ impl Clip {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
     }
+}
+
+/// How long a short song lasts, more or less (it ends with its phrase).
+const SHORT_S: f64 = 40.0;
+
+/// The part of a song sung in «Canciones cortas» (in beats, from the first note to the end of
+/// the last): its medley if it has one, else whole phrases for about SHORT_S seconds from where
+/// its listen starts (usually the chorus).
+pub(super) fn short_window(song: &crate::song::Song, dur: f64) -> Option<(i32, i32)> {
+    if let (Some(a), Some(b)) = (song.medley_start, song.medley_end) {
+        if b > a {
+            return Some((a, b));
+        }
+    }
+    let lines = song.lines(0);
+    let from = clip_start(song, dur) - 0.6;
+    let first = lines.iter().position(|l| song.beat_to_sec(song.notes[l[0]].start as f64) >= from).unwrap_or(0);
+    let start = song.notes[*lines.get(first)?.first()?].start;
+    let mut end = start;
+    for l in &lines[first..] {
+        end = l.iter().map(|&i| song.notes[i].end()).max().unwrap_or(end);
+        if song.beat_to_sec(end as f64) - song.beat_to_sec(start as f64) >= SHORT_S {
+            break;
+        }
+    }
+    Some((start, end))
 }
 
 /// Where a song's listen starts: its #PREVIEWSTART, else its medley (usually the chorus),
@@ -323,6 +379,9 @@ impl App {
             return;
         };
         self.game.clip.stop();
+        if self.game.party.active {
+            self.party_set_turn(i);
+        }
         self.game.current = i;
         self.game.phase = Phase::Loading;
         self.preview = false;
@@ -332,12 +391,17 @@ impl App {
 
     /// Called every frame: start the song when it's loaded, notice when it has finished.
     pub(super) fn game_tick(&mut self, ctx: &egui::Context) {
+        // the game's volume only applies on the game's screens; the editor sounds as it is
+        crate::player::set_volume(if self.screen == Screen::Game { self.game.volume } else { 1.0 });
         if self.screen != Screen::Game {
             // left the game screen: the song being listened to stops
-            if self.game.clip.txt.is_some() {
+            if self.game.clip.txt.is_some() || self.game.clip.player.playing {
                 self.game.clip.stop();
             }
             return;
+        }
+        if self.game.phase == Phase::Setup && self.game.party.active {
+            self.party_end();
         }
         match self.game.phase {
             Phase::Loading => {
@@ -355,7 +419,8 @@ impl App {
                     }
                     return;
                 }
-                if !self.singing() {
+                // listening only: no microphones; singing: switch them on
+                if self.singing() == self.game.listen {
                     self.toggle_mic();
                 }
                 for s in &mut self.singers {
@@ -363,7 +428,13 @@ impl App {
                 }
                 self.player.seek_paused(self.song.start.max(0.0));
                 self.game.phase = Phase::Playing;
-                if self.game.from_start {
+                self.game.turn_at = Some(std::time::Instant::now());
+                // a short song: from a little before its chorus
+                self.game.window = if self.game.short { short_window(&self.song, self.duration()) } else { None };
+                if let Some((a, _)) = self.game.window {
+                    self.player.seek_paused((self.song.beat_to_sec(a as f64) - 3.0).max(0.0));
+                    self.toggle_play();
+                } else if self.game.from_start || self.game.listen {
                     // from the very beginning of the audio (or its #START): play first, so the
                     // full-screen view doesn't jump to the first phrase
                     self.toggle_play();
@@ -371,17 +442,46 @@ impl App {
                 self.enter_preview(ctx);
             }
             Phase::Playing => {
-                let end = if self.song.end > 0.0 { self.song.end / 1000.0 } else { self.duration() };
+                let mut end = if self.song.end > 0.0 { self.song.end / 1000.0 } else { self.duration() };
+                if let Some((_, b)) = self.game.window {
+                    // a short song stops a moment after its last phrase
+                    end = end.min(self.song.beat_to_sec(b as f64) + 1.5);
+                    if self.player.playing && self.player.position() >= end {
+                        self.player.pause();
+                    }
+                }
                 let finished = !self.player.playing && self.player.position() >= end - 0.3;
                 if finished && self.preview {
                     self.exit_preview(ctx);
                 }
+                if !self.preview && self.game.listen {
+                    // listening: on to the next song; Esc (or the end of the list) goes back
+                    self.player.stop();
+                    let next = self.game.current + 1;
+                    if finished && next < self.game.playlist.len() {
+                        self.game_load(next);
+                    } else {
+                        self.game.listen = false;
+                        self.game.phase = Phase::Setup;
+                    }
+                    return;
+                }
                 if !self.preview {
                     // the song ended, or Esc was pressed
+                    let pos = self.player.position();
                     self.player.stop();
-                    let scores = self.singers.iter().enumerate().map(|(k, s)| (s.name.clone(), s.col(), self.score_of(k).unwrap_or(0))).collect();
+                    let scores: Vec<(String, Color32, u32)> = self.singers.iter().enumerate().map(|(k, s)| (s.name.clone(), s.col(), self.score_of(k).unwrap_or(0))).collect();
                     let title = format!("{} — {}", self.song.artist, self.song.title);
-                    self.game.rounds.push(Round { title, scores });
+                    // it counts as sung from half the song on
+                    let mut record = None;
+                    if pos >= end * 0.5 {
+                        let named: Vec<(String, u32)> = scores.iter().map(|(n, _, p)| (n.clone(), *p)).collect();
+                        if self.game.stats.record(&self.song.artist, &self.song.title, &named, self.game.difficulty.index()) {
+                            record = named.iter().max_by_key(|x| x.1).map(|x| x.0.clone());
+                        }
+                    }
+                    let teams = if self.game.party.active { self.party_round_points(&scores) } else { vec![] };
+                    self.game.rounds.push(Round { title, scores, teams, record });
                     self.game.phase = Phase::Results;
                 }
             }
@@ -391,18 +491,40 @@ impl App {
 
     pub(super) fn game_screen(&mut self, ctx: &egui::Context) {
         self.game.clip.tick(ctx);
+        let mut old_style = None;
         if self.game.kiosk {
             self.kiosk_keep_fullscreen(ctx);
             if self.game.phase == Phase::Setup {
                 self.kiosk_screen(ctx);
                 return;
             }
+            // the results look like the kiosk too: dark and big
+            old_style = Some(ctx.style());
+            self.kiosk_style(ctx);
         }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(self.th.bg).inner_margin(24.0)).show(ctx, |ui| {
+        let bg = if old_style.is_some() { Color32::from_rgb(13, 11, 22) } else { self.th.bg };
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(bg).inner_margin(24.0)).show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(t("🎮 Modo Juego")).size(28.0).strong().color(self.th.accent));
-                ui.add_space(12.0);
-                ui.label(RichText::new(t("Elige canciones y jugadores, y a cantar. Cada canción se canta a pantalla completa con los micrófonos encendidos.")).color(self.th.dim));
+                let room = if self.game.phase == Phase::Setup && !self.game.kiosk { 500.0 } else { 0.0 };
+                ui.vertical(|ui| {
+                    ui.set_max_width(ui.available_width() - room);
+                    ui.label(RichText::new(t("🎮 Modo Juego")).size(28.0).strong().color(self.th.accent));
+                    ui.label(RichText::new(t("Elige canciones y jugadores, y a cantar. Cada canción se canta a pantalla completa con los micrófonos encendidos.")).color(self.th.dim));
+                });
+                // the kiosk, big and pink so nobody misses it
+                if self.game.phase == Phase::Setup && !self.game.kiosk {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let b = egui::Button::new(RichText::new(t("🖼 Modo kiosko")).size(24.0).strong().color(Color32::WHITE))
+                            .fill(KIOSK_PINK)
+                            .stroke(egui::Stroke::new(2.0_f32, Color32::from_rgb(255, 170, 205)))
+                            .corner_radius(16.0)
+                            .min_size(Vec2::new(250.0, 62.0));
+                        if ui.add(b).on_hover_text(t("Pantalla completa con las canciones en una rejilla de portadas, como una máquina de karaoke")).clicked() {
+                            self.set_kiosk(ui.ctx(), true);
+                        }
+                        ui.label(RichText::new(t("Pantalla completa con portadas, ideal para fiestas")).color(self.th.dim));
+                    });
+                }
             });
             ui.add_space(10.0);
             match self.game.phase {
@@ -412,6 +534,10 @@ impl App {
                         ui.add(egui::Spinner::new());
                         ui.label(RichText::new(tf("Preparando «{}»…", std::slice::from_ref(&self.song.title))).size(18.0));
                     });
+                    if let Some(who) = self.requested_by(self.game.current).map(str::to_string) {
+                        ui.add_space(20.0);
+                        ui.label(RichText::new(tf("🎤 ¡Le toca a {}!", &[who])).size(44.0).strong().color(GOLD));
+                    }
                     if ui.button(t("Cancelar")).clicked() {
                         self.player.stop();
                         self.game.phase = Phase::Setup;
@@ -420,6 +546,10 @@ impl App {
                 Phase::Setup => self.game_setup(ui),
             }
         });
+        if let Some(s) = old_style {
+            ctx.set_style(s);
+            return;
+        }
         if self.game.show_look && self.game.phase == Phase::Setup {
             let mut open = true;
             egui::Window::new(t("🎨 Aspecto de la pantalla"))
@@ -505,6 +635,9 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(format!("{}.", k + 1)).color(dim));
                     ui.label(format!("{} — {}", e.artist, e.title));
+                    if let Some(who) = self.game.requests.get(&e.txt).filter(|s| !s.trim().is_empty()) {
+                        ui.label(RichText::new(tf("pide {}", std::slice::from_ref(who))).color(GOLD));
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.small_button("✖").clicked() {
                             action = Some((k, 0));
@@ -521,7 +654,8 @@ impl App {
         });
         match action {
             Some((k, 0)) => {
-                self.game.playlist.remove(k);
+                let e = self.game.playlist.remove(k);
+                self.game.requests.remove(&e.txt);
             }
             Some((k, d)) => self.game.playlist.swap(k, (k as i32 + d) as usize),
             None => {}
@@ -540,13 +674,45 @@ impl App {
                 }
                 if ui.small_button(t("Vaciar")).clicked() {
                     self.game.playlist.clear();
+                    self.game.requests.clear();
                 }
             });
         }
     }
 
+    /// Who asked for song number `i` of the list, if somebody did.
+    pub(super) fn requested_by(&self, i: usize) -> Option<&str> {
+        let e = self.game.playlist.get(i)?;
+        self.game.requests.get(&e.txt).map(|s| s.as_str()).filter(|s| !s.trim().is_empty())
+    }
+
+    /// A duel is on: two players singing in the game.
+    pub(super) fn duel_on(&self) -> bool {
+        self.game.duel && self.in_game() && self.players() == 2
+    }
+
     /// How many players, their names and colours, shared notes or one lane each.
     pub(super) fn game_players_ui(&mut self, ui: &mut egui::Ui) {
+        if ui
+            .checkbox(&mut self.game.duel, t("🔥 Duelo: dos jugadores cara a cara"))
+            .on_hover_text(t("Cada uno en su fila de notas y un marcador en directo arriba que se inclina hacia el que va ganando"))
+            .changed()
+        {
+            if self.game.duel && self.singers.len() != 2 {
+                while self.singers.len() < 2 {
+                    let s = singers::next_singer(&self.singers, "");
+                    self.singers.push(s);
+                }
+                self.singers.truncate(2);
+                if self.singing() {
+                    self.toggle_mic();
+                }
+            }
+            self.save_config();
+        }
+        if self.game.duel && self.singers.len() != 2 {
+            ui.label(RichText::new(t("El duelo es para dos jugadores: elige 2.")).small().color(GOLD));
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label(t("Número de jugadores"));
             for n in 1..=singers::MAX_SINGERS {
@@ -600,14 +766,47 @@ impl App {
         });
         ui.label(RichText::new(self.game.difficulty.hint()).small().color(dim));
         ui.add_space(4.0);
+        if ui
+            .checkbox(&mut self.game.short, t("⚡ Canciones cortas: solo el estribillo"))
+            .on_hover_text(t("Cada canción dura unos 40 segundos: su medley si lo tiene, o las frases desde el estribillo. Para rondas rápidas en fiestas."))
+            .changed()
+        {
+            self.save_config();
+        }
         if ui.checkbox(&mut self.game.tones, t("🎹 Que suene el pitido de las notas")).on_hover_text(t("Un tono que marca la nota que toca cantar, como guía. Apágalo para jugar solo con la canción.")).changed() {
             self.save_config();
         }
+        self.game_volume_ui(ui);
         ui.horizontal_wrapped(|ui| {
             ui.label(t("Empezar"));
             let a = ui.selectable_value(&mut self.game.from_start, false, t("Justo antes de cantar")).on_hover_text(t("Se salta la introducción: arranca dos segundos antes de la primera frase"));
             let b = ui.selectable_value(&mut self.game.from_start, true, t("Desde el principio")).on_hover_text(t("Suena la canción entera, con su introducción"));
             if a.changed() || b.changed() {
+                self.save_config();
+            }
+        });
+    }
+
+    /// «🔊 Volumen»: a slider and quick − / + buttons for how loud the songs sound.
+    pub(super) fn game_volume_ui(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            let mut changed = false;
+            ui.label(t("🔊 Volumen"));
+            if ui.button("−").on_hover_text(t("Más bajo")).clicked() {
+                self.game.volume = (self.game.volume - 0.1).max(0.0);
+                changed = true;
+            }
+            let mut pct = (self.game.volume * 100.0).round();
+            if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).suffix(" %").step_by(5.0)).changed() {
+                self.game.volume = pct / 100.0;
+                changed = true;
+            }
+            if ui.button("+").on_hover_text(t("Más alto")).clicked() {
+                self.game.volume = (self.game.volume + 0.1).min(1.0);
+                changed = true;
+            }
+            if changed {
+                self.game.volume = (self.game.volume * 20.0).round() / 20.0;
                 self.save_config();
             }
         });
@@ -636,6 +835,14 @@ impl App {
 
     /// Start singing the list from its first song.
     pub(super) fn game_start(&mut self) {
+        self.game.listen = false;
+        self.game.rounds.clear();
+        self.game_load(0);
+    }
+
+    /// Play the list just to listen: lyrics and video, no microphones and no scores.
+    pub(super) fn game_listen(&mut self) {
+        self.game.listen = true;
         self.game.rounds.clear();
         self.game_load(0);
     }
@@ -659,9 +866,6 @@ impl App {
                         }
                         if ui.button(t("🎲 3 al azar")).on_hover_text(t("Añade tres canciones de la biblioteca al azar")).clicked() {
                             self.game_random3(&list);
-                        }
-                        if ui.button(t("🖼 Modo kiosko")).on_hover_text(t("Pantalla completa con las canciones en una rejilla de portadas, como una máquina de karaoke")).clicked() {
-                            self.set_kiosk(ui.ctx(), true);
                         }
                     });
                     let shown = self.game_filtered(&list);
@@ -726,6 +930,13 @@ impl App {
                 {
                     self.game_start();
                 }
+                if ui
+                    .add_enabled(self.game_can_start(), egui::Button::new(RichText::new(t("🎵 Solo escuchar")).size(18.0)).min_size(Vec2::new(220.0, 36.0)))
+                    .on_hover_text(t("Modo reproducción: suena la lista entera con su letra y su vídeo, una canción tras otra, sin micrófonos ni puntos. Esc para parar."))
+                    .clicked()
+                {
+                    self.game_listen();
+                }
                 ui.label(RichText::new(t("Durante la canción: Espacio pausa, Esc termina la canción y enseña la puntuación.")).small().color(dim));
             }
         });
@@ -737,10 +948,35 @@ impl App {
             self.game.phase = Phase::Setup;
             return;
         }
-        let dim = self.th.dim;
+        let dim = if self.game.kiosk { Color32::from_gray(160) } else { self.th.dim };
         let next = self.game.current + 1;
+        // Enter (or A on a game controller): the next song, or back to choosing at the end
+        if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.busy() {
+            if next < self.game.playlist.len() {
+                self.game_load(next);
+            } else {
+                self.game.phase = Phase::Setup;
+            }
+            return;
+        }
+        if self.game.party.active {
+            self.party_results(ui);
+        }
         if let Some(r) = self.game.rounds.last() {
             ui.label(RichText::new(&r.title).size(22.0).strong());
+            // a duel: who won
+            if self.game.duel && r.scores.len() == 2 {
+                let (a, b) = (&r.scores[0], &r.scores[1]);
+                let (txt, col) = match a.2.cmp(&b.2) {
+                    std::cmp::Ordering::Greater => (tf("👑 ¡Gana el duelo {}!", std::slice::from_ref(&a.0)), a.1),
+                    std::cmp::Ordering::Less => (tf("👑 ¡Gana el duelo {}!", std::slice::from_ref(&b.0)), b.1),
+                    std::cmp::Ordering::Equal => (t("¡Empate en el duelo!").to_string(), GOLD),
+                };
+                ui.label(RichText::new(txt).size(30.0).strong().color(col));
+            }
+            if let Some(who) = &r.record {
+                ui.label(RichText::new(tf("🏆 ¡Nuevo récord de esta canción: {}!", std::slice::from_ref(who))).size(22.0).strong().color(GOLD));
+            }
             ui.label(RichText::new(tf("Dificultad: {}", &[self.game.difficulty.label().to_string()])).color(dim));
             ui.add_space(6.0);
             let mut sc = r.scores.clone();
@@ -775,20 +1011,24 @@ impl App {
         ui.add_space(14.0);
         ui.horizontal_wrapped(|ui| {
             if let Some(e) = self.game.playlist.get(next).cloned() {
+                let label = match self.requested_by(next) {
+                    Some(who) => tf("▶ Siguiente: {} — {} (le toca a {})", &[e.artist, e.title, who.to_string()]),
+                    None => tf("▶ Siguiente: {} — {}", &[e.artist, e.title]),
+                };
                 if ui
-                    .add(egui::Button::new(RichText::new(tf("▶ Siguiente: {} — {}", &[e.artist, e.title])).size(18.0).strong()).fill(self.th.accent.linear_multiply(0.7)))
+                    .add(egui::Button::new(RichText::new(label).size(18.0).strong()).fill(self.th.accent.linear_multiply(0.7)))
                     .clicked()
                 {
                     self.game_load(next);
                 }
             } else {
-                ui.label(RichText::new(t("✔ ¡Fin de la lista!")).size(18.0).color(GOLD));
+                ui.label(RichText::new(t("✔ ¡Fin de la lista!")).size(18.0).color(GOLD)).on_hover_text(t("Enter: volver a elegir canciones"));
             }
             if ui.button(t("↻ Repetir esta canción")).clicked() {
                 let cur = self.game.current;
                 self.game_load(cur);
             }
-            if ui.button(t("Volver a elegir canciones")).on_hover_text(t("También con la tecla Esc")).clicked() {
+            if ui.button(t("Volver a elegir canciones")).on_hover_text(t("También con la tecla Esc (o B en el mando)")).clicked() {
                 self.game.phase = Phase::Setup;
             }
         });
@@ -807,6 +1047,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_short_song_is_its_medley_or_some_phrases_from_the_chorus() {
+        // 30 phrases of 4 s each (BPM 120: a beat is 1/8 s), 2 s apart
+        let mut txt = String::from("#TITLE:T\n#ARTIST:A\n#MP3:a.mp3\n#BPM:120\n#GAP:0\n");
+        for k in 0..30 {
+            txt.push_str(&format!(": {} 32 0 la\n- {}\n", k * 48, k * 48 + 40));
+        }
+        txt.push_str("E\n");
+        let mut song = crate::song::Song::from_txt(&txt).unwrap();
+        let dur = 30.0 * 6.0;
+        let (a, b) = short_window(&song, dur).unwrap();
+        // from the first phrase after a third of the song, whole phrases for about 40 s
+        assert_eq!(a, 10 * 48);
+        let secs = song.beat_to_sec(b as f64) - song.beat_to_sec(a as f64);
+        assert!((SHORT_S..SHORT_S + 6.0).contains(&secs), "{secs}");
+        assert!(song.notes.iter().any(|n| n.end() == b));
+        // with a medley, the medley
+        song.medley_start = Some(96);
+        song.medley_end = Some(300);
+        assert_eq!(short_window(&song, dur), Some((96, 300)));
+    }
+
+    #[test]
     fn a_song_listen_starts_where_the_song_says() {
         let dir = std::env::temp_dir().join(format!("ust_clip_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -816,6 +1078,11 @@ mod tests {
         crate::audio::write_wav(&dir.join("a.wav"), &buf, sr as u32).unwrap();
         let txt = dir.join("s.txt");
         std::fs::write(&txt, "#TITLE:T\n#ARTIST:A\n#MP3:a.wav\n#BPM:120\n#GAP:0\n#PREVIEWSTART:30\n: 0 4 0 la\nE\n").unwrap();
+        // a short song: whole phrases from the chorus, about SHORT_S seconds
+        let (text, _) = crate::textenc::read(&txt).unwrap();
+        let song = crate::song::Song::from_txt(&text).unwrap();
+        let (a, b) = short_window(&song, 60.0).unwrap();
+        assert!(a < b && song.notes.iter().any(|n| n.start == a) && song.notes.iter().any(|n| n.end() == b));
         let c = clip_of(&txt).unwrap();
         let (clip, got_sr) = (c.buf, c.sr);
         assert!((c.start - 30.0).abs() < 0.01);

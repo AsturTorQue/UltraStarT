@@ -358,7 +358,7 @@ impl App {
         }
         // in the game the note tones are optional and there is never a click
         let (vol_notes, vol_click) = if self.in_game() {
-            (if self.game.tones { self.vol_notes.max(0.25) } else { 0.0 }, 0.0)
+            (if self.game.tones && !self.game.listen { self.vol_notes.max(0.25) } else { 0.0 }, 0.0)
         } else {
             (self.vol_notes, self.vol_click)
         };

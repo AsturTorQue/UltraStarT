@@ -720,6 +720,63 @@ pub fn syllables_from_hyphenated(text: &str) -> Vec<Vec<String>> {
     lines
 }
 
+/// Some files glue the word after a held note «~» to the word before it (« so», «~», «numb»
+/// is read «sonumb»). Returns, for each such note, its index and the two pieces («so», «numb»),
+/// so the person can choose which ones really are two words (and not «On~ly»).
+pub fn glued_after_hold(song: &Song, player: u8) -> Vec<(usize, String, String)> {
+    let mut out = vec![];
+    for line in song.lines(player) {
+        for (k, &i) in line.iter().enumerate() {
+            let t = &song.notes[i].text;
+            if k == 0 || t.trim() == "~" || t.trim().is_empty() || t.starts_with(' ') {
+                continue;
+            }
+            // just after one or more «~», and the syllable before them doesn't end its word
+            let mut j = k;
+            while j > 0 && song.notes[line[j - 1]].text.trim() == "~" {
+                j -= 1;
+            }
+            if j == k || j == 0 || song.notes[line[j - 1]].text.ends_with(' ') || song.notes[line[k - 1]].text.ends_with(' ') {
+                continue;
+            }
+            // the word before: its syllables back to the one that starts it
+            let mut word = String::new();
+            let mut m = j;
+            while m > 0 {
+                let s = &song.notes[line[m - 1]].text;
+                if s.trim() != "~" {
+                    if s.ends_with(' ') {
+                        break;
+                    }
+                    word.insert_str(0, s.trim());
+                    // stop at the start of the word, or where another «~» glued it on
+                    if s.starts_with(' ') || (m >= 2 && song.notes[line[m - 2]].text.trim() == "~") {
+                        break;
+                    }
+                }
+                m -= 1;
+            }
+            // and the word after, up to its end
+            let mut next = String::new();
+            for &n in &line[k..] {
+                let s = &song.notes[n].text;
+                if s.trim() == "~" {
+                    break;
+                }
+                if !next.is_empty() && s.starts_with(' ') {
+                    break;
+                }
+                next.push_str(s.trim());
+                if s.ends_with(' ') {
+                    break;
+                }
+            }
+            out.push((i, word, next));
+        }
+    }
+    out
+}
+
 /// Rebuild hyphenated lyrics from the notes' texts.
 pub fn lyrics_from_notes(song: &Song, player: u8) -> String {
     let mut out = String::new();
@@ -750,6 +807,17 @@ pub fn lyrics_from_notes(song: &Song, player: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_glued_after_a_hold_are_found() {
+        let txt = "#TITLE:a\n#ARTIST:b\n#BPM:300\n#GAP:0\n: 0 2 0 Where\n: 2 2 0  be\n: 4 2 0 come\n: 6 2 0  so\n: 8 2 0 ~\n: 10 2 0 numb\n: 12 2 0 ~\n- 14\n: 16 2 0 On\n: 18 2 0 ~\n: 20 2 0 ly\n: 22 2 0  you\n: 24 2 0 ~\n: 26 2 0  know\nE\n";
+        let s = Song::from_txt(txt).unwrap();
+        let g = glued_after_hold(&s, 0);
+        let pairs: Vec<(&str, &str)> = g.iter().map(|(_, a, b)| (a.as_str(), b.as_str())).collect();
+        // «you ~ know» already has its space; «be-come» has no «~» in between
+        assert_eq!(pairs, vec![("so", "numb"), ("On", "ly")]);
+        assert_eq!(s.notes[g[0].0].text, "numb");
+    }
     #[test]
     fn start_and_end_roundtrip() {
         let txt = "#TITLE:a\n#ARTIST:b\n#MP3:x.mp3\n#START:12,5\n#END:95000\n#BPM:300\n#GAP:15000\n: 0 4 5 la\nE\n";

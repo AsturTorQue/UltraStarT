@@ -44,6 +44,45 @@ pub(super) fn card<R>(ui: &mut egui::Ui, title: &str, hint: Option<&str>, dim: C
 }
 
 impl App {
+    /// Some files glue the word after a held note «~» to the one before («so~numb» reads
+    /// «sonumb»): list them so the person ticks which are two words, and separate those.
+    fn glued_words_ui(&mut self, ui: &mut egui::Ui) {
+        let glued = song::glued_after_hold(&self.song, self.active_player);
+        if glued.is_empty() {
+            return;
+        }
+        // keep the ticks while the list stays the same
+        if self.glue_ticks.len() != glued.len() || self.glue_ticks.iter().zip(&glued).any(|(a, b)| a.0 != b.0) {
+            self.glue_ticks = glued.iter().map(|g| (g.0, true)).collect();
+        }
+        egui::CollapsingHeader::new(RichText::new(tf("{} palabras pegadas tras una nota «~»", &[glued.len().to_string()])).color(GOLD))
+            .id_salt("glued_words")
+            .default_open(true)
+            .show(ui, |ui| {
+                let (_, a, b) = &glued[0];
+                ui.label(RichText::new(tf("En el archivo, después de una nota alargada «~» la palabra siguiente no lleva espacio («{} ~ {}»). En el karaoke ya se ven separadas, como en UltraStar, pero en el texto de la letra y en otros programas salen juntas («{}»). Para arreglar el archivo, deja marcadas las que son dos palabras distintas (desmarca las que son una sola, como «On ~ ly») y pulsa separar.", &[a.clone(), b.clone(), format!("{a}{b}")])).small().color(self.th.dim));
+                ui.horizontal_wrapped(|ui| {
+                    for (k, (_, a, b)) in glued.iter().enumerate() {
+                        ui.checkbox(&mut self.glue_ticks[k].1, format!("{a} ~ {b}"));
+                    }
+                });
+                let n = self.glue_ticks.iter().filter(|g| g.1).count();
+                if ui.add_enabled(n > 0, egui::Button::new(tf("✂ Separar las {} marcadas", &[n.to_string()]))).clicked() {
+                    self.push_undo();
+                    for &(i, on) in &self.glue_ticks {
+                        if on {
+                            if let Some(note) = self.song.notes.get_mut(i) {
+                                note.text.insert(0, ' ');
+                            }
+                        }
+                    }
+                    self.dirty = true;
+                    self.lyrics = song::lyrics_from_notes(&self.song, self.active_player);
+                    self.status = tf("{} palabras separadas", &[n.to_string()]);
+                }
+            });
+    }
+
     pub(super) fn top_bar(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("menu").show(ctx, |ui| {
             let r = ui.max_rect();
@@ -898,6 +937,7 @@ impl App {
                 let syl = self.tap_syllables().len();
                 let notes = self.player_note_indices().len();
                 ui.colored_label(if syl == notes { RAP } else { GOLD }, tf("{} sílabas · {} notas", &[(syl).to_string(), (notes).to_string()]));
+                self.glued_words_ui(ui);
                 ui.horizontal(|ui| {
                     ui.label(t("Sílabas en"));
                     let name = |l: SyllableLang| match l {

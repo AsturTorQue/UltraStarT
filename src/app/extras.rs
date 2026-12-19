@@ -40,6 +40,12 @@ pub(super) fn syllable_zoom(song: &crate::song::Song, n: &crate::song::Note, bea
 
 /// How long a syllable takes to go back to its normal size once its note has ended.
 const ZOOM_RELEASE_S: f32 = 0.18;
+/// how long «¡Le toca a…!» stays on the screen when a requested song starts (seconds)
+const TURN_S: f32 = 6.0;
+/// a pause this long (seconds) before a phrase gets a warning that the lyrics are coming
+const COUNTDOWN_PAUSE: f64 = 4.0;
+/// the last seconds of that pause show a 3-2-1 countdown
+const COUNTDOWN_S: f64 = 3.0;
 
 // ================================================================ MIDI
 
@@ -388,10 +394,30 @@ impl App {
                 p.rect_filled(bar, 3.0, Color32::from_white_alpha(40));
                 p.rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * (pos / dur).clamp(0.0, 1.0) as f32, 6.0)), 3.0, self.th.accent);
             }
+            // a request: «¡Le toca a Marta!» for the first seconds of the song
+            if self.in_game() {
+                let since = self.game.turn_at.map(|a| a.elapsed().as_secs_f32()).unwrap_or(99.0);
+                if let Some(who) = self.requested_by(self.game.current).filter(|_| since < TURN_S) {
+                    let fade = ((TURN_S - since) / 0.8).clamp(0.0, 1.0);
+                    let txt = tf("🎤 ¡Le toca a {}!", &[who.to_string()]);
+                    let at = Pos2::new(full.center().x, full.min.y + full.height() * 0.3);
+                    let font = FontId::proportional(64.0);
+                    let r = p.text(at, Align2::CENTER_CENTER, &txt, font.clone(), Color32::TRANSPARENT);
+                    p.rect_filled(r.expand2(Vec2::new(30.0, 14.0)), 20.0, Color32::from_black_alpha((190.0 * fade) as u8));
+                    p.text(at + Vec2::new(3.0, 3.0), Align2::CENTER_CENTER, &txt, font.clone(), Color32::from_black_alpha((220.0 * fade) as u8));
+                    p.text(at, Align2::CENTER_CENTER, &txt, font, GOLD.gamma_multiply(fade));
+                    ui.ctx().request_repaint();
+                }
+            }
+            // a duel: a live scoreboard at the top that leans towards whoever is winning
+            let duel = self.duel_on();
+            if duel {
+                self.paint_duel(&p, full);
+            }
             // every player's score, top right, in their colour
-            let many = self.singers.len() > 1;
+            let many = self.players() > 1;
             let mut sy = full.min.y + 24.0;
-            for k in 0..self.singers.len() {
+            for k in 0..if duel { 0 } else { self.players() } {
                 if let Some(s) = self.score_of(k) {
                     let (txt, col, size) = if many { (format!("{}  {s}", self.singers[k].name), self.singers[k].col(), 28.0) } else { (format!("{s}"), GOLD, 40.0) };
                     let at = Pos2::new(full.max.x - 30.0, sy);
@@ -408,7 +434,7 @@ impl App {
             let down = look.lane_low * 0.06;
             let margin = (1.0 - look.box_w) / 2.0;
             let (left, right) = (full.min.x + full.width() * margin, full.max.x - full.width() * margin);
-            let n_s = self.singers.len();
+            let n_s = self.players();
             // the notes' area, taller or shorter around its middle
             let span = |a: f32, b: f32| {
                 let (mid, half) = ((a + b) / 2.0 + down, (b - a) / 2.0 * look.box_h);
@@ -419,7 +445,10 @@ impl App {
                 1 => Color32::from_black_alpha(70),
                 _ => Color32::from_black_alpha(150),
             };
-            if look.split && n_s > 1 {
+            // «Solo escuchar»: just the lyrics and the video, no notes
+            let listening = self.screen == Screen::Game && self.game.listen;
+            if listening {
+            } else if (look.split || duel) && n_s > 1 {
                 let (top, bottom) = span(0.15, 0.64);
                 let gap = 8.0;
                 let band_h = ((bottom - top) - gap * (n_s - 1) as f32) / n_s as f32;
@@ -480,17 +509,85 @@ impl App {
                 let b = if k == 0 { beat } else { f64::MIN };
                 self.paint_lyric_line(ui, &p, line, b, size, full.center().x, yy, true, colors, true);
             }
+            if look.countdown {
+                self.paint_countdown(&p, full, &lines, cur, pos, full.min.y + full.height() * base_y - 52.0 * look.lyrics);
+            }
             if look.keys {
                 p.text(
                     Pos2::new(full.center().x, full.min.y + 28.0),
                     Align2::CENTER_CENTER,
-                    t("Espacio: reproducir / pausa · Flechas: ±5 s · M: micrófono · Esc: salir"),
+                    if self.players() == 0 { t("Espacio: reproducir / pausa · Flechas: ±5 s · Esc: salir") } else { t("Espacio: reproducir / pausa · Flechas: ±5 s · M: micrófono · Esc: salir") },
                     FontId::proportional(14.0),
                     Color32::from_white_alpha(120),
                 );
             }
             self.preview_video_bar(ui, full);
         });
+    }
+
+    /// Warn that the lyrics are about to start (at the beginning or after a long pause): how many
+    /// seconds are left, then a big 3-2-1 over a bar that empties just as the first syllable comes.
+    fn paint_countdown(&self, p: &egui::Painter, full: Rect, lines: &[Vec<usize>], cur: usize, pos: f64, y: f32) {
+        let Some(&first) = lines.get(cur).and_then(|l| l.first()) else { return };
+        let start = self.song.beat_to_sec(self.song.notes[first].start as f64);
+        let prev_end = match cur.checked_sub(1).and_then(|c| lines.get(c)) {
+            Some(l) => self.song.beat_to_sec(l.iter().map(|&i| self.song.notes[i].end()).max().unwrap_or(0) as f64),
+            None => f64::MIN,
+        };
+        let wait = start - pos;
+        // only after a real pause: between close phrases a warning would just get in the way
+        if wait <= 0.0 || start - prev_end < COUNTDOWN_PAUSE || pos < prev_end {
+            return;
+        }
+        let shadow = Color32::from_black_alpha(200);
+        let cx = full.center().x;
+        if wait > COUNTDOWN_S {
+            let txt = tf("🎵 La letra empieza en {} s", &[(wait.ceil() as u32).to_string()]);
+            let font = FontId::proportional(22.0);
+            p.text(Pos2::new(cx + 1.5, y + 1.5), Align2::CENTER_CENTER, &txt, font.clone(), shadow);
+            p.text(Pos2::new(cx, y), Align2::CENTER_CENTER, &txt, font, Color32::from_white_alpha(200));
+            return;
+        }
+        let share = (wait / COUNTDOWN_S).clamp(0.0, 1.0) as f32;
+        let col = self.look.sung_color(self.th.accent);
+        // the bar shrinks towards its middle
+        let w = 420.0 * share;
+        let bar = Rect::from_center_size(Pos2::new(cx, y + 8.0), Vec2::new(w.max(6.0), 8.0));
+        p.rect_filled(bar.expand(2.0), 5.0, shadow);
+        p.rect_filled(bar, 4.0, col);
+        // and the number of seconds left, popping a little on each new second
+        let n = wait.ceil() as u32;
+        let pop = 1.0 + 0.35 * (wait.fract() as f32).powi(3);
+        let font = FontId::proportional(44.0 * pop);
+        // left of the bar, so it does not cover the notes above
+        let at = Pos2::new(cx - 210.0 - 44.0, y + 6.0);
+        p.text(at + Vec2::new(2.0, 3.0), Align2::CENTER_CENTER, n.to_string(), font.clone(), shadow);
+        p.text(at, Align2::CENTER_CENTER, n.to_string(), font, Color32::WHITE);
+    }
+
+    /// The duel's scoreboard: both names and scores, and a bar split by who is ahead.
+    fn paint_duel(&self, p: &egui::Painter, full: Rect) {
+        let (s0, s1) = (self.score_of(0).unwrap_or(0) as f32, self.score_of(1).unwrap_or(0) as f32);
+        let (c0, c1) = (self.singers[0].col(), self.singers[1].col());
+        let share = if s0 + s1 > 0.0 { s0 / (s0 + s1) } else { 0.5 };
+        let w = (full.width() * 0.5).clamp(360.0, 900.0);
+        let bar = Rect::from_center_size(Pos2::new(full.center().x, full.min.y + 106.0), Vec2::new(w, 18.0));
+        let shadow = Color32::from_black_alpha(200);
+        p.rect_filled(bar.expand(3.0), 10.0, shadow);
+        let mid = bar.min.x + bar.width() * share;
+        p.rect_filled(Rect::from_min_max(bar.min, Pos2::new(mid, bar.max.y)), 8.0, c0);
+        p.rect_filled(Rect::from_min_max(Pos2::new(mid, bar.min.y), bar.max), 8.0, c1);
+        p.line_segment([Pos2::new(mid, bar.min.y - 6.0), Pos2::new(mid, bar.max.y + 6.0)], Stroke::new(3.0_f32, Color32::WHITE));
+        let font = FontId::proportional(26.0);
+        let name = |k: usize, s: f32| format!("{}  {}", self.singers[k].name, s as u32);
+        for (txt, at, align, col) in [
+            (name(0, s0), Pos2::new(bar.min.x, bar.min.y - 8.0), Align2::LEFT_BOTTOM, c0),
+            (name(1, s1), Pos2::new(bar.max.x, bar.min.y - 8.0), Align2::RIGHT_BOTTOM, c1),
+        ] {
+            p.text(at + Vec2::new(2.0, 2.5), align, &txt, font.clone(), shadow);
+            p.text(at, align, &txt, font.clone(), col);
+        }
+        p.text(Pos2::new(bar.center().x, bar.min.y - 8.0), Align2::CENTER_BOTTOM, "🔥", FontId::proportional(24.0), GOLD);
     }
 
     /// Draw the notes of one phrase in `lane`, with how much of each note the players in `who`
@@ -515,7 +612,7 @@ impl App {
                 m += 1.0;
             }
         }
-        let many = self.singers.len() > 1;
+        let many = self.players() > 1;
         // the notes are one player's (their own lane, or a single player): use their colour
         let own = if who.len() == 1 { self.singers.get(who[0]).map(|s| s.col()) } else { None };
         for &i in line {
@@ -597,7 +694,13 @@ impl App {
                 continue;
             }
             let n = &self.song.notes[i];
-            let txt = if shadow && self.look.upper { lyric_text(n).to_uppercase() } else { lyric_text(n) };
+            let mut txt = if shadow && self.look.upper { lyric_text(n).to_uppercase() } else { lyric_text(n) };
+            // after a held note «~» UltraStar shows a separation even when the file has no
+            // space there («so ~ numb»): do the same, so the words don't run together
+            let before = line[..k].iter().rev().find(|&&j| !is_hold(j)).map(|&j| self.song.notes[j].text.ends_with(char::is_whitespace));
+            if k > 0 && is_hold(line[k - 1]) && before == Some(false) && !txt.starts_with(char::is_whitespace) {
+                txt.insert(0, '\u{00a0}');
+            }
             // a melisma: the syllable lasts until the end of the «~» notes that follow it
             let mut span = n.clone();
             for &j in line[k + 1..].iter().take_while(|&&j| is_hold(j)) {
@@ -608,7 +711,7 @@ impl App {
             let scale = if self.lyric_zoom { zoom } else { 1.0 };
             let font = FontId::proportional(size * scale);
             let w = ui.fonts(|f| f.layout_no_wrap(txt.clone(), font.clone(), Color32::WHITE).size().x);
-            items.push(Item { txt, font, w, scale, prog, active: s <= beat && beat < e, sung: e <= beat, golden: matches!(n.kind, NoteKind::Golden | NoteKind::RapGolden) });
+            items.push(Item { txt, font, w, scale, prog, active: s <= beat && beat < e, sung: e <= beat, golden: matches!(n.kind, NoteKind::Golden | NoteKind::RapGolden) && !(self.screen == Screen::Game && self.game.listen) });
         }
         let total: f32 = items.iter().map(|it| it.w).sum();
         let mut x = if centered { x - total / 2.0 } else { x };
@@ -682,7 +785,7 @@ impl App {
             let p = self.player.position();
             self.seek(p + 5.0);
         }
-        if pressed(Key::M) {
+        if pressed(Key::M) && self.players() > 0 {
             self.toggle_mic();
         }
         if self.video_src.is_some() {
