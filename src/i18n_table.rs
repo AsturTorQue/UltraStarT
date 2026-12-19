@@ -1635,4 +1635,35 @@ pub static TABLE: &[[&str; 6]] = &[
     ["🎤 ¡Le toca a {}!", "🎤 Your turn, {}!", "🎤 É a vez de {}!", "🎤 À toi, {} !", "🎤 Du bist dran, {}!", "🎤 Tocca a {}!"],
     ["👑 ¡Gana el duelo {}!", "👑 {} wins the duel!", "👑 {} ganha o duelo!", "👑 {} gagne le duel !", "👑 {} gewinnt das Duell!", "👑 {} vince il duello!"],
     ["🔥 Duelo: dos jugadores cara a cara", "🔥 Duel: two players face to face", "🔥 Duelo: dois jogadores frente a frente", "🔥 Duel : deux joueurs face à face", "🔥 Duell: zwei Spieler gegeneinander", "🔥 Duello: due giocatori faccia a faccia"],
+    ["No se pudo abrir la ventana: el equipo no tiene una tarjeta gráfica que se pueda usar (pasa en algunas máquinas virtuales). En QEMU / VirtualBox, activa la aceleración 3D o usa el controlador VirGL / VMware SVGA, o instala los controladores de vídeo.
+
+Detalle guardado en:
+{}
+
+{}", "The window could not open: this computer has no graphics card that can be used (it happens in some virtual machines). In QEMU / VirtualBox, turn on 3D acceleration or use the VirGL / VMware SVGA driver, or install the video drivers.
+
+Details saved in:
+{}
+
+{}", "Não foi possível abrir a janela: o computador não tem uma placa gráfica utilizável (acontece em algumas máquinas virtuais). No QEMU / VirtualBox, ative a aceleração 3D ou use o controlador VirGL / VMware SVGA, ou instale os controladores de vídeo.
+
+Detalhe guardado em:
+{}
+
+{}", "Impossible d'ouvrir la fenêtre : l'ordinateur n'a pas de carte graphique utilisable (cela arrive sur certaines machines virtuelles). Dans QEMU / VirtualBox, activez l'accélération 3D ou utilisez le pilote VirGL / VMware SVGA, ou installez les pilotes vidéo.
+
+Détails enregistrés dans :
+{}
+
+{}", "Das Fenster konnte nicht geöffnet werden: der Computer hat keine nutzbare Grafikkarte (passiert in manchen virtuellen Maschinen). In QEMU / VirtualBox die 3D-Beschleunigung einschalten oder den VirGL- / VMware-SVGA-Treiber verwenden, oder die Grafiktreiber installieren.
+
+Details gespeichert in:
+{}
+
+{}", "Impossibile aprire la finestra: il computer non ha una scheda grafica utilizzabile (succede in alcune macchine virtuali). In QEMU / VirtualBox attiva l'accelerazione 3D o usa il driver VirGL / VMware SVGA, oppure installa i driver video.
+
+Dettagli salvati in:
+{}
+
+{}"],
 ];

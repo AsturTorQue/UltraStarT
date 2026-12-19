@@ -60,12 +60,74 @@ fn main() -> eframe::Result<()> {
             viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnBottom);
         }
     }
-    let options = eframe::NativeOptions { viewport, renderer: pick_renderer(), ..Default::default() };
-    eframe::run_native(
-        desktop::APP_NAME,
-        options,
-        Box::new(move |cc| Ok(Box::new(app::App::new(cc, screenshot, open_file)))),
-    )
+    let first = pick_renderer();
+    let run = |renderer: eframe::Renderer| {
+        let options = eframe::NativeOptions { viewport: viewport.clone(), renderer, wgpu_options: wgpu_options(), ..Default::default() };
+        let (shot, open) = (screenshot.clone(), open_file.clone());
+        eframe::run_native(desktop::APP_NAME, options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, shot, open)))))
+    };
+    let mut result = run(first);
+    // the graphics could not start (a virtual machine without a graphics card, an old driver…):
+    // try the other way of drawing before giving up
+    if let Err(e) = &result {
+        let other = if first == eframe::Renderer::Wgpu { eframe::Renderer::Glow } else { eframe::Renderer::Wgpu };
+        let first_error = e.to_string();
+        result = run(other);
+        if let Err(e) = &result {
+            startup_failed(&format!("{first_error}\n{e}"));
+        }
+    }
+    result
+}
+
+/// wgpu may draw with any graphics card it finds, and when there is none (virtual machines,
+/// remote desktops) with the software one Windows brings (WARP), slower but it works.
+fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
+    use eframe::egui_wgpu::{wgpu, WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
+    let selector = |adapters: &[wgpu::Adapter], surface: Option<&wgpu::Surface<'_>>| -> Result<wgpu::Adapter, String> {
+        let rank = |a: &wgpu::Adapter| {
+            let i = a.get_info();
+            let kind = match i.device_type {
+                wgpu::DeviceType::DiscreteGpu => 0,
+                wgpu::DeviceType::IntegratedGpu => 1,
+                wgpu::DeviceType::VirtualGpu => 2,
+                wgpu::DeviceType::Other => 3,
+                wgpu::DeviceType::Cpu => 4,
+            };
+            let backend = match i.backend {
+                wgpu::Backend::Dx12 | wgpu::Backend::Metal => 0,
+                wgpu::Backend::Vulkan => 1,
+                _ => 2,
+            };
+            (kind, backend)
+        };
+        adapters
+            .iter()
+            .filter(|a| surface.map(|s| a.is_surface_supported(s)).unwrap_or(true))
+            .min_by_key(|a| rank(a))
+            .cloned()
+            .ok_or_else(|| format!("ninguna tarjeta gráfica sirve ({} encontradas)", adapters.len()))
+    };
+    let setup = WgpuSetupCreateNew { native_adapter_selector: Some(std::sync::Arc::new(selector)), ..Default::default() };
+    WgpuConfiguration { wgpu_setup: WgpuSetup::CreateNew(setup), ..Default::default() }
+}
+
+/// The window could not open at all: say why (on Windows there is no console to read it from)
+/// and keep it in a file to send along when asking for help.
+fn startup_failed(error: &str) {
+    let dir = config::data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let log = dir.join("error_al_arrancar.txt");
+    let _ = std::fs::write(&log, format!("{} {}\n{error}\n", desktop::APP_NAME, env!("CARGO_PKG_VERSION")));
+    eprintln!("{error}");
+    // the app never opened, so its language isn't set yet
+    let config = config::Config::load();
+    i18n::set_lang(config.get("idioma").and_then(i18n::lang_from_code).unwrap_or_else(i18n::system_lang));
+    let text = i18n::tf(
+        "No se pudo abrir la ventana: el equipo no tiene una tarjeta gráfica que se pueda usar (pasa en algunas máquinas virtuales). En QEMU / VirtualBox, activa la aceleración 3D o usa el controlador VirGL / VMware SVGA, o instala los controladores de vídeo.\n\nDetalle guardado en:\n{}\n\n{}",
+        &[log.display().to_string(), error.to_string()],
+    );
+    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title(desktop::APP_NAME).set_description(text).set_buttons(rfd::MessageButtons::Ok).show();
 }
 
 /// Windows and macOS draw with wgpu (DirectX 12 / Vulkan / Metal, falling back to OpenGL by
