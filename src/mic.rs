@@ -21,10 +21,35 @@ pub struct Reading {
 }
 
 /// How a microphone is tuned, changed live while it listens: gain (dB, how much louder the
-/// sound is made) and gate (dB, how loud it must be to count as singing: lower = more sensitive).
+/// sound is made), gate (dB, how loud it must be to count as singing: lower = more sensitive)
+/// and which channel of the input to listen to.
 pub struct MicSettings {
     gain: AtomicU32,
     gate: AtomicU32,
+    channel: AtomicU32,
+}
+
+/// Which channel of a stereo input is this player's: both mixed, only the left one or only the
+/// right one. A two-microphone adapter (like SingStar's) is one stereo input with one
+/// microphone on each side.
+pub const CH_BOTH: u8 = 0;
+pub const CH_LEFT: u8 = 1;
+pub const CH_RIGHT: u8 = 2;
+
+/// One sample of a frame of `n` channels (read with `at`): the chosen channel, or all mixed.
+pub fn pick_by(n: usize, sel: u8, at: impl Fn(usize) -> f32) -> f32 {
+    match sel {
+        CH_LEFT if n > 0 => at(0),
+        CH_RIGHT if n > 1 => at(1),
+        CH_RIGHT if n == 1 => at(0),
+        _ if n == 0 => 0.0,
+        _ => (0..n).map(at).sum::<f32>() / n as f32,
+    }
+}
+
+/// The same for a frame of floats.
+pub fn pick(frame: &[f32], sel: u8) -> f32 {
+    pick_by(frame.len(), sel, |i| frame[i])
 }
 
 pub const DEFAULT_GATE_DB: f32 = -55.0;
@@ -37,9 +62,22 @@ impl Default for MicSettings {
 
 impl MicSettings {
     pub fn new(gain_db: f32, gate_db: f32) -> Self {
-        let s = MicSettings { gain: AtomicU32::new(0), gate: AtomicU32::new(0) };
+        let s = MicSettings { gain: AtomicU32::new(0), gate: AtomicU32::new(0), channel: AtomicU32::new(CH_BOTH as u32) };
         s.set(gain_db, gate_db);
         s
+    }
+
+    pub fn with_channel(self, ch: u8) -> Self {
+        self.set_channel(ch);
+        self
+    }
+
+    pub fn set_channel(&self, ch: u8) {
+        self.channel.store(ch.min(CH_RIGHT) as u32, Ordering::Relaxed);
+    }
+
+    pub fn channel(&self) -> u8 {
+        self.channel.load(Ordering::Relaxed) as u8
     }
 
     pub fn set(&self, gain_db: f32, gate_db: f32) {
@@ -222,8 +260,8 @@ impl Mic {
         #[cfg(target_os = "linux")]
         {
             let rate = MIC_SR.to_string();
-            let mut parec = vec!["--raw".into(), "--format=float32le".to_string(), format!("--rate={rate}"), "--channels=1".into(), "--latency-msec=20".into()];
-            let mut pw = vec!["--rate".to_string(), rate.clone(), "--channels".into(), "1".into(), "--format".into(), "f32".into()];
+            let mut parec = vec!["--raw".into(), "--format=float32le".to_string(), format!("--rate={rate}"), "--channels=2".into(), "--latency-msec=20".into()];
+            let mut pw = vec!["--rate".to_string(), rate.clone(), "--channels".into(), "2".into(), "--format".into(), "f32".into()];
             if !device.is_empty() {
                 parec.push(format!("--device={device}"));
                 pw.push("--target".into());
@@ -232,12 +270,14 @@ impl Mic {
             pw.push("-".into());
             let mut candidates: Vec<(&str, Vec<String>)> = vec![("parec", parec), ("pw-record", pw)];
             if device.is_empty() {
-                candidates.push(("arecord", vec!["-q".into(), "-f".into(), "FLOAT_LE".into(), "-r".into(), rate.clone(), "-c".into(), "1".into(), "-t".into(), "raw".into()]));
+                candidates.push(("arecord", vec!["-q".into(), "-f".into(), "FLOAT_LE".into(), "-r".into(), rate.clone(), "-c".into(), "2".into(), "-t".into(), "raw".into()]));
             }
             for (cmd, args) in candidates {
                 let mut c = std::process::Command::new(cmd);
                 c.args(&args);
-                if let Ok(m) = Self::start_with(c, cmd, settings.clone()) {
+                // two channels, so a two-microphone adapter can be split (a mono microphone
+                // comes in on both)
+                if let Ok(m) = Self::start_with(c, cmd, settings.clone(), 2) {
                     return Ok(m);
                 }
             }
@@ -249,9 +289,9 @@ impl Mic {
         }
     }
 
-    /// Read raw 32-bit float mono samples at 16 kHz from a program's output.
+    /// Read raw 32-bit float samples at 16 kHz, `channels` interleaved, from a program's output.
     #[cfg(target_os = "linux")]
-    pub fn start_with(mut c: std::process::Command, name: &str, settings: Arc<MicSettings>) -> Result<Mic, String> {
+    pub fn start_with(mut c: std::process::Command, name: &str, settings: Arc<MicSettings>, channels: usize) -> Result<Mic, String> {
         use std::io::Read;
         c.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).stdin(std::process::Stdio::null());
         let mut child = c.spawn().map_err(|e| e.to_string())?;
@@ -266,7 +306,7 @@ impl Mic {
         let stop2 = stop.clone();
         let set2 = settings.clone();
         std::thread::spawn(move || {
-            let mut tr = Tracker::new(tx, set2);
+            let mut tr = Tracker::new(tx, set2.clone());
             let mut bytes = [0u8; 4096];
             let mut rest: Vec<u8> = vec![];
             while !stop2.load(Ordering::Relaxed) {
@@ -276,8 +316,13 @@ impl Mic {
                 };
                 rest.extend_from_slice(&bytes[..n]);
                 let whole = rest.len() / 4 * 4;
-                let samples: Vec<f32> = rest[..whole].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+                // whole frames only: a sample of each channel
+                let frame = 4 * channels.max(1);
+                let whole = whole / frame * frame;
+                let raw: Vec<f32> = rest[..whole].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
                 rest.drain(..whole);
+                let sel = set2.channel();
+                let samples: Vec<f32> = raw.chunks(channels.max(1)).map(|f| pick(f, sel)).collect();
                 if !tr.push(&samples) {
                     break;
                 }
@@ -325,10 +370,12 @@ fn native_start(device: &str, settings: Arc<MicSettings>) -> Result<Mic, String>
     let stream = match fmt {
         cpal::SampleFormat::F32 => {
             let f = feed.clone();
+            let sel = settings.clone();
             dev.build_input_stream(
                 &config,
                 move |data: &[f32], _: &cpal::InputCallbackInfo| {
-                    let mut it = data.chunks(ch).map(|c| c.iter().sum::<f32>() / ch as f32);
+                    let sel = sel.channel();
+                    let mut it = data.chunks(ch).map(|c| pick(c, sel));
                     if let Ok(f) = f.lock() {
                         (f)(&mut it);
                     }
@@ -339,10 +386,12 @@ fn native_start(device: &str, settings: Arc<MicSettings>) -> Result<Mic, String>
         }
         cpal::SampleFormat::I16 => {
             let f = feed.clone();
+            let sel = settings.clone();
             dev.build_input_stream(
                 &config,
                 move |data: &[i16], _: &cpal::InputCallbackInfo| {
-                    let mut it = data.chunks(ch).map(|c| c.iter().map(|&v| v as f32 / 32768.0).sum::<f32>() / ch as f32);
+                    let sel = sel.channel();
+                    let mut it = data.chunks(ch).map(|c| pick_by(c.len(), sel, |i| c[i] as f32 / 32768.0));
                     if let Ok(f) = f.lock() {
                         (f)(&mut it);
                     }
@@ -353,10 +402,12 @@ fn native_start(device: &str, settings: Arc<MicSettings>) -> Result<Mic, String>
         }
         cpal::SampleFormat::U16 => {
             let f = feed.clone();
+            let sel = settings.clone();
             dev.build_input_stream(
                 &config,
                 move |data: &[u16], _: &cpal::InputCallbackInfo| {
-                    let mut it = data.chunks(ch).map(|c| c.iter().map(|&v| (v as f32 - 32768.0) / 32768.0).sum::<f32>() / ch as f32);
+                    let sel = sel.channel();
+                    let mut it = data.chunks(ch).map(|c| pick_by(c.len(), sel, |i| (c[i] as f32 - 32768.0) / 32768.0));
                     if let Ok(f) = f.lock() {
                         (f)(&mut it);
                     }
@@ -382,6 +433,23 @@ mod tests {
         assert_eq!(v.len(), 2);
         assert_eq!(v[0], InputDevice { id: "alsa_input.usb-Focusrite.analog-stereo".into(), name: "Scarlett 2i2 USB".into() });
         assert_eq!(v[1].name, "Built-in Audio Analog Stereo");
+    }
+
+    #[test]
+    fn each_player_can_take_one_side_of_a_stereo_input() {
+        // a SingStar adapter: the blue microphone on the left, the red one on the right
+        let frame = [0.25f32, -0.75];
+        assert_eq!(pick(&frame, CH_BOTH), -0.25);
+        assert_eq!(pick(&frame, CH_LEFT), 0.25);
+        assert_eq!(pick(&frame, CH_RIGHT), -0.75);
+        // a mono microphone gives the same on any side
+        assert_eq!(pick(&[0.5], CH_RIGHT), 0.5);
+        assert_eq!(pick(&[], CH_LEFT), 0.0);
+        assert_eq!(pick_by(2, CH_RIGHT, |i| [100i16, -200][i] as f32), -200.0);
+        let s = MicSettings::default().with_channel(CH_RIGHT);
+        assert_eq!(s.channel(), CH_RIGHT);
+        s.set_channel(9);
+        assert_eq!(s.channel(), CH_RIGHT);
     }
 
     #[test]
@@ -424,7 +492,7 @@ mod tests {
         }
         let mut c = std::process::Command::new("ffmpeg");
         c.args(["-loglevel", "error", "-re", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-f", "f32le", "-ar", "16000", "-ac", "1", "-"]);
-        let mic = Mic::start_with(c, "ffmpeg", Arc::new(MicSettings::default())).unwrap();
+        let mic = Mic::start_with(c, "ffmpeg", Arc::new(MicSettings::default()), 1).unwrap();
         let mut got = vec![];
         let t0 = Instant::now();
         while t0.elapsed().as_secs_f32() < 2.5 {

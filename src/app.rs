@@ -307,8 +307,8 @@ pub struct App {
     game: game::GameState,
     /// audio inputs last seen
     mic_inputs: Vec<crate::mic::InputDevice>,
-    /// a microphone being tried in the players window
-    mic_test: Option<singers::MicTest>,
+    /// microphones being tried in the players window (several at once)
+    mic_test: Vec<singers::MicTest>,
     /// simple interface: only the essential buttons
     simple: bool,
     /// notes marked «it's fine» so they're no longer flagged for review
@@ -550,7 +550,7 @@ impl App {
                 ..Default::default()
             },
             mic_inputs: vec![],
-            mic_test: None,
+            mic_test: Vec::new(),
             simple: config.get("modo_interfaz") == Some("sencillo"),
             reviewed: Default::default(),
             mic_latency_ms: config.get_f32("retardo_micro", 120.0),

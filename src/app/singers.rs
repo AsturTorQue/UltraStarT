@@ -8,14 +8,21 @@ use egui::{Rect, RichText};
 
 pub(super) const MAX_SINGERS: usize = 6;
 
-/// One colour per player (the first one is the usual green).
-pub(super) const SINGER_COLORS: [Color32; MAX_SINGERS] = [
+/// Colours players can pick (the first one is the usual green). New ones go at the end, so
+/// saved players keep theirs.
+pub(super) const SINGER_COLORS: [Color32; 12] = [
     Color32::from_rgb(70, 230, 110),
     Color32::from_rgb(255, 170, 60),
     Color32::from_rgb(90, 170, 255),
     Color32::from_rgb(240, 100, 200),
     Color32::from_rgb(250, 230, 90),
     Color32::from_rgb(170, 120, 255),
+    Color32::from_rgb(240, 55, 55),
+    Color32::from_rgb(60, 220, 215),
+    Color32::from_rgb(235, 235, 235),
+    Color32::from_rgb(175, 240, 60),
+    Color32::from_rgb(190, 125, 75),
+    Color32::from_rgb(60, 90, 235),
 ];
 const OFF_KEY: Color32 = Color32::from_rgb(255, 80, 80);
 
@@ -32,6 +39,8 @@ pub(super) struct MicTest {
     pub mic: crate::mic::Mic,
     pub level: f32,
     pub midi: Option<f32>,
+    /// what it hears is only another player's voice leaking in (doesn't count)
+    pub bleed: bool,
 }
 
 pub(super) struct Singer {
@@ -50,6 +59,9 @@ pub(super) struct Singer {
     pub gain_db: f32,
     /// quieter than this (dB) counts as silence: lower = more sensitive
     pub gate_db: f32,
+    /// which side of a stereo input is theirs (mic::CH_BOTH / CH_LEFT / CH_RIGHT): two players
+    /// can share a two-microphone adapter
+    pub channel: u8,
 }
 
 impl Singer {
@@ -58,21 +70,22 @@ impl Singer {
             name: tf("Jugador {}", &[(k + 1).to_string()]),
             device: device.to_string(),
             part: (k % 2) as u8,
-            color: k % MAX_SINGERS,
+            color: k % SINGER_COLORS.len(),
             mic: None,
             sing: vec![],
             level: -90.0,
             gain_db: 0.0,
             gate_db: crate::mic::DEFAULT_GATE_DB,
+            channel: crate::mic::CH_BOTH,
         }
     }
 
     pub fn mic_settings(&self) -> std::sync::Arc<crate::mic::MicSettings> {
-        std::sync::Arc::new(crate::mic::MicSettings::new(self.gain_db, self.gate_db))
+        std::sync::Arc::new(crate::mic::MicSettings::new(self.gain_db, self.gate_db).with_channel(self.channel))
     }
 
     pub fn col(&self) -> Color32 {
-        SINGER_COLORS[self.color % MAX_SINGERS]
+        SINGER_COLORS[self.color % SINGER_COLORS.len()]
     }
 }
 
@@ -91,9 +104,10 @@ pub(super) fn singers_from_config(saved: Option<&str>, first_device: &str) -> Ve
                 s.name = n.to_string();
             }
             s.part = f.get(2).and_then(|v| v.parse().ok()).unwrap_or(s.part).min(1);
-            s.color = f.get(3).and_then(|v| v.parse().ok()).unwrap_or(s.color) % MAX_SINGERS;
+            s.color = f.get(3).and_then(|v| v.parse().ok()).unwrap_or(s.color) % SINGER_COLORS.len();
             s.gain_db = f.get(4).and_then(|v| v.parse().ok()).unwrap_or(0.0f32).clamp(GAIN_MIN, GAIN_MAX);
             s.gate_db = f.get(5).and_then(|v| v.parse().ok()).unwrap_or(crate::mic::DEFAULT_GATE_DB).clamp(GATE_MIN, GATE_MAX);
+            s.channel = f.get(6).and_then(|v| v.parse().ok()).unwrap_or(crate::mic::CH_BOTH).min(crate::mic::CH_RIGHT);
             s
         })
         .collect();
@@ -105,9 +119,56 @@ pub(super) fn singers_from_config(saved: Option<&str>, first_device: &str) -> Ve
 
 pub(super) fn singers_to_config(v: &[Singer]) -> String {
     v.iter()
-        .map(|s| format!("{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{:.0}\u{1f}{:.0}", s.name.replace(['\u{1e}', '\u{1f}'], " "), s.device, s.part, s.color, s.gain_db, s.gate_db))
+        .map(|s| format!("{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{:.0}\u{1f}{:.0}\u{1f}{}", s.name.replace(['\u{1e}', '\u{1f}'], " "), s.device, s.part, s.color, s.gain_db, s.gate_db, s.channel))
         .collect::<Vec<_>>()
         .join("\u{1e}")
+}
+
+/// How a channel choice is shown.
+fn channel_name(c: u8) -> &'static str {
+    match c {
+        crate::mic::CH_LEFT => t("Canal izquierdo"),
+        crate::mic::CH_RIGHT => t("Canal derecho"),
+        _ => t("Ambos canales"),
+    }
+}
+
+/// Players who would hear the same thing: the same input and an overlapping channel. Some(Some(a, b))
+/// when it is exactly two players who could split a two-microphone adapter between them.
+fn shared_input(v: &[Singer]) -> Option<Option<(usize, usize)>> {
+    use crate::mic::CH_BOTH;
+    let mut clash: Option<Option<(usize, usize)>> = None;
+    for a in 0..v.len() {
+        for b in a + 1..v.len() {
+            let same_side = v[a].channel == CH_BOTH || v[b].channel == CH_BOTH || v[a].channel == v[b].channel;
+            if v[a].device == v[b].device && same_side {
+                let on_it = v.iter().filter(|s| s.device == v[a].device).count();
+                let split = (on_it == 2).then_some((a, b));
+                clash = Some(match clash {
+                    None => split,
+                    Some(_) => None,
+                });
+            }
+        }
+    }
+    clash
+}
+
+/// How much quieter (dB) than another microphone hearing the same note a reading must be to be
+/// taken as that singer's voice leaking in (microphones close together, or a two-microphone adapter).
+const BLEED_DB: f32 = 15.0;
+
+/// Is this reading only another player's voice heard faintly by this microphone? Then it
+/// doesn't count for this player. Different notes, or similar loudness (a duet), always count.
+pub(super) fn is_bleed(db: f32, midi: Option<f32>, others: &[(f32, Option<f32>)]) -> bool {
+    let Some(m) = midi else { return false };
+    others.iter().any(|&(odb, om)| {
+        odb - db >= BLEED_DB
+            && om.is_some_and(|o| {
+                let d = (m - o).rem_euclid(12.0);
+                d.min(12.0 - d) <= 0.75
+            })
+    })
 }
 
 /// A new player with the first «Jugador N» name and the first colour nobody is using.
@@ -115,7 +176,7 @@ pub(super) fn next_singer(v: &[Singer], device: &str) -> Singer {
     let n = (0..MAX_SINGERS * 2).find(|n| !v.iter().any(|s| s.name.trim() == tf("Jugador {}", &[(n + 1).to_string()]))).unwrap_or(v.len());
     let mut s = Singer::new(n, device);
     s.part = (v.len() % 2) as u8;
-    if let Some(c) = (0..MAX_SINGERS).find(|c| !v.iter().any(|x| x.color == *c)) {
+    if let Some(c) = (0..SINGER_COLORS.len()).find(|c| !v.iter().any(|x| x.color == *c)) {
         s.color = c;
     }
     s
@@ -157,7 +218,7 @@ impl App {
         let mut ok = 0;
         let mut errors = vec![];
         let n = self.players();
-        self.mic_test = None;
+        self.mic_test.clear();
         for s in self.singers.iter_mut().take(n) {
             match crate::mic::Mic::start(&s.device, s.mic_settings()) {
                 Ok(m) => {
@@ -184,12 +245,14 @@ impl App {
         let pos = self.player.position();
         let lat = self.mic_latency_ms as f64 / 1000.0;
         let listening = self.player.playing && self.audition.is_none();
-        for s in &mut self.singers {
-            let Some(m) = &s.mic else { continue };
-            let got: Vec<_> = m.rx.try_iter().collect();
+        let got: Vec<Vec<crate::mic::Reading>> = self.singers.iter().map(|s| s.mic.as_ref().map(|m| m.rx.try_iter().collect()).unwrap_or_default()).collect();
+        // what each microphone hears right now, to spot one singer's voice leaking into another's
+        let latest: Vec<Option<(f32, Option<f32>)>> = got.iter().map(|g| g.last().map(|r| (r.db, r.midi))).collect();
+        for (k, (s, got)) in self.singers.iter_mut().zip(got).enumerate() {
+            let others: Vec<(f32, Option<f32>)> = latest.iter().enumerate().filter(|(j, _)| *j != k).filter_map(|(_, l)| *l).collect();
             for r in got {
                 s.level = r.db;
-                if !listening {
+                if !listening || is_bleed(r.db, r.midi, &others) {
                     continue;
                 }
                 let t = pos - now.duration_since(r.at).as_secs_f64() - lat;
@@ -330,19 +393,65 @@ impl App {
         }
     }
 
+    fn testing(&self, k: usize) -> bool {
+        self.mic_test.iter().any(|m| m.k == k)
+    }
+
+    /// Start trying player `k`'s microphone (alongside any others being tried).
+    fn start_test(&mut self, k: usize) {
+        self.mic_test.retain(|m| m.k != k);
+        let Some(s) = self.singers.get(k) else { return };
+        match crate::mic::Mic::start(&s.device, s.mic_settings()) {
+            Ok(mic) => self.mic_test.push(MicTest { k, mic, level: -90.0, midi: None, bleed: false }),
+            Err(e) => self.status = tf("Error: {}", &[format!("{}: {e}", s.name)]),
+        }
+    }
+
+    /// Try every player's microphone at once, or stop all the tests.
+    pub(super) fn toggle_all_tests(&mut self, shown: usize) {
+        if !self.mic_test.is_empty() {
+            self.mic_test.clear();
+            return;
+        }
+        for k in 0..shown.min(self.singers.len()) {
+            self.start_test(k);
+        }
+    }
+
+    /// Collect what the microphones being tried have heard.
+    fn drain_tests(&mut self, ctx: &egui::Context) {
+        for mt in &mut self.mic_test {
+            for r in mt.mic.rx.try_iter() {
+                mt.level = r.db;
+                mt.midi = r.midi;
+            }
+        }
+        // another microphone's voice heard faintly: shown, but marked as not counting
+        let now: Vec<(f32, Option<f32>)> = self.mic_test.iter().map(|m| (m.level, m.midi)).collect();
+        for (k, mt) in self.mic_test.iter_mut().enumerate() {
+            let others: Vec<_> = now.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, x)| *x).collect();
+            mt.bleed = is_bleed(mt.level, mt.midi, &others);
+        }
+        if !self.mic_test.is_empty() {
+            ctx.request_repaint();
+        }
+    }
+
+    /// Player `k`'s live level, sensitivity and note: from the test, or from «Cantar» if it is on.
+    /// The last value says whether it is only another player's voice leaking in.
+    fn live_level(&self, k: usize) -> Option<(f32, f32, Option<f32>, bool)> {
+        let s = self.singers.get(k)?;
+        if let Some(mt) = self.mic_test.iter().find(|m| m.k == k) {
+            return Some((mt.level, s.gate_db, mt.midi, mt.bleed));
+        }
+        s.mic.as_ref().map(|_| (s.level, s.gate_db, None, false))
+    }
+
     /// «Ajustes del micrófono»: for each player, the gain and the sensitivity (changed live),
     /// and a test with a level meter and the note it hears. Returns whether something changed.
     fn mic_tuning_ui(&mut self, ui: &mut egui::Ui, shown: usize) -> bool {
         let mut changed = false;
         let dim = self.th.dim;
-        // what the microphone being tried has heard
-        if let Some(mt) = &mut self.mic_test {
-            for r in mt.mic.rx.try_iter() {
-                mt.level = r.db;
-                mt.midi = r.midi;
-            }
-            ui.ctx().request_repaint();
-        }
         egui::CollapsingHeader::new(RichText::new(t("🎤 Ajustes del micrófono")).strong()).id_salt("mic_tuning").show(ui, |ui| {
             ui.label(RichText::new(t("Ganancia: sube si se te oye poco, baja si satura. Sensibilidad: más alta para voces suaves, más baja si se cuela el ruido o la música. Pulsa «Probar» y canta: la barra debe pasar la raya blanca cuando cantas y quedarse por debajo en silencio.")).small().color(dim));
             for k in 0..shown.min(self.singers.len()) {
@@ -350,18 +459,13 @@ impl App {
                 let (name, col) = (self.singers[k].name.clone(), self.singers[k].col());
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&name).strong().color(col));
-                    let testing = self.mic_test.as_ref().map(|m| m.k == k).unwrap_or(false);
+                    let testing = self.testing(k);
                     let label = if testing { t("⏹ Parar la prueba") } else { t("🎤 Probar") };
                     if ui.add_enabled(!self.singing(), egui::Button::new(label)).on_disabled_hover_text(t("Apaga «Cantar» para probar")).clicked() {
                         if testing {
-                            self.mic_test = None;
+                            self.mic_test.retain(|m| m.k != k);
                         } else {
-                            let s = &self.singers[k];
-                            self.mic_test = None;
-                            match crate::mic::Mic::start(&s.device, s.mic_settings()) {
-                                Ok(mic) => self.mic_test = Some(MicTest { k, mic, level: -90.0, midi: None }),
-                                Err(e) => self.status = tf("Error: {}", &[e]),
-                            }
+                            self.start_test(k);
                         }
                     }
                     if ui.small_button(t("Restablecer")).clicked() {
@@ -380,22 +484,26 @@ impl App {
                 }
                 // the change is heard at once
                 let set = (s.gain_db, s.gate_db);
+                let side = s.channel;
                 if let Some(m) = &s.mic {
                     m.settings.set(set.0, set.1);
+                    m.settings.set_channel(side);
                 }
-                if let Some(mt) = self.mic_test.as_ref().filter(|m| m.k == k) {
+                if let Some(mt) = self.mic_test.iter().find(|m| m.k == k) {
                     mt.mic.settings.set(set.0, set.1);
+                    mt.mic.settings.set_channel(side);
                     // level meter: −80 … 0 dB, with the sensitivity as a white line
                     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width().min(420.0), 16.0), egui::Sense::hover());
                     let f = |db: f32| ((db + 80.0) / 80.0).clamp(0.0, 1.0);
                     let p = ui.painter();
                     p.rect_filled(r, 4.0, self.th.extreme);
-                    let heard = mt.level >= set.1;
+                    let heard = mt.level >= set.1 && !mt.bleed;
                     let fill = if mt.level > -3.0 { OFF_KEY } else if heard { col } else { dim };
                     p.rect_filled(Rect::from_min_size(r.min, Vec2::new(r.width() * f(mt.level), r.height())), 4.0, fill);
                     let gx = r.min.x + r.width() * f(set.1);
                     p.line_segment([egui::pos2(gx, r.min.y - 2.0), egui::pos2(gx, r.max.y + 2.0)], egui::Stroke::new(2.0_f32, Color32::WHITE));
                     let txt = match mt.midi {
+                        _ if mt.bleed => tf("Eco de otro micrófono, no cuenta ({} dB)", &[format!("{:.0}", mt.level)]),
                         Some(m) if heard => tf("Se oye: {} ({} dB)", &[crate::song::midi_name(m.round() as i32), format!("{:.0}", mt.level)]),
                         _ if mt.level > -3.0 => t("¡Satura! Baja la ganancia").to_string(),
                         _ if heard => tf("Se oye sonido, pero no una nota clara ({} dB)", &[format!("{:.0}", mt.level)]),
@@ -420,6 +528,11 @@ impl App {
             self.singers.push(next_singer(&self.singers, ""));
         }
         let shown = if solo { 1 } else { self.singers.len() };
+        self.drain_tests(ctx);
+        let levels: Vec<_> = (0..self.singers.len()).map(|k| self.live_level(k)).collect();
+        let extreme = self.th.extreme;
+        let mut retest = vec![];
+        let used_colors: Vec<usize> = self.singers.iter().take(shown).map(|s| s.color % SINGER_COLORS.len()).collect();
         egui::Window::new(if solo { t("🎤 Micrófono") } else { t("🎤 Jugadores") })
             .id(egui::Id::new("singers_window"))
             .open(&mut open)
@@ -449,18 +562,44 @@ impl App {
                 );
                 let mut remove = None;
                 let count = self.singers.len();
-                egui::Grid::new("singers").num_columns(5).spacing([8.0, 6.0]).show(ui, |ui| {
+                egui::Grid::new("singers").num_columns(7).spacing([8.0, 6.0]).show(ui, |ui| {
                     for (k, s) in self.singers.iter_mut().enumerate().take(shown) {
                         if solo {
                             ui.label(t("Micrófono:"));
                         } else {
-                            // colour: click to change
+                            // colour: click to pick one from the palette
                             let (r, resp) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::click());
                             ui.painter().circle_filled(r.center(), 8.0, s.col());
-                            if resp.on_hover_text(t("Cambiar el color")).clicked() {
-                                s.color = (s.color + 1) % MAX_SINGERS;
-                                changed = true;
+                            let pop = egui::Id::new(("singer_color", k));
+                            let resp = resp.on_hover_text(t("Cambiar el color"));
+                            if resp.clicked() {
+                                ui.memory_mut(|m| m.toggle_popup(pop));
                             }
+                            egui::popup::popup_below_widget(ui, pop, &resp, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                                ui.set_min_width(6.0 * 28.0);
+                                egui::Grid::new(("singer_palette", k)).spacing([4.0, 4.0]).show(ui, |ui| {
+                                    for (c, col) in SINGER_COLORS.iter().enumerate() {
+                                        let (r, resp) = ui.allocate_exact_size(Vec2::splat(24.0), egui::Sense::click());
+                                        let p = ui.painter();
+                                        p.circle_filled(r.center(), if resp.hovered() { 11.0 } else { 10.0 }, *col);
+                                        if c == s.color {
+                                            p.circle_stroke(r.center(), 11.5, egui::Stroke::new(2.0_f32, Color32::WHITE));
+                                        } else if used_colors.contains(&c) {
+                                            // another player has it: still allowed, but marked
+                                            p.circle_filled(r.center(), 3.0, Color32::BLACK);
+                                        }
+                                        let resp = if used_colors.contains(&c) && c != s.color { resp.on_hover_text(t("Otro jugador ya tiene este color")) } else { resp };
+                                        if resp.clicked() {
+                                            s.color = c;
+                                            changed = true;
+                                            ui.memory_mut(|m| m.close_popup());
+                                        }
+                                        if c % 6 == 5 {
+                                            ui.end_row();
+                                        }
+                                    }
+                                });
+                            });
                             changed |= ui.add_sized([200.0, 24.0], egui::TextEdit::singleline(&mut s.name).hint_text(t("Nombre"))).changed();
                         }
                         let before = s.device.clone();
@@ -473,6 +612,26 @@ impl App {
                         if s.device != before {
                             changed = true;
                             restart |= s.mic.is_some();
+                            retest.push(k);
+                        }
+                        // which side of the input: for adapters with two microphones
+                        let ch_before = s.channel;
+                        egui::ComboBox::from_id_salt(("singer_ch", k)).width(150.0).selected_text(channel_name(s.channel)).show_ui(ui, |ui| {
+                            for c in [crate::mic::CH_BOTH, crate::mic::CH_LEFT, crate::mic::CH_RIGHT] {
+                                ui.selectable_value(&mut s.channel, c, channel_name(c));
+                            }
+                        })
+                        .response
+                        .on_hover_text(t("Canal de la entrada. Los adaptadores de dos micrófonos (como el de SingStar) son una sola entrada estéreo: el micrófono azul va por el canal izquierdo y el rojo por el derecho."));
+                        if s.channel != ch_before {
+                            changed = true;
+                            // heard at once, without restarting the microphone
+                            if let Some(m) = &s.mic {
+                                m.settings.set_channel(s.channel);
+                            }
+                            for mt in self.mic_test.iter().filter(|m| m.k == k) {
+                                mt.mic.settings.set_channel(s.channel);
+                            }
                         }
                         if duet {
                             if solo {
@@ -485,6 +644,32 @@ impl App {
                         } else {
                             ui.label("");
                         }
+                        // live level of this player's microphone, to see at a glance which one sounds
+                        let (r, resp) = ui.allocate_exact_size(Vec2::new(120.0, 18.0), egui::Sense::hover());
+                        let p = ui.painter();
+                        p.rect_filled(r, 4.0, extreme);
+                        match levels.get(k).copied().flatten() {
+                            Some((db, gate, midi, bleed)) => {
+                                let f = |db: f32| ((db + 80.0) / 80.0).clamp(0.0, 1.0);
+                                let heard = db >= gate && !bleed;
+                                let fill = if db > -3.0 { OFF_KEY } else if heard { s.col() } else { dim };
+                                p.rect_filled(Rect::from_min_size(r.min, Vec2::new(r.width() * f(db), r.height())), 4.0, fill);
+                                let gx = r.min.x + r.width() * f(gate);
+                                p.line_segment([egui::pos2(gx, r.min.y), egui::pos2(gx, r.max.y)], egui::Stroke::new(1.5_f32, Color32::WHITE));
+                                let note = if bleed { Some(t("eco").to_string()) } else { midi.filter(|_| heard).map(|m| crate::song::midi_name(m.round() as i32)) };
+                                if let Some(txt) = note {
+                                    p.text(r.right_center() - Vec2::new(4.0, 0.0), egui::Align2::RIGHT_CENTER, txt, egui::FontId::proportional(12.0), Color32::WHITE);
+                                }
+                                if bleed {
+                                    resp.on_hover_text(t("Solo se oye de lejos la voz de otro micrófono: no cuenta para este jugador"));
+                                } else {
+                                    resp.on_hover_text(tf("{} dB", &[format!("{:.0}", db)]));
+                                }
+                            }
+                            None => {
+                                resp.on_hover_text(if solo { t("Pulsa «Probar el micrófono» para ver si se oye") } else { t("Pulsa «Probar todos a la vez» para ver si este micrófono se oye") });
+                            }
+                        }
                         if !solo && count > 1 && ui.small_button("✖").on_hover_text(t("Quitar este jugador")).clicked() {
                             remove = Some(k);
                         }
@@ -493,9 +678,23 @@ impl App {
                 });
                 if let Some(k) = remove {
                     self.singers.remove(k);
+                    self.mic_test.clear();
                     changed = true;
                 }
                 ui.horizontal_wrapped(|ui| {
+                    let label = match (self.mic_test.is_empty(), solo) {
+                        (false, _) => t("⏹ Parar las pruebas"),
+                        (true, true) => t("🎤 Probar el micrófono"),
+                        (true, false) => t("🎤 Probar todos a la vez"),
+                    };
+                    if ui
+                        .add_enabled(!self.singing(), egui::Button::new(label))
+                        .on_hover_text(t("Enciende los micrófonos sin la canción: canta o habla por cada uno y mira qué barra se mueve"))
+                        .on_disabled_hover_text(t("Apaga «Cantar» para probar"))
+                        .clicked()
+                    {
+                        self.toggle_all_tests(shown);
+                    }
                     if !solo && ui.add_enabled(self.singers.len() < MAX_SINGERS, egui::Button::new(t("+ Añadir jugador"))).clicked() {
                         // a free name and colour and, if there is one, a microphone nobody uses yet
                         let used: Vec<&str> = self.singers.iter().map(|s| s.device.as_str()).collect();
@@ -517,10 +716,24 @@ impl App {
                 if inputs.is_empty() {
                     ui.label(RichText::new(t("No se pudo ver la lista: se usa la entrada predeterminada (cámbiala en los ajustes de sonido del sistema).")).small().color(dim));
                 }
-                let mut devs: Vec<&str> = self.singers.iter().map(|s| s.device.as_str()).collect();
-                devs.sort();
-                if !solo && devs.windows(2).any(|w| w[0] == w[1]) && self.singers.len() > 1 {
-                    ui.label(RichText::new(t("Hay jugadores con el mismo micrófono: se oirán igual y sacarán la misma puntuación.")).small().color(GOLD));
+                if !solo {
+                    if let Some(pair) = shared_input(&self.singers) {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(t("Hay jugadores con la misma entrada y el mismo canal: se oirán igual y sacarán la misma puntuación.")).small().color(GOLD));
+                            if let Some((a, b)) = pair {
+                                if ui.button(t("🎤 Es un adaptador de dos micrófonos (SingStar): separar los canales")).clicked() {
+                                    self.singers[a].channel = crate::mic::CH_LEFT;
+                                    self.singers[b].channel = crate::mic::CH_RIGHT;
+                                    for k in [a, b] {
+                                        if let Some(m) = &self.singers[k].mic {
+                                            m.settings.set_channel(self.singers[k].channel);
+                                        }
+                                    }
+                                    changed = true;
+                                }
+                            }
+                        });
+                    }
                 }
                 if duet && !solo {
                     ui.label(RichText::new(t("Dueto: cada jugador solo puntúa las notas de su cantante.")).small().color(dim));
@@ -539,7 +752,12 @@ impl App {
             });
         self.show_singers = open;
         if !open {
-            self.mic_test = None;
+            self.mic_test.clear();
+        }
+        for k in retest {
+            if self.testing(k) {
+                self.start_test(k);
+            }
         }
         if changed {
             self.save_config();
@@ -567,10 +785,56 @@ mod tests {
         assert_eq!(back[0].name, "Ana");
         assert_eq!(back[1].device, "alsa_input.usb-mic");
         assert_eq!((back[1].part, back[1].color), (1, 4));
+        assert_eq!(back[0].channel, crate::mic::CH_BOTH);
         // nothing saved yet: one player with the old microphone setting
         let one = singers_from_config(None, "mic-viejo");
         assert_eq!(one.len(), 1);
         assert_eq!(one[0].device, "mic-viejo");
+    }
+
+    #[test]
+    fn two_players_can_share_a_singstar_adapter() {
+        use crate::mic::{CH_BOTH, CH_LEFT, CH_RIGHT};
+        let mut v = vec![Singer::new(0, "usb-singstar"), Singer::new(1, "usb-singstar")];
+        // both on the whole input: they clash, and the button can split them
+        assert_eq!(shared_input(&v), Some(Some((0, 1))));
+        v[0].channel = CH_LEFT;
+        v[1].channel = CH_RIGHT;
+        assert_eq!(shared_input(&v), None);
+        // the channels are kept in the settings
+        let back = singers_from_config(Some(&singers_to_config(&v)), "");
+        assert_eq!((back[0].channel, back[1].channel), (CH_LEFT, CH_RIGHT));
+        // a third one on the same adapter: a clash, but no simple split
+        v.push(Singer::new(2, "usb-singstar"));
+        assert_eq!(v[2].channel, CH_BOTH);
+        assert_eq!(shared_input(&v), Some(None));
+        // different inputs never clash
+        let w = vec![Singer::new(0, "a"), Singer::new(1, "b")];
+        assert_eq!(shared_input(&w), None);
+    }
+
+    #[test]
+    fn a_voice_leaking_into_the_other_microphone_does_not_count() {
+        // Ana sings A4 loudly; Luis's microphone hears the same note 20 dB quieter: leak
+        assert!(is_bleed(-50.0, Some(69.1), &[(-30.0, Some(69.0))]));
+        // an octave apart is still the same voice
+        assert!(is_bleed(-50.0, Some(57.0), &[(-30.0, Some(69.0))]));
+        // a duet: both loud, or different notes, both count
+        assert!(!is_bleed(-36.0, Some(69.0), &[(-30.0, Some(69.0))]));
+        assert!(!is_bleed(-50.0, Some(64.0), &[(-30.0, Some(69.0))]));
+        // silence or no other microphone
+        assert!(!is_bleed(-50.0, None, &[(-30.0, Some(69.0))]));
+        assert!(!is_bleed(-50.0, Some(69.0), &[]));
+    }
+
+    #[test]
+    fn there_is_a_red_and_every_colour_is_different() {
+        assert!(SINGER_COLORS.iter().any(|c| c.r() > 200 && c.g() < 80 && c.b() < 80));
+        for (i, a) in SINGER_COLORS.iter().enumerate() {
+            assert!(!SINGER_COLORS[i + 1..].contains(a));
+        }
+        // more colours than players: everyone can have their own
+        assert!(SINGER_COLORS.len() > MAX_SINGERS);
     }
 
     #[test]
