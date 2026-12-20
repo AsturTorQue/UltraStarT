@@ -140,6 +140,39 @@ pub fn newer_release() -> Option<(String, String)> {
     is_newer(&tag, VERSION).then_some((tag, url))
 }
 
+/// The newest yt-dlp published (its version, like "2025.12.08").
+pub fn latest_ytdlp() -> Option<String> {
+    let body = http_get("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest").ok()?;
+    let v: serde_json::Value = serde_json::from_str(&body).ok()?;
+    v["tag_name"].as_str().map(|s| s.trim().to_string())
+}
+
+/// The newest stable ffmpeg (like "8.0.1"), from the tags of its official mirror.
+pub fn latest_ffmpeg() -> Option<String> {
+    let body = http_get("https://api.github.com/repos/FFmpeg/FFmpeg/tags?per_page=100").ok()?;
+    newest_ffmpeg_tag(&body)
+}
+
+/// Of the tags "n8.0.1", "n8.1-dev", "n7.1"… the highest stable one, without the "n".
+fn newest_ffmpeg_tag(json: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    v.as_array()?
+        .iter()
+        .filter_map(|t| t["name"].as_str()?.strip_prefix('n'))
+        .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit() || c == '.'))
+        .max_by(|a, b| if is_newer(a, b) { std::cmp::Ordering::Greater } else if is_newer(b, a) { std::cmp::Ordering::Less } else { std::cmp::Ordering::Equal })
+        .map(str::to_string)
+}
+
+/// Is version `installed` older than `latest`? None when they can't be compared (a
+/// development build of ffmpeg, «N-118896-g…»).
+pub fn is_outdated(installed: &str, latest: &str) -> Option<bool> {
+    if version_parts(installed).is_empty() || version_parts(latest).is_empty() {
+        return None;
+    }
+    Some(is_newer(latest, installed))
+}
+
 fn version_parts(v: &str) -> Vec<u64> {
     v.trim().trim_start_matches(['v', 'V']).split(['.', '-', '+']).map_while(|p| p.parse().ok()).collect()
 }
@@ -197,5 +230,16 @@ mod tests {
         assert!(!is_newer("0.0.9", "0.1.0"));
         assert!(!is_newer("nightly", "0.1.0"));
         assert_eq!(url_encode("Ñu & co"), "%C3%91u%20%26%20co");
+    }
+
+    #[test]
+    fn finds_the_newest_ffmpeg_and_what_is_outdated() {
+        let tags = r#"[{"name":"n8.1-dev"},{"name":"n8.0.1"},{"name":"n8.0"},{"name":"n10.0"},{"name":"n7.1.2"},{"name":"v1"}]"#;
+        assert_eq!(newest_ffmpeg_tag(tags).as_deref(), Some("10.0"));
+        assert_eq!(newest_ffmpeg_tag("[]"), None);
+        assert_eq!(is_outdated("7.1.1-static", "8.0.1"), Some(true));
+        assert_eq!(is_outdated("8.0.1", "8.0.1"), Some(false));
+        assert_eq!(is_outdated("2025.12.08", "2025.11.12"), Some(false));
+        assert_eq!(is_outdated("N-118896-g9f0970ee35-20250317", "8.0.1"), None);
     }
 }

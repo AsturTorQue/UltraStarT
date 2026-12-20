@@ -91,7 +91,7 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - **Pick the songs** from your library, from the UltraStar songs folder on your computer (found
   automatically) or any folder, or add loose `.txt` files. Works with lists of thousands of songs,
   with search, «3 at random», shuffle and reordering.
-- **Listen to 10 seconds** of each song before choosing it: its `#PREVIEWSTART`, its medley (usually
+- **Listen to 30 seconds** of each song before choosing it: its `#PREVIEWSTART`, its medley (usually
   the chorus) or, if it has neither, a piece after the first third.
 - **1 to 6 players**, each with their own name, microphone and colour. In duets each one picks which
   singer they do.
@@ -165,7 +165,7 @@ Published versions (tags `v…`) are on the **Releases** page:
 
 | System | File | How to open |
 |---|---|---|
-| Linux | `UltraStarT-…-x86_64.AppImage` | Make it executable (`chmod +x`) and open it. |
+| Linux | `UltraStarT-…-Linux-x86_64.AppImage` | Make it executable (`chmod +x`) and open it. |
 | Windows | `UltraStarT-…-Windows-x64.zip` | Unzip and open `UltraStarT.exe`. |
 | macOS | `UltraStarT-…-macOS.dmg` (Apple Silicon and Intel) | Drag the app to Applications. It is not signed by Apple, so the first time right-click → *Open*. |
 
@@ -205,6 +205,23 @@ On Linux, sound plays through PipeWire, PulseAudio or ALSA (`pw-cat`, `pacat`, `
 - **YouTube doesn't download:** in *Tools → Local AI tools and dependencies* press *Update yt-dlp*. The same window updates ffmpeg and every AI.
 - **Whisper's words land in the wrong place:** in step 3 press *Fit the words to the voice*.
 - **The metronome is very fast:** it shouldn't: it clicks at the real tempo even when the BPM is multiplied for more resolution. If it does, check the BPM.
+
+## Command line and debugging
+
+Some utilities work without opening the window, for scripts and tests (`UltraStarT --help` lists them all):
+
+```
+UltraStarT --check <song.txt or folder>     # problems of each song (--json for scripts)
+UltraStarT --analyze song.mp3               # notes, tempo and GAP into a .txt (never overwrites without --force)
+UltraStarT --info                           # version, system, ffmpeg, yt-dlp, AI tools and microphones
+UltraStarT --log                            # opens the app keeping a debug log
+UltraStarT --renderer glow                  # another way of drawing the window, if it looks wrong
+```
+
+Exit codes: 0 fine, 1 some song has serious problems, 2 error.
+In the app, **Help → 🐞 Debug report** shows the same as `--info` with a button to copy it, turns the debug
+log on and tells you if there is a report from an earlier crash (`ultimo_fallo.txt` in the data folder).
+Paste it when opening an issue.
 
 ## Building from source
 

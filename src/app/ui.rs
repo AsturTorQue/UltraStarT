@@ -20,6 +20,12 @@ impl Section {
 
 /// One block of the side panel: a framed box with a title, an optional short explanation and its
 /// controls, so every step reads the same way.
+/// The day a development ffmpeg was built («N-118896-g9f0970ee35-20250317» → «17/03/2025»).
+fn dev_build_date(version: &str) -> Option<String> {
+    let d = version.rsplit('-').next()?;
+    (d.len() == 8 && d.chars().all(|c| c.is_ascii_digit())).then(|| format!("{}/{}/{}", &d[6..8], &d[4..6], &d[0..4]))
+}
+
 /// Name of a #BPM multiplier in the analysis options.
 pub(super) fn resolution_label(m: f64) -> &'static str {
     match m as i32 {
@@ -334,6 +340,10 @@ impl App {
                     if ui.button(t("Ayuda y atajos")).clicked() {
                         ui.close_menu();
                         self.show_help = true;
+                    }
+                    if ui.button(t("🐞 Informe para depurar…")).on_hover_text(t("Versiones, herramientas y micrófonos que ve la app, para avisar de un problema")).clicked() {
+                        ui.close_menu();
+                        self.show_debug = true;
                     }
                     if ui.button(t("🧭 Ver el recorrido guiado")).clicked() {
                         ui.close_menu();
@@ -1577,6 +1587,7 @@ impl App {
                     self.has_ytdlp = tools::find_ytdlp().is_some();
                     self.has_ffmpeg = tools::has_ffmpeg();
                     self.deps_asked = false;
+                    self.deps_latest_asked = false;
                 }
                 if ui.button(t("Ver registro")).clicked() {
                     self.show_log = true;
@@ -1599,7 +1610,20 @@ impl App {
                     ctx.request_repaint();
                 });
             }
+            // and the newest ones published, once per session (it asks GitHub)
+            if !self.deps_latest_asked {
+                self.deps_latest_asked = true;
+                let (slot, ctx) = (self.deps_latest.clone(), ui.ctx().clone());
+                std::thread::spawn(move || {
+                    let found = [crate::net::latest_ytdlp(), crate::net::latest_ffmpeg()];
+                    if let Ok(mut s) = slot.lock() {
+                        *s = Some(found);
+                    }
+                    ctx.request_repaint();
+                });
+            }
             let deps = self.deps.lock().ok().and_then(|d| d.clone());
+            let latest = self.deps_latest.lock().ok().and_then(|d| d.clone());
             let busy = self.busy();
             for (i, (name, ok, yt)) in [("yt-dlp", self.has_ytdlp, true), ("ffmpeg", self.has_ffmpeg, false)].into_iter().enumerate() {
                 let info = deps.as_ref().and_then(|d| d[i].clone());
@@ -1624,6 +1648,38 @@ impl App {
                             self.start_install_ytdlp();
                         } else {
                             self.start_install_ffmpeg();
+                        }
+                    }
+                });
+                // the newest one published, and whether the installed one is behind
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_space(74.0);
+                    let small = RichText::new;
+                    match latest.as_ref().map(|l| l[i].clone()) {
+                        None => {
+                            ui.add(egui::Spinner::new().size(11.0));
+                            ui.label(small(t("Buscando la última versión…").to_string()).color(self.th.dim));
+                        }
+                        Some(None) => {
+                            ui.label(small(t("No se pudo consultar la última versión (¿sin internet?)").to_string()).color(self.th.dim));
+                        }
+                        Some(Some(last)) => {
+                            let what = if yt { t("Última disponible: {}") } else { t("Última estable: {}") };
+                            ui.label(small(tf(what, std::slice::from_ref(&last))).strong());
+                            if let Some(d) = info.as_ref().filter(|_| ok) {
+                                match crate::net::is_outdated(&d.version, &last) {
+                                    Some(false) => {
+                                        ui.label(small(t("✔ tienes la última").to_string()).color(RAP));
+                                    }
+                                    Some(true) => {
+                                        ui.label(small(tf("⬆ hay una más nueva: pulsa «Actualizar {}»", &[name.to_string()])).color(GOLD));
+                                    }
+                                    None => {
+                                        let when = dev_build_date(&d.version).map(|d| tf("la tuya es una versión de desarrollo del {}", &[d])).unwrap_or_else(|| t("la tuya es una versión de desarrollo").to_string());
+                                        ui.label(small(format!("({when})")).color(self.th.dim));
+                                    }
+                                }
+                            }
                         }
                     }
                 });

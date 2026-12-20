@@ -11,8 +11,8 @@ APP="$WORK/UltraStarT.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist
 
 lipo -create -output "$APP/Contents/MacOS/UltraStarT" \
-  target/aarch64-apple-darwin/release/ultrastar-creator \
-  target/x86_64-apple-darwin/release/ultrastar-creator
+  target/aarch64-apple-darwin/release/UltraStarT \
+  target/x86_64-apple-darwin/release/UltraStarT
 
 # icon
 ICONSET="$WORK/UltraStarT.iconset"

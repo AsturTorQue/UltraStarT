@@ -51,6 +51,12 @@ pub(super) struct Look {
     pub guides: bool,
     /// a countdown before the lyrics start again after a pause
     pub countdown: bool,
+    /// sparks where the voice hits the note
+    pub sparks: bool,
+    /// a flash and a ring when a note is sung well
+    pub bursts: bool,
+    /// «¡Genial!» and the streak after each phrase
+    pub rating: bool,
 }
 
 /// Colours for the sung part of the lyrics (the first one is the app's own colour).
@@ -89,6 +95,9 @@ impl Default for Look {
             note_size: 1.0,
             guides: false,
             countdown: true,
+            sparks: true,
+            bursts: true,
+            rating: true,
         }
     }
 }
@@ -125,6 +134,9 @@ impl Look {
                 "grosor" => l.note_size = f.unwrap_or(l.note_size).clamp(0.5, 1.8),
                 "guias" => l.guides = b,
                 "aviso" => l.countdown = b,
+                "chispas" => l.sparks = b,
+                "destellos" => l.bursts = b,
+                "valoracion" => l.rating = b,
                 _ => {}
             }
         }
@@ -134,7 +146,7 @@ impl Look {
     pub fn to_config(&self) -> String {
         let b = |x: bool| if x { "1" } else { "0" };
         format!(
-            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={};aviso={}",
+            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={};aviso={};chispas={};destellos={};valoracion={}",
             self.dim,
             self.notes,
             self.lyrics,
@@ -158,7 +170,10 @@ impl Look {
             self.box_h,
             self.note_size,
             b(self.guides),
-            b(self.countdown)
+            b(self.countdown),
+            b(self.sparks),
+            b(self.bursts),
+            b(self.rating)
         )
     }
 
@@ -267,6 +282,12 @@ impl App {
             ui.checkbox(&mut self.look.fade, t("Frases que aparecen")).on_hover_text(t("Cada frase nueva entra con un fundido suave"));
             ui.checkbox(&mut self.look.upper, t("En mayúsculas"));
         });
+        ui.label(RichText::new(t("Efectos del juego")).strong());
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut self.look.sparks, t("Chispas al acertar")).on_hover_text(t("Saltan chispas del color del jugador donde la voz da en la nota (estrellas doradas en las notas doradas)"));
+            ui.checkbox(&mut self.look.bursts, t("Destello al clavar una nota")).on_hover_text(t("La nota se ilumina y suelta un anillo cuando se canta bien entera"));
+            ui.checkbox(&mut self.look.rating, t("Valoración de cada frase")).on_hover_text(t("Al acabar cada frase: ¡Perfecto!, ¡Genial!, ¡Bien! o Regular, y la racha de notas acertadas seguidas"));
+        });
         ui.label(RichText::new(t("Qué se ve")).strong());
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.look.video, t("Vídeo de fondo")).on_hover_text(t("Si lo quitas se ve la imagen de fondo o un degradado"));
@@ -294,7 +315,7 @@ mod tests {
 
     #[test]
     fn look_is_saved_and_read_back() {
-        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true, countdown: false };
+        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true, countdown: false, sparks: false, bursts: true, rating: false };
         assert!(Look::from_config(Some(&l.to_config())) == l);
         assert!(Look::from_config(None) == Look::default());
         assert!(Look::from_config(Some("oscuro=5;notas=x")) == Look { dim: 0.95, ..Look::default() });

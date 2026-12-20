@@ -251,6 +251,11 @@ pub struct App {
     /// Version and place of yt-dlp and ffmpeg for the Tools window (None until looked up).
     deps: std::sync::Arc<std::sync::Mutex<Option<[Option<tools::DepInfo>; 2]>>>,
     deps_asked: bool,
+    /// The newest yt-dlp and ffmpeg published (looked up online once; None until then).
+    deps_latest: std::sync::Arc<std::sync::Mutex<Option<[Option<String>; 2]>>>,
+    deps_latest_asked: bool,
+    /// What is being searched in the manual.
+    manual_query: String,
     pub(crate) media: tools::MediaOpts,
     config: Config,
     selected: BTreeSet<usize>,
@@ -286,6 +291,14 @@ pub struct App {
     auto_on_create: bool,
     pending_auto: bool,
     show_manual: bool,
+    /// «🐞 Informe para depurar»: the window, its text (made in the background) and how the
+    /// window draws (only known here)
+    show_debug: bool,
+    debug_text: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+    debug_asked: bool,
+    renderer_info: String,
+    /// the last status line written to the debug log
+    logged_status: String,
     midi_import: Option<MidiImport>,
     /// the players singing along (at least one), each with their own microphone
     singers: Vec<singers::Singer>,
@@ -476,6 +489,9 @@ impl App {
             ff_missing: tools::missing_encoders(),
             deps: Default::default(),
             deps_asked: false,
+            deps_latest: Default::default(),
+            deps_latest_asked: false,
+            manual_query: String::new(),
             media: tools::MediaOpts {
                 vcodec: tools::VCodec::from_key(config.get("formato_video").unwrap_or("h264")),
                 container: tools::Container::from_key(config.get("contenedor_video").unwrap_or("mp4")),
@@ -510,6 +526,11 @@ impl App {
             auto_on_create: config.get("al_abrir") == Some("todo"),
             pending_auto: false,
             show_manual: false,
+            show_debug: false,
+            debug_text: Default::default(),
+            debug_asked: false,
+            renderer_info: renderer_info(cc),
+            logged_status: String::new(),
             midi_import: None,
             singers: singers::singers_from_config(config.get("jugadores"), config.get("microfono").unwrap_or("")),
             show_singers: false,
@@ -627,6 +648,10 @@ impl App {
         self.job.is_some()
     }
 
+    fn spawn_job_logged(&self, label: &str) {
+        crate::debug::log(format!("tarea: {label}"));
+    }
+
     fn spawn_job<F>(&mut self, label: &'static str, f: F)
     where
         F: FnOnce(&Progress) -> JobMsg + Send + 'static,
@@ -638,6 +663,7 @@ impl App {
             let msg = f(&p2);
             let _ = tx.send(msg);
         });
+        self.spawn_job_logged(label);
         self.job = Some(Job { rx, progress, label, started: Instant::now() });
         self.status = format!("{label}…");
     }
@@ -645,9 +671,13 @@ impl App {
     fn poll_job(&mut self) {
         let msg = match &self.job {
             Some(j) => match j.rx.try_recv() {
-                Ok(m) => m,
+                Ok(m) => {
+                    crate::debug::log(format!("tarea terminada: {} ({:.1} s)", j.label, j.started.elapsed().as_secs_f32()));
+                    m
+                }
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
                 Err(_) => {
+                    crate::debug::log(format!("tarea interrumpida: {} (mira «Último fallo» en el informe)", j.label));
                     self.job = None;
                     self.status = t("La tarea se interrumpió").into();
                     return;
@@ -2152,6 +2182,11 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ui_zoom_tick(ctx);
         self.poll_job();
+        // the debug log follows what the status line says (tasks, errors, saves…)
+        if crate::debug::enabled() && self.status != self.logged_status {
+            self.logged_status = self.status.clone();
+            crate::debug::log(format!("estado: {}", self.status));
+        }
         self.anchors.clear();
         self.mic_tick();
         self.timing_tick();
@@ -2226,6 +2261,9 @@ impl eframe::App for App {
         }
         if self.show_manual {
             self.manual_window(ctx);
+        }
+        if self.show_debug {
+            self.debug_window(ctx);
         }
         if self.midi_import.is_some() {
             self.midi_window(ctx);
@@ -2308,4 +2346,18 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
+}
+
+/// How the window draws (graphics card, way of drawing), for the debug report.
+fn renderer_info(cc: &eframe::CreationContext<'_>) -> String {
+    let info = if let Some(rs) = &cc.wgpu_render_state {
+        let i = rs.adapter.get_info();
+        format!("wgpu · {} · {:?} · {:?} · {}", i.name, i.backend, i.device_type, i.driver_info)
+    } else if cc.gl.is_some() {
+        "OpenGL (glow)".to_string()
+    } else {
+        "?".to_string()
+    };
+    crate::debug::log(format!("dibujo: {info}"));
+    info
 }

@@ -92,7 +92,7 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 - **Elige las canciones** de tu biblioteca, de la carpeta de canciones de UltraStar que tengas en el
   equipo (las encuentra solo) o de cualquier carpeta, o añade `.txt` sueltos. Funciona con listas
   de miles de canciones, con buscador, «3 al azar», mezclar y reordenar.
-- **Escucha 10 segundos** de cada canción antes de elegirla: suena su `#PREVIEWSTART`, su medley
+- **Escucha 30 segundos** de cada canción antes de elegirla: suena su `#PREVIEWSTART`, su medley
   (normalmente el estribillo) o, si no tiene, un trozo pasado el primer tercio.
 - **De 1 a 6 jugadores**, cada uno con su nombre, su micrófono y su color. En los duetos cada uno
   elige qué cantante hace.
@@ -170,7 +170,7 @@ Las versiones publicadas (etiquetas `v…`) están en **Releases**:
 
 | Sistema | Archivo | Cómo abrirlo |
 |---|---|---|
-| Linux | `UltraStarT-…-x86_64.AppImage` | Dale permiso de ejecución (`chmod +x`) y ábrelo. |
+| Linux | `UltraStarT-…-Linux-x86_64.AppImage` | Dale permiso de ejecución (`chmod +x`) y ábrelo. |
 | Windows | `UltraStarT-…-Windows-x64.zip` | Descomprime y abre `UltraStarT.exe`. |
 | macOS | `UltraStarT-…-macOS.dmg` (Apple Silicon e Intel) | Arrastra la app a Aplicaciones. No está firmada por Apple, así que la primera vez: clic derecho → *Abrir*. |
 
@@ -210,6 +210,23 @@ En Linux el sonido sale por PipeWire, PulseAudio o ALSA (`pw-cat`, `pacat`, `apl
 - **YouTube no descarga:** en *Herramientas → Herramientas de IA local y dependencias* pulsa *Actualizar yt-dlp*. En esa ventana se actualizan también ffmpeg y todas las IAs.
 - **Las palabras de Whisper caen fuera de sitio:** en el paso 3 pulsa *Ajustar las palabras a la voz*.
 - **El metrónomo va muy rápido:** no debería: suena al ritmo real aunque el BPM esté multiplicado para tener más resolución. Si no, revisa el BPM.
+
+## Línea de comandos y depuración
+
+Algunas utilidades funcionan sin abrir la ventana, para scripts y pruebas (`UltraStarT --help` las lista todas; los nombres van en inglés en todos los idiomas):
+
+```
+UltraStarT --check <canción.txt o carpeta>      # problemas de cada canción (--json para scripts)
+UltraStarT --analyze cancion.mp3               # notas, tempo y GAP en un .txt (nunca sobrescribe sin --force)
+UltraStarT --info                              # versión, sistema, ffmpeg, yt-dlp, IAs y micrófonos
+UltraStarT --log                               # abre la app guardando un registro de depuración
+UltraStarT --renderer glow                     # otra forma de dibujar la ventana, si no se ve bien
+```
+
+Códigos de salida: 0 bien, 1 hay problemas graves en alguna canción, 2 error.
+Dentro de la app, **Ayuda → 🐞 Informe para depurar** muestra lo mismo que `--info` con un botón para
+copiarlo, activa el registro de depuración y avisa si hay un informe de un fallo anterior
+(`ultimo_fallo.txt` en la carpeta de datos). Pégalo al abrir un aviso en «Issues».
 
 ## Compilar a mano
 

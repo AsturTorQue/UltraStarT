@@ -7,6 +7,8 @@ fn main() {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/ultrastart.ico");
         res.set("ProductName", "UltraStarT");
+        res.set("OriginalFilename", "UltraStarT.exe");
+        res.set("InternalName", "UltraStarT");
         res.set("FileDescription", "UltraStarT - UltraStar karaoke song maker");
         if let Err(e) = res.compile() {
             println!("cargo:warning=no se pudo poner el icono al .exe: {e}");

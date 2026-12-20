@@ -23,14 +23,25 @@ mod pdf;
 mod net;
 mod video;
 mod pad;
+mod debug;
+mod cli;
 
 use std::path::PathBuf;
 
 fn main() -> eframe::Result<()> {
-    let args: Vec<String> = std::env::args().collect();
+    debug::install_crash_report();
+    // utilities without a window (--check, --analyze, --info…) end here
+    let args = match cli::run(std::env::args().skip(1).collect()) {
+        Ok(rest) => rest,
+        Err(code) => std::process::exit(code),
+    };
+    if !debug::enabled() && config::Config::load().get("registro_depuracion") == Some("1") {
+        debug::set_logging(true);
+    }
+    debug::log(format!("arranque: {} {}", std::env::consts::OS, std::env::consts::ARCH));
     let mut screenshot: Option<PathBuf> = None;
     let mut open_file: Option<PathBuf> = None;
-    let mut i = 1;
+    let mut i = 0;
     while i < args.len() {
         if args[i] == "--screenshot" && i + 1 < args.len() {
             screenshot = Some(PathBuf::from(&args[i + 1]));
@@ -66,12 +77,14 @@ fn main() -> eframe::Result<()> {
         let (shot, open) = (screenshot.clone(), open_file.clone());
         eframe::run_native(desktop::APP_NAME, options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, shot, open)))))
     };
+    debug::log(format!("ventana: dibujo {first:?}"));
     let mut result = run(first);
     // the graphics could not start (a virtual machine without a graphics card, an old driver…):
     // try the other way of drawing before giving up
     if let Err(e) = &result {
         let other = if first == eframe::Renderer::Wgpu { eframe::Renderer::Glow } else { eframe::Renderer::Wgpu };
         let first_error = e.to_string();
+        debug::log(format!("no se pudo dibujar con {first:?}: {first_error}; se prueba con {other:?}"));
         result = run(other);
         if let Err(e) = &result {
             startup_failed(&format!("{first_error}\n{e}"));

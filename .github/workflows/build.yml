@@ -58,7 +58,7 @@ jobs:
         run: |
           VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           mkdir -p dist/UltraStarT
-          cp target/release/ultrastar-creator.exe dist/UltraStarT/UltraStarT.exe
+          cp target/release/UltraStarT.exe dist/UltraStarT/UltraStarT.exe
           cp README.md README.es.md LICENSE dist/UltraStarT/
           cd dist
           7z a "UltraStarT-${VERSION}-Windows-x64.zip" UltraStarT

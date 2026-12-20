@@ -46,6 +46,39 @@ const TURN_S: f32 = 6.0;
 const COUNTDOWN_PAUSE: f64 = 4.0;
 /// the last seconds of that pause show a 3-2-1 countdown
 const COUNTDOWN_S: f64 = 3.0;
+/// How long a spark flies (seconds).
+const SPARK_S: f64 = 0.6;
+/// How long the flash of a note sung well lasts, and how much of it has to be in tune.
+const BURST_S: f32 = 0.55;
+const BURST_HIT: f32 = 0.7;
+/// How long «¡Genial!» stays after a phrase.
+const RATING_S: f32 = 1.8;
+/// A streak shows from this many notes in a row.
+const STREAK_MIN: usize = 5;
+
+/// A number in 0..1 that is always the same for the same seed (where each spark flies).
+fn rnd(seed: u64) -> f32 {
+    let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    (z >> 40) as f32 / (1u64 << 24) as f32
+}
+
+/// The word for how well a phrase was sung (share of its notes in tune), and its colour.
+fn rating_of(share: f32) -> Option<(&'static str, Color32)> {
+    if share >= 0.9 {
+        Some((t("¡Perfecto!"), GOLD))
+    } else if share >= 0.7 {
+        Some((t("¡Genial!"), Color32::from_rgb(110, 235, 140)))
+    } else if share >= 0.45 {
+        Some((t("¡Bien!"), Color32::from_rgb(120, 190, 255)))
+    } else if share >= 0.2 {
+        Some((t("Regular"), Color32::from_gray(200)))
+    } else {
+        None
+    }
+}
 
 // ================================================================ MIDI
 
@@ -473,6 +506,9 @@ impl App {
                         let lane = Rect::from_min_max(Pos2::new(left, y0 + band_h * 0.12), Pos2::new(right, y0 + band_h * 0.92));
                         self.paint_phrase(&p, lane, line, beat, &[k], &look);
                     }
+                    if let (true, Some(prev)) = (look.rating, my_cur.checked_sub(1).and_then(|c| my_lines.get(c))) {
+                        self.paint_rating(&p, band.shrink2(Vec2::new(14.0, 6.0)), prev, beat, &[k], true);
+                    }
                 }
             } else if let Some(line) = lines.get(cur) {
                 let (top, bottom) = span(0.22, 0.62);
@@ -484,6 +520,9 @@ impl App {
                 }
                 let all: Vec<usize> = (0..n_s).collect();
                 self.paint_phrase(&p, lane, line, beat, &all, &look);
+                if let (true, Some(prev)) = (look.rating, cur.checked_sub(1).and_then(|c| lines.get(c))) {
+                    self.paint_rating(&p, frame, prev, beat, &all, false);
+                }
             }
             // lyrics: current line with the sung part coloured, then the next line
             // a new line fades and slides in for a moment after the one before it ends
@@ -590,6 +629,73 @@ impl App {
         p.text(Pos2::new(bar.center().x, bar.min.y - 8.0), Align2::CENTER_BOTTOM, "🔥", FontId::proportional(24.0), GOLD);
     }
 
+    /// Share of phrase `line` that player `k` sang in tune (None if none of it is theirs).
+    fn phrase_share(&self, k: usize, line: &[usize]) -> Option<f32> {
+        let (mut got, mut all) = (0.0_f32, 0.0_f32);
+        for &i in line {
+            let n = &self.song.notes[i];
+            if n.kind == NoteKind::Freestyle || !self.sings_note(k, n) {
+                continue;
+            }
+            let len = n.len.max(1) as f32;
+            all += len;
+            got += self.note_hit_by(k, i).unwrap_or(0.0) * len;
+        }
+        (all > 0.0).then(|| got / all)
+    }
+
+    /// Notes in a row player `k` has sung well, up to `beat`.
+    fn streak_of(&self, k: usize, beat: f64) -> usize {
+        let mut run = 0;
+        for (i, n) in self.song.notes.iter().enumerate().rev() {
+            if (n.end() as f64) > beat || n.kind == NoteKind::Freestyle || !self.sings_note(k, n) {
+                continue;
+            }
+            if self.note_hit_by(k, i).unwrap_or(0.0) < BURST_HIT {
+                break;
+            }
+            run += 1;
+        }
+        run
+    }
+
+    /// After a phrase ends: «¡Genial!» (and the streak) for each player in `who`, over `lane`.
+    /// `inside` puts it in the top right corner of a player's own row.
+    fn paint_rating(&self, p: &egui::Painter, lane: Rect, prev: &[usize], beat: f64, who: &[usize], inside: bool) {
+        if prev.is_empty() || who.is_empty() {
+            return;
+        }
+        let end = prev.iter().map(|&i| self.song.notes[i].end()).max().unwrap_or(0) as f64;
+        let age = (self.song.beat_to_sec(beat) - self.song.beat_to_sec(end)) as f32;
+        if !(0.0..RATING_S).contains(&age) {
+            return;
+        }
+        let pop = 1.0 + 0.45 * (1.0 - (age / 0.22).min(1.0)).powi(2);
+        let fade = ((RATING_S - age) / 0.5).clamp(0.0, 1.0);
+        let shadow = Color32::from_black_alpha((210.0 * fade) as u8);
+        let many = who.len() > 1;
+        for (j, &k) in who.iter().enumerate() {
+            let Some(share) = self.phrase_share(k, prev) else { continue };
+            let Some((word, col)) = rating_of(share) else { continue };
+            let streak = self.streak_of(k, beat);
+            let mut txt = if many { format!("{}: {word}", self.singers[k].name) } else { word.to_string() };
+            if streak >= STREAK_MIN {
+                txt = format!("{txt}  🔥 {streak}");
+            }
+            let col = if many { self.singers[k].col() } else { col };
+            let (at, align, size) = if inside {
+                (Pos2::new(lane.max.x, lane.min.y + 2.0 - age * 8.0), Align2::RIGHT_TOP, (lane.height() * 0.32).clamp(18.0, 34.0))
+            } else {
+                let cx = lane.min.x + lane.width() * (j as f32 + 1.0) / (who.len() as f32 + 1.0);
+                (Pos2::new(cx, lane.min.y - 22.0 - age * 10.0), Align2::CENTER_BOTTOM, if many { 28.0 } else { 40.0 })
+            };
+            let font = FontId::proportional(size * pop);
+            p.text(at + Vec2::new(2.0, 3.0), align, &txt, font.clone(), shadow);
+            p.text(at + Vec2::new(1.0, 0.0), align, &txt, font.clone(), col.gamma_multiply(fade));
+            p.text(at, align, &txt, font, col.gamma_multiply(fade));
+        }
+    }
+
     /// Draw the notes of one phrase in `lane`, with how much of each note the players in `who`
     /// hit and what their microphones heard.
     fn paint_phrase(&self, p: &egui::Painter, lane: Rect, line: &[usize], beat: f64, who: &[usize], look: &super::look::Look) {
@@ -615,9 +721,10 @@ impl App {
         let many = self.players() > 1;
         // the notes are one player's (their own lane, or a single player): use their colour
         let own = if who.len() == 1 { self.singers.get(who[0]).map(|s| s.col()) } else { None };
+        let note_rect = |n: &song::Note| Rect::from_min_max(Pos2::new(x(n.start as f64), y(n.pitch as f32) - h / 2.0), Pos2::new(x(n.end() as f64) - 2.0, y(n.pitch as f32) + h / 2.0));
         for &i in line {
             let n = &self.song.notes[i];
-            let r = Rect::from_min_max(Pos2::new(x(n.start as f64), y(n.pitch as f32) - h / 2.0), Pos2::new(x(n.end() as f64) - 2.0, y(n.pitch as f32) + h / 2.0));
+            let r = note_rect(n);
             // a lane of one player: the normal notes take that player's colour (golden and rap
             // notes keep theirs, so they still stand out)
             let col = match n.kind {
@@ -661,6 +768,69 @@ impl App {
                     let dm = Self::sung_display(m, n.pitch + 60) - 60.0;
                     let ok = Self::sung_diff(m, n.pitch + 60).abs() <= self.sing_tol();
                     p.circle_filled(Pos2::new(x(bt), y(dm)), 3.0, self.sung_color(k, ok));
+                }
+            }
+        }
+        // effects: everything comes from what the microphones recorded and the clock, so they
+        // stay right after a pause or a jump
+        let now = self.song.beat_to_sec(beat);
+        if look.bursts {
+            for &i in line {
+                let n = &self.song.notes[i];
+                let age = (now - self.song.beat_to_sec(n.end() as f64)) as f32;
+                if n.kind == NoteKind::Freestyle || !(0.0..BURST_S).contains(&age) {
+                    continue;
+                }
+                let best = who.iter().filter_map(|&k| self.note_hit_by(k, i).map(|hit| (hit, k))).max_by(|a, b| a.0.total_cmp(&b.0));
+                let Some((hit, k)) = best.filter(|b| b.0 >= BURST_HIT) else { continue };
+                let life = age / BURST_S;
+                let fade = (1.0 - life).powf(1.4);
+                let golden = matches!(n.kind, NoteKind::Golden | NoteKind::RapGolden);
+                let col = if golden { GOLD } else { lighten(self.singers[k].col(), 0.45) };
+                let r = note_rect(n);
+                p.rect_filled(r, h / 2.0, Color32::from_white_alpha((105.0 * fade * hit) as u8));
+                let grow = 4.0 + life * 26.0;
+                p.rect_stroke(r.expand(grow), h / 2.0 + grow, Stroke::new(3.5 * fade, col.gamma_multiply(fade)), StrokeKind::Outside);
+                if golden {
+                    for j in 0..12 {
+                        let a = j as f32 / 12.0 * std::f32::consts::TAU + 0.3;
+                        let d = Vec2::new(a.cos(), a.sin());
+                        let (r0, r1) = (h * 0.6 + life * 30.0, h * 0.6 + 12.0 + life * 60.0);
+                        p.line_segment([r.center() + d * r0, r.center() + d * r1], Stroke::new(2.5 * fade, GOLD.gamma_multiply(fade)));
+                    }
+                }
+            }
+        }
+        if look.sparks {
+            let tol = self.sing_tol();
+            for &k in who {
+                let Some(singer) = self.singers.get(k) else { continue };
+                let a = singer.sing.partition_point(|s| s.0 < now - SPARK_S);
+                let b = singer.sing.partition_point(|s| s.0 <= now);
+                for &(ts, m) in &singer.sing[a..b] {
+                    let bt = self.song.sec_to_beat(ts);
+                    let near = line.iter().map(|&i| &self.song.notes[i]).find(|n| (n.start as f64) <= bt && bt < n.end() as f64);
+                    let Some(n) = near.filter(|n| n.kind != NoteKind::Freestyle && Self::sung_diff(m, n.pitch + 60).abs() <= tol) else { continue };
+                    // a few of the heard moments throw a spark, always the same ones
+                    let seed = ts.to_bits() ^ ((k as u64 + 1) << 56);
+                    if rnd(seed) > 0.45 {
+                        continue;
+                    }
+                    let age = (now - ts) as f32;
+                    let life = age / SPARK_S as f32;
+                    let from = Pos2::new(x(bt), y(Self::sung_display(m, n.pitch + 60) - 60.0));
+                    let v = Vec2::new((rnd(seed ^ 1) - 0.5) * 110.0, -(60.0 + rnd(seed ^ 2) * 110.0));
+                    let at = from + v * age + Vec2::new(0.0, 160.0 * age * age);
+                    let golden = matches!(n.kind, NoteKind::Golden | NoteKind::RapGolden);
+                    let base = if golden { GOLD } else { lighten(singer.col(), 0.5) };
+                    let c = base.gamma_multiply((1.0 - life).max(0.0).powf(1.3));
+                    let rad = (1.0 - life) * if golden { 3.5 } else { 2.6 } + 0.7;
+                    p.circle_filled(at, rad, c);
+                    if golden {
+                        let s = Stroke::new(1.3_f32, c);
+                        p.line_segment([at - Vec2::new(rad * 2.4, 0.0), at + Vec2::new(rad * 2.4, 0.0)], s);
+                        p.line_segment([at - Vec2::new(0.0, rad * 2.4), at + Vec2::new(0.0, rad * 2.4)], s);
+                    }
                 }
             }
         }

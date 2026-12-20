@@ -141,7 +141,7 @@ pub(super) struct GameState {
 }
 
 /// How long the little listen of a song lasts.
-const CLIP_S: f64 = 10.0;
+const CLIP_S: f64 = 30.0;
 
 /// The kiosk button's pink (the same in every theme, so it always stands out).
 const KIOSK_PINK: Color32 = Color32::from_rgb(232, 62, 140);
@@ -1115,8 +1115,9 @@ mod tests {
         assert!((c.start - 30.0).abs() < 0.01);
         assert_eq!(got_sr, sr as u32);
         assert_eq!(clip.len(), (CLIP_S as usize) * sr);
-        // the middle of the piece is from second 35
-        assert!((clip[clip.len() / 2] - 0.35).abs() < 0.011);
+        // the middle of the piece is from half a clip after second 30
+        let mid = (30.0 + CLIP_S / 2.0) as f32 / 100.0;
+        assert!((clip[clip.len() / 2] - mid).abs() < 0.011);
         // without #PREVIEWSTART: from about a third of the song
         let song = crate::song::Song::from_txt("#TITLE:T\n#ARTIST:A\n#MP3:a.wav\n#BPM:120\n#GAP:0\n: 0 4 0 la\nE\n").unwrap();
         assert!((clip_start(&song, 60.0) - 19.8).abs() < 0.01);
