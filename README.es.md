@@ -174,8 +174,10 @@ Las versiones publicadas (etiquetas `v…`) están en **Releases**:
 
 | Sistema | Archivo | Cómo abrirlo |
 |---|---|---|
-| Linux | `UltraStarT-…-Linux-x86_64.AppImage` | Dale permiso de ejecución (`chmod +x`) y ábrelo. |
-| Windows | `UltraStarT-…-Windows-x64.zip` | Descomprime y abre `UltraStarT.exe`. |
+| Linux (PC) | `UltraStarT-…-Linux-x86_64.AppImage` | Dale permiso de ejecución (`chmod +x`) y ábrelo. |
+| Linux (ARM: Raspberry Pi 4/5, portátiles ARM) | `UltraStarT-…-Linux-aarch64.AppImage` | Igual que el anterior. |
+| Windows (PC) | `UltraStarT-…-Windows-x64.zip` | Descomprime y abre `UltraStarT.exe`. |
+| Windows (ARM: Snapdragon, Surface) | `UltraStarT-…-Windows-arm64.zip` | Igual que el anterior. |
 | macOS | `UltraStarT-…-macOS.dmg` (Apple Silicon e Intel) | Arrastra la app a Aplicaciones. No está firmada por Apple, así que la primera vez: clic derecho → *Abrir*. |
 
 ### Herramientas adicionales

@@ -169,8 +169,10 @@ Published versions (tags `v…`) are on the **Releases** page:
 
 | System | File | How to open |
 |---|---|---|
-| Linux | `UltraStarT-…-Linux-x86_64.AppImage` | Make it executable (`chmod +x`) and open it. |
-| Windows | `UltraStarT-…-Windows-x64.zip` | Unzip and open `UltraStarT.exe`. |
+| Linux (PC) | `UltraStarT-…-Linux-x86_64.AppImage` | Make it executable (`chmod +x`) and open it. |
+| Linux (ARM: Raspberry Pi 4/5, ARM laptops) | `UltraStarT-…-Linux-aarch64.AppImage` | Same as above. |
+| Windows (PC) | `UltraStarT-…-Windows-x64.zip` | Unzip and open `UltraStarT.exe`. |
+| Windows (ARM: Snapdragon, Surface) | `UltraStarT-…-Windows-arm64.zip` | Same as above. |
 | macOS | `UltraStarT-…-macOS.dmg` (Apple Silicon and Intel) | Drag the app to Applications. It is not signed by Apple, so the first time right-click → *Open*. |
 
 ### Extra tools

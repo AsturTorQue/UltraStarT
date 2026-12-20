@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds UltraStarT-<version>-Linux-x86_64.AppImage in dist/.
+# Builds UltraStarT-<version>-Linux-<arch>.AppImage in dist/.
 # Usage: packaging/appimage.sh [path/to/UltraStarT]   (default: target/release/UltraStarT)
 set -euo pipefail
 cd "$(dirname "$0")/.."
