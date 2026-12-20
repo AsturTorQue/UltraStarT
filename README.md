@@ -30,10 +30,12 @@ without going through the editor.
 |:---:|:---:|
 | ![Start screen](docs/en/home.png) | ![Game mode: songs, players and difficulty](docs/en/game.png) |
 | **Start:** make a song or go and sing | **Game mode:** songs, players and difficulty |
-| ![Kiosk mode](docs/en/kiosk.png) | ![Two players, one lane each](docs/en/sing.png) |
-| **Kiosk mode:** cover grid, preview and details | **Singing:** one lane of notes per player |
+| ![Kiosk mode](docs/en/kiosk.png) | ![Two players, one lane each, with effects](docs/en/sing.png) |
+| **Kiosk mode:** cover grid, favourites ★, preview and details | **Singing:** one lane per player, flashes, sparks and a rating for each phrase |
 | ![Lyrics on a dark band in gold](docs/en/sing2.png) | ![Singing screen look](docs/en/look.png) |
-| **Shared notes**, lyrics on a dark band in gold | **Screen look**, to your taste |
+| **Shared notes**, lyrics on a dark band in gold, and the 🔥 streak | **Screen look**, to your taste |
+| ![User manual with search](docs/en/manual.png) | |
+| **User manual** with search | |
 
 *The songs in the screenshots are made up and their covers generated for the example; the editor
 shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
@@ -106,6 +108,8 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   towards whoever is winning.
 - **🎵 Just listen:** the whole list plays with its lyrics and video, without microphones or scores.
 - **Warning before the lyrics:** after a pause, a 3-2-1 countdown tells you the singing is coming back.
+- **Effects:** sparks where the voice hits the note, a flash when a note is nailed (rays on golden ones)
+  and a rating after each phrase (“Perfect!”, “Great!”…) with the 🔥 streak of notes in a row.
 - Game **volume** and **settings for each microphone:** gain, sensitivity and a test with a level
   meter and the note it hears.
 - After each song, **scores and running totals**, with «Next», «Repeat» or back to choosing (also

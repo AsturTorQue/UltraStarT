@@ -30,10 +30,12 @@ a cantar, sin pasar por el editor.
 |:---:|:---:|
 | ![Pantalla de inicio](docs/es/home.png) | ![Modo Juego: canciones, jugadores y dificultad](docs/es/game.png) |
 | **Inicio:** crear una canción o ir a cantar | **Modo Juego:** canciones, jugadores y dificultad |
-| ![Modo kiosko](docs/es/kiosk.png) | ![Dos jugadores, una fila cada uno](docs/es/sing.png) |
-| **Modo kiosko:** rejilla de carátulas, vista previa y ficha | **Cantando:** una fila de notas por jugador |
+| ![Modo kiosko](docs/es/kiosk.png) | ![Dos jugadores, una fila cada uno, con efectos](docs/es/sing.png) |
+| **Modo kiosko:** rejilla de carátulas, favoritas ★, vista previa y ficha | **Cantando:** una fila por jugador, destellos, chispas y la valoración de cada frase |
 | ![Letra con banda oscura y color dorado](docs/es/sing2.png) | ![Aspecto de la pantalla de canto](docs/es/look.png) |
-| **Notas compartidas**, letra con banda oscura y dorado | **Aspecto de la pantalla**, a tu gusto |
+| **Notas compartidas**, letra con banda oscura y dorado, y la racha 🔥 | **Aspecto de la pantalla**, a tu gusto |
+| ![Manual con buscador](docs/es/manual.png) | |
+| **Manual de uso** con buscador | |
 
 *Las canciones de las capturas son inventadas y sus portadas están generadas para el ejemplo; la del
 editor es «Asturias, patria querida», tradicional, con una voz sintética.*
@@ -108,6 +110,8 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   inclina hacia el que va ganando.
 - **🎵 Solo escuchar:** la lista suena entera con su letra y su vídeo, sin micrófonos ni puntos.
 - **Aviso antes de la letra:** tras una pausa, una cuenta atrás 3-2-1 avisa de que vuelve a cantarse.
+- **Efectos:** chispas donde la voz da en la nota, destellos al clavar una nota (rayos en las doradas) y
+  una valoración al acabar cada frase («¡Perfecto!», «¡Genial!»…) con la racha 🔥 de notas seguidas.
 - **Volumen** del juego y **ajustes de cada micrófono:** ganancia, sensibilidad y una prueba con
   medidor de nivel y la nota que oye.
 - Al terminar cada canción, **puntuaciones y total acumulado**, con «Siguiente», «Repetir» o volver a
