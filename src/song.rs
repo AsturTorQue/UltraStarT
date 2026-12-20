@@ -157,9 +157,42 @@ pub const NOTE_NAMES: [&str; 12] = [
 
 pub const NOTE_NAMES_EN: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
+/// German names: B is the note English calls B♭ (A#), and H is English B.
+pub const NOTE_NAMES_DE: [&str; 12] = ["C", "Cis", "D", "Dis", "E", "F", "Fis", "G", "Gis", "A", "B", "H"];
+
+/// How notes are named: automatic (by the language), Latin (Do Re Mi), English (C D E) or German (… A B H).
+pub const NOTATION_AUTO: usize = 0;
+pub const NOTATION_LATIN: usize = 1;
+pub const NOTATION_ENGLISH: usize = 2;
+pub const NOTATION_GERMAN: usize = 3;
+pub const NOTATION_KEYS: [&str; 4] = ["auto", "latina", "anglosajona", "alemana"];
+
+static NOTATION: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(NOTATION_AUTO);
+
+pub fn notation() -> usize {
+    NOTATION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_notation(n: usize) {
+    NOTATION.store(n.min(NOTATION_GERMAN), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The notation actually used: «automatic» follows the interface language.
+pub fn notation_for(choice: usize, lang: usize) -> usize {
+    match choice {
+        NOTATION_AUTO => match lang {
+            1 => NOTATION_ENGLISH,
+            4 => NOTATION_GERMAN,
+            _ => NOTATION_LATIN,
+        },
+        n => n,
+    }
+}
+
 pub fn note_name(n: usize) -> &'static str {
-    match crate::i18n::lang() {
-        1 | 4 => NOTE_NAMES_EN[n % 12],
+    match notation_for(notation(), crate::i18n::lang()) {
+        NOTATION_ENGLISH => NOTE_NAMES_EN[n % 12],
+        NOTATION_GERMAN => NOTE_NAMES_DE[n % 12],
         _ => NOTE_NAMES[n % 12],
     }
 }
@@ -807,6 +840,20 @@ pub fn lyrics_from_notes(song: &Song, player: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notation_follows_the_language_or_the_choice() {
+        // automatic: Spanish, Portuguese, French, Italian → Latin; English → C D E; German → H
+        for (lang, want) in [(0, NOTATION_LATIN), (1, NOTATION_ENGLISH), (2, NOTATION_LATIN), (3, NOTATION_LATIN), (4, NOTATION_GERMAN), (5, NOTATION_LATIN)] {
+            assert_eq!(notation_for(NOTATION_AUTO, lang), want);
+        }
+        // a choice wins over the language
+        assert_eq!(notation_for(NOTATION_GERMAN, 0), NOTATION_GERMAN);
+        assert_eq!(notation_for(NOTATION_LATIN, 1), NOTATION_LATIN);
+        // German B is A# (B♭), H is B
+        assert_eq!((NOTE_NAMES_DE[10], NOTE_NAMES_DE[11]), ("B", "H"));
+        assert_eq!(NOTATION_KEYS.len(), NOTATION_GERMAN + 1);
+    }
 
     #[test]
     fn words_glued_after_a_hold_are_found() {

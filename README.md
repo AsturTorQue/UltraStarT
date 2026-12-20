@@ -155,7 +155,14 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 ### Comfort
 - Interface in **Spanish, English, Portuguese, French, German and Italian**.
 - **Preferences** window (`Ctrl+,`): language, theme, **interface size**, map lyrics size,
-  Simple/Advanced mode, follow playback and more.
+  Simple/Advanced mode, follow playback, **note names** (automatic, Do-Re-Mi, C-D-E or German) and more.
+- **Audio and video converter** (Tools menu): ready-made formats or custom ones (MP4, MKV, WebM,
+  MOV, MP3, OGG, Opus, FLAC…; H.264, HEVC, AV1, VP9; quality or bitrate, resolution, 10-bit),
+  on the **CPU or the GPU** (NVIDIA, Intel, AMD, VA-API, Apple — only the ones that work on your
+  computer are offered), with trimming, **loudness levelling** and audio/subtitle track choice.
+  It always makes a copy and never overwrites anything.
+- Microphones: each player can use **one side of a stereo input**, so the two microphones of a
+  SingStar-style USB adapter work as two players; test all of them at once with a live meter each.
 - Six colour themes: dark, light, neon, ocean, sunset and high contrast.
 - Built-in user manual and a short guided tour the first time.
 - Tells you when a new version is available.

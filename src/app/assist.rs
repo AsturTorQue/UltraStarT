@@ -524,7 +524,12 @@ impl App {
             .default_size([900.0, 660.0])
             .resizable(true)
             .show(ctx, |ui| {
+                // panels share out the window exactly (search on top, ◀ ▶ at the bottom, chapters
+                // on the left): measuring by hand made the window grow a little on every click
+                let k = self.manual_chapter;
+                let mut go_to: Option<usize> = None;
                 // the search, over every chapter
+                egui::TopBottomPanel::top("manual_search").frame(egui::Frame::default()).show_inside(ui, |ui| {
                 ui.horizontal(|ui| {
                     let r = ui.add(egui::TextEdit::singleline(&mut self.manual_query).hint_text(t("🔍 Buscar en el manual (por ejemplo: GAP, dúo, micrófono)")).desired_width(380.0));
                     if r.changed() {
@@ -538,12 +543,27 @@ impl App {
                         ui.label(RichText::new(found).color(if total == 0 { GOLD } else { colors.dim }));
                     }
                 });
-                ui.separator();
-                let mut go_to: Option<usize> = None;
-                ui.horizontal_top(|ui| {
+                ui.add_space(4.0);
+                });
+                if !searching {
+                    egui::TopBottomPanel::bottom("manual_nav").frame(egui::Frame::default()).show_inside(ui, |ui| {
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            if k > 0 && ui.button(format!("◀ {}", chapters[k - 1].title)).clicked() {
+                                go_to = Some(k - 1);
+                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if k + 1 < chapters.len() && ui.button(format!("{} ▶", chapters[k + 1].title)).clicked() {
+                                    go_to = Some(k + 1);
+                                }
+                                ui.label(RichText::new(tf("Capítulo {} de {}", &[(k + 1).to_string(), chapters.len().to_string()])).small().color(colors.dim));
+                            });
+                        });
+                    });
+                }
+                {
                     // the chapters (with how many results each has while searching)
-                    ui.vertical(|ui| {
-                        ui.set_width(220.0);
+                    egui::SidePanel::left("manual_index").frame(egui::Frame::default()).resizable(false).exact_width(220.0).show_inside(ui, |ui| {
                         egui::ScrollArea::vertical().id_salt("manual_index").auto_shrink([false, false]).show(ui, |ui| {
                             for (k, c) in chapters.iter().enumerate() {
                                 if searching && hits[k] == 0 {
@@ -556,8 +576,7 @@ impl App {
                             }
                         });
                     });
-                    ui.separator();
-                    ui.vertical(|ui| {
+                    egui::CentralPanel::default().frame(egui::Frame::default().inner_margin(egui::Margin { left: 10, ..Default::default() })).show_inside(ui, |ui| {
                         if searching {
                             egui::ScrollArea::vertical().id_salt("manual_found").auto_shrink([false, false]).show(ui, |ui| {
                                 ui.set_max_width(640.0);
@@ -583,9 +602,8 @@ impl App {
                                 }
                             });
                         } else {
-                            let k = self.manual_chapter;
                             // a new scroll for each chapter, so each one opens at its top
-                            egui::ScrollArea::vertical().id_salt(("manual_ch", k)).auto_shrink([false, false]).max_height(ui.available_height() - 40.0).show(ui, |ui| {
+                            egui::ScrollArea::vertical().id_salt(("manual_ch", k)).auto_shrink([false, false]).show(ui, |ui| {
                                 ui.set_max_width(640.0);
                                 ui.label(RichText::new(chapters[k].title).size(26.0).strong().color(colors.accent));
                                 ui.add_space(6.0);
@@ -594,21 +612,9 @@ impl App {
                                 }
                                 ui.add_space(10.0);
                             });
-                            ui.separator();
-                            ui.horizontal(|ui| {
-                                if k > 0 && ui.button(format!("◀ {}", chapters[k - 1].title)).clicked() {
-                                    go_to = Some(k - 1);
-                                }
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if k + 1 < chapters.len() && ui.button(format!("{} ▶", chapters[k + 1].title)).clicked() {
-                                        go_to = Some(k + 1);
-                                    }
-                                    ui.label(RichText::new(tf("Capítulo {} de {}", &[(k + 1).to_string(), chapters.len().to_string()])).small().color(colors.dim));
-                                });
-                            });
                         }
                     });
-                });
+                }
                 if let Some(k) = go_to {
                     self.manual_chapter = k;
                     self.manual_query.clear();

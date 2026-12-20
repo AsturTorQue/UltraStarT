@@ -160,7 +160,16 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 ### Comodidad
 - Interfaz en **español, inglés, portugués, francés, alemán e italiano**.
 - Ventana de **Preferencias** (`Ctrl+,`): idioma, tema, **tamaño de la interfaz**, tamaño de la
-  letra del mapa, modo Sencillo/Avanzado, seguir la reproducción y más.
+  letra del mapa, modo Sencillo/Avanzado, seguir la reproducción, **notación** (automática, Do-Re-Mi,
+  C-D-E o alemana) y más.
+- **Conversor de audio y vídeo** (menú Herramientas): formatos listos o personalizados (MP4, MKV,
+  WebM, MOV, MP3, OGG, Opus, FLAC…; H.264, HEVC, AV1, VP9; calidad o bitrate, resolución, 10 bits),
+  por **CPU o GPU** (NVIDIA, Intel, AMD, VA-API, Apple: solo se ofrecen las que funcionan en tu
+  equipo), con recorte, **igualar el volumen** y elección de pista de audio y subtítulos. Siempre
+  crea una copia y nunca sobrescribe nada.
+- Micrófonos: cada jugador puede usar **un lado de una entrada estéreo**, así los dos micrófonos de
+  un adaptador USB tipo SingStar valen para dos jugadores; pruébalos todos a la vez, cada uno con su
+  barra de volumen.
 - Seis temas de color: oscuro, claro, neón, océano, atardecer y alto contraste.
 - Manual de uso integrado y un recorrido guiado corto la primera vez.
 - Avisa cuando hay una versión nueva.

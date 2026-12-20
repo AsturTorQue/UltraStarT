@@ -1255,7 +1255,7 @@ fn quiet(c: &mut Command) {
     }
 }
 
-fn ffmpeg_encoders(ffmpeg: &Path) -> String {
+pub fn ffmpeg_encoders(ffmpeg: &Path) -> String {
     let mut c = Command::new(ffmpeg);
     c.args(["-hide_banner", "-encoders"]);
     quiet(&mut c);

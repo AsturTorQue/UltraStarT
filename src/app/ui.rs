@@ -307,6 +307,10 @@ impl App {
                         ui.close_menu();
                         self.open_transcribe();
                     }
+                    if ui.button(t("🔁 Convertir audio y vídeo…")).on_hover_text(t("Pasa archivos a MP3, OGG, MP4… con ffmpeg")).clicked() {
+                        ui.close_menu();
+                        self.open_converter();
+                    }
                     if adv && ui.button(t("🔧 Revisar y arreglar la biblioteca…")).clicked() {
                         ui.close_menu();
                         self.libcheck.show = true;

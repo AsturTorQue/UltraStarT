@@ -34,6 +34,42 @@ impl App {
                 }
                 ui.end_row();
 
+                ui.label(t("Notación de las notas"));
+                let cur = crate::song::notation();
+                let name = |n: usize| -> String {
+                    use crate::song::*;
+                    match n {
+                        NOTATION_LATIN => t("Latina (Do, Re, Mi…)").to_string(),
+                        NOTATION_ENGLISH => t("Anglosajona (C, D, E…)").to_string(),
+                        NOTATION_GERMAN => t("Alemana (…A, B, H)").to_string(),
+                        _ => {
+                            // automatic: say which one the language gives
+                            let used = notation_for(NOTATION_AUTO, crate::i18n::lang());
+                            let short = match used {
+                                NOTATION_ENGLISH => "C, D, E",
+                                NOTATION_GERMAN => "A, B, H",
+                                _ => "Do, Re, Mi",
+                            };
+                            tf("Automática según el idioma ({})", &[short.to_string()])
+                        }
+                    }
+                };
+                let mut pick = None;
+                egui::ComboBox::from_id_salt("prefs_notation").selected_text(format!("🎵 {}", name(cur))).show_ui(ui, |ui| {
+                    for n in 0..crate::song::NOTATION_KEYS.len() {
+                        if ui.selectable_label(n == cur, name(n)).clicked() {
+                            pick = Some(n);
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(t("Cómo se llaman las notas en el editor, al cantar y en la tonalidad. En la alemana, B es el Si bemol y H el Si."));
+                if let Some(n) = pick {
+                    crate::song::set_notation(n);
+                    save = true;
+                }
+                ui.end_row();
+
                 ui.label(t("Tema de colores"));
                 let cur_theme = self.theme_id;
                 let mut new_theme = None;

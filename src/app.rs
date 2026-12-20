@@ -29,6 +29,7 @@ mod lyricscheck;
 mod pitchcheck;
 mod cleanup;
 mod transcribe;
+mod convert;
 mod prefs;
 mod replace;
 mod ghost;
@@ -391,6 +392,7 @@ pub struct App {
     score_state: pitchcheck::ScoreState,
     cleanup: cleanup::CleanupState,
     transcribe: transcribe::TranscribeState,
+    converter: convert::ConverterState,
     /// karaoke: play the music without the voice (the instrumental from «Aislar voz»)
     karaoke: bool,
 }
@@ -407,6 +409,7 @@ impl App {
             config.save();
         }
         crate::i18n::set_lang(config.get("idioma").and_then(crate::i18n::lang_from_code).unwrap_or_else(crate::i18n::system_lang));
+        crate::song::set_notation(config.get("notacion").and_then(|k| crate::song::NOTATION_KEYS.iter().position(|x| *x == k)).unwrap_or(crate::song::NOTATION_AUTO));
         let theme_id = ThemeId::from_key(config.get("tema").unwrap_or("dark"));
         let th = crate::theme::theme(theme_id);
         crate::theme::apply(&cc.egui_ctx, &th);
@@ -628,6 +631,7 @@ impl App {
             score_state: pitchcheck::ScoreState { show: false, level: 1 },
             cleanup: Default::default(),
             transcribe: Default::default(),
+            converter: Default::default(),
             karaoke: false,
             config,
         };
@@ -1213,6 +1217,7 @@ impl App {
     fn save_config(&mut self) {
         let lang = crate::i18n::LANGS[crate::i18n::lang()].0;
         self.config.set("idioma", lang);
+        self.config.set("notacion", crate::song::NOTATION_KEYS[crate::song::notation()]);
         self.config.set("tema", self.theme_id.key());
         self.config.set("modelo_whisper", &self.whisper_model);
         self.config.set("deteccion_tono", &self.pitch_engine);
@@ -2300,6 +2305,9 @@ impl eframe::App for App {
         }
         if self.transcribe.show {
             self.transcribe_window(ctx);
+        }
+        if self.converter.show || self.converter.running.is_some() {
+            self.converter_window(ctx);
         }
         if self.cleanup.show {
             self.cleanup_window(ctx);
