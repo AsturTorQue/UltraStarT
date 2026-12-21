@@ -473,7 +473,7 @@ mod tests {
     #[test]
     fn the_list_opens_in_a_spreadsheet() {
         let e = SongEntry { artist: "Dúo; Candil".into(), title: "Bailar \"contigo\"".into(), year: "2018".into(), has_audio: true, ..Default::default() };
-        let r = Row { e, probs: vec![], alone: true, named: Some(true), copies: 1, quality: Some(90), quality_tip: String::new(), secs: Some(185.0), kbps: Some(192), afmt: "MP3".into(), vfmt: String::new(), vshort: String::new(), vkbps: None };
+        let r = Row { e, probs: vec![], alone: true, named: Some(true), copies: 1, quality: Some(90), quality_tip: String::new(), secs: Some(185.0), kbps: Some(192), afmt: "MP3".into(), vfmt: String::new(), vshort: String::new(), vkbps: None, cover_hint: None };
         let csv = to_csv(&[&r]);
         assert!(csv.starts_with('\u{feff}'));
         let line = csv.lines().nth(1).unwrap();

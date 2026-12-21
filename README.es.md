@@ -167,6 +167,10 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   editor de texto.
 - Cambia un dato (idioma, edición…) en muchas canciones a la vez, o desde el menú del botón derecho.
 - Encuentra **canciones repetidas**, audio más corto que las notas y audio de poca calidad.
+- **Extensiones en minúsculas** (`.MP3`, `.JPG`, `.AVI` → `.mp3`, `.jpg`, `.avi`) dentro y fuera del
+  `.txt`, para que las canciones funcionen igual en Windows, Linux, macOS y Android.
+- **Portada sugerida**: si una canción no tiene portada y en su carpeta hay una imagen que puede
+  serlo, la propone y la pone con un clic (o en lote).
 - **Listas de reproducción** (`.upl`), pestaña **📊 Cifras** (por idioma, género y década) y
   **exportar a Excel (CSV)**.
 

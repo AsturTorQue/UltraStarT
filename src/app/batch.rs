@@ -32,6 +32,8 @@ pub(crate) enum Task {
     DeadTags,
     Medley,
     Backups,
+    LowerExt,
+    SuggestedCover,
     FromAudioTags,
     TitleVideo,
     TitleKaraoke,
@@ -43,7 +45,7 @@ pub(crate) enum Task {
 
 /// In the order they are done: the times are made absolute before anything moves them, and the
 /// medley is looked for at the end, on the notes already fixed.
-pub(crate) const TASKS: [Task; 29] = [
+pub(crate) const TASKS: [Task; 31] = [
     Task::Utf8,
     Task::TidyTags,
     Task::FromAudioTags,
@@ -73,6 +75,8 @@ pub(crate) const TASKS: [Task; 29] = [
     Task::Medley,
     Task::Backups,
     Task::Crlf,
+    Task::LowerExt,
+    Task::SuggestedCover,
 ];
 
 /// The tags UltraStar (and its newer format) knows; the rest can go.
@@ -94,6 +98,8 @@ impl Task {
             Task::Language => t("Adivinar el idioma de las que no lo tienen"),
             Task::Medley => t("Marcar el estribillo para el medley y la escucha"),
             Task::Backups => t("Borrar las copias de seguridad (.txt.bak)"),
+            Task::LowerExt => t("Extensiones en minúsculas (.MP3, .JPG, .AVI… → .mp3, .jpg, .avi…)"),
+            Task::SuggestedCover => t("Poner la portada sugerida"),
             Task::UnknownTags => t("Quitar etiquetas que UltraStar no conoce"),
             Task::TitleCase => t("Artista y título: cada palabra con mayúscula"),
             Task::Apostrophes => t("Arreglar los apóstrofos (’ ´ ` → ')"),
@@ -128,6 +134,8 @@ impl Task {
             Task::Language => t("Mira las palabras de la letra (español, inglés, portugués, francés, alemán o italiano)"),
             Task::Medley => t("Busca las frases que se repiten (el estribillo) y pone #MEDLEYSTARTBEAT, #MEDLEYENDBEAT y #PREVIEWSTART. No toca las que ya lo tienen ni los dúos"),
             Task::Backups => t("Se envían a la papelera las copias .txt.bak que se hicieron al cambiar canciones"),
+            Task::LowerExt => t("Pone en minúsculas la extensión de todos los archivos de la carpeta de la canción (audio, vídeo, imágenes, el .txt…) y hace que el .txt los nombre exactamente así. En Windows da igual, pero en Linux, macOS o Android un «.JPG» que el .txt llama «.jpg» no se encuentra. Si la carpeta la comparten varias canciones, solo se arregla lo que pone el .txt, sin renombrar archivos"),
+            Task::SuggestedCover => t("Si la canción no tiene portada (o falta su archivo) y en la carpeta hay una imagen que puede serlo, la pone como #COVER"),
             Task::UnknownTags => t("Etiquetas inventadas por otros programas que UltraStar no usa"),
             Task::TitleCase => t("«mamma mia» pasa a «Mamma Mia»"),
             Task::Apostrophes => t("En el artista, el título y la letra: UltraStar y los teclados usan el apóstrofo recto"),
@@ -745,7 +753,7 @@ pub(crate) fn run_tasks(text: &str, old_encoding: bool, dir: &Path, tasks: &[Tas
                     changed = true;
                 }
             }
-            Task::Backups => {}
+            Task::Backups | Task::LowerExt | Task::SuggestedCover => {}
         }
         if changed || lines != before {
             done.push(task);
@@ -786,6 +794,71 @@ impl Jobs {
     }
 }
 
+/// Files to rename (from, to) and the .txt's new path.
+type CaseMoves = (Vec<(std::path::PathBuf, std::path::PathBuf)>, Option<std::path::PathBuf>);
+
+/// File names in the tags as they really are in the folder (capitals included), and with
+/// `lower` every extension in small letters: the files the tags name, the .txt and, when the
+/// song has the folder to itself (`alone`), every other file in it too. In a shared folder
+/// the files stay as they are (another song may name them). None when there is nothing to do.
+pub(crate) fn case_fix(lines: &mut Vec<String>, txt: &Path, lower: bool, alone: bool) -> Option<CaseMoves> {
+    let dir = txt.parent()?;
+    let files: Vec<String> = std::fs::read_dir(dir).ok()?.flatten().filter(|f| f.path().is_file()).map(|f| f.file_name().to_string_lossy().to_string()).collect();
+    let mut changed = false;
+    let mut moves: Vec<(std::path::PathBuf, std::path::PathBuf)> = vec![];
+    let lower_name = |name: &str| match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => format!("{stem}.{}", ext.to_lowercase()),
+        _ => name.to_string(),
+    };
+    for key in ["MP3", "AUDIO", "VIDEO", "COVER", "BACKGROUND", "VOCALS", "INSTRUMENTAL"] {
+        let Some(v) = get_tag(lines, key) else { continue };
+        if v.is_empty() || v.contains(['/', '\\']) {
+            continue;
+        }
+        let Some(real) = super::manager::real_name(&files, &v) else { continue };
+        let mut target = real.clone();
+        if lower && alone {
+            let want = lower_name(real);
+            let from = dir.join(real);
+            if want != *real {
+                if moves.iter().any(|m| m.0 == from) {
+                    target = want;
+                } else if !files.contains(&want) {
+                    moves.push((from, dir.join(&want)));
+                    target = want;
+                }
+            }
+        }
+        if target != v {
+            set_tag(lines, key, &target);
+            changed = true;
+        }
+    }
+    let mut new_txt = None;
+    if lower {
+        let name = txt.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let want = lower_name(&name);
+        if want != name && !files.contains(&want) {
+            let to = dir.join(&want);
+            moves.push((txt.to_path_buf(), to.clone()));
+            new_txt = Some(to);
+        }
+    }
+    if lower && alone {
+        // the rest of the folder: pictures, videos, extra audio… that no tag names
+        let txt_name = txt.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        for f in &files {
+            let from = dir.join(f);
+            let want = lower_name(f);
+            if *f == txt_name || want == *f || moves.iter().any(|m| m.0 == from) || files.contains(&want) {
+                continue;
+            }
+            moves.push((from, dir.join(want)));
+        }
+    }
+    (changed || !moves.is_empty()).then_some((moves, new_txt))
+}
+
 /// What the ticked tasks would do to a song, all in one change (None: nothing): first the
 /// text, then the files linked and the data, and last the names, so the renaming already
 /// sees the files just linked and the artist or title just fixed.
@@ -815,6 +888,27 @@ pub(crate) fn plan_all(row: &Row, root: &Path, jobs: &Jobs) -> Option<Change> {
             names.push(t("Cambiar datos").to_string());
         }
     }
+    if jobs.tasks.contains(&Task::SuggestedCover) {
+        let files = super::manager::folder_files(e);
+        let has = get_tag(&lines, "COVER").filter(|c| !c.is_empty()).is_some_and(|c| super::manager::real_name(&files, &c).is_some());
+        if !has {
+            let mut now = e.clone();
+            now.cover = String::new();
+            if let Some(h) = super::manager::cover_candidate(&now, &files) {
+                set_tag(&mut lines, "COVER", &h);
+                names.push(Task::SuggestedCover.name().to_string());
+            }
+        }
+    }
+    // capitals: first the tags as the files are; the extensions after the new names (if any)
+    let mut case_moves = None;
+    if jobs.tasks.contains(&Task::LowerExt) {
+        let first = case_fix(&mut lines, &e.txt, !jobs.rename, row.alone);
+        if first.is_some() {
+            names.push(Task::LowerExt.name().to_string());
+        }
+        case_moves = first;
+    }
     let mut change = Change { txt: e.txt.clone(), ..Default::default() };
     if jobs.rename {
         let h = header_len(&lines);
@@ -839,6 +933,21 @@ pub(crate) fn plan_all(row: &Row, root: &Path, jobs: &Jobs) -> Option<Change> {
             change.moves = c.moves;
             change.new_txt = c.new_txt;
             change.folder = c.folder;
+        }
+    }
+    if jobs.tasks.contains(&Task::LowerExt) && change.moves.is_empty() && change.folder.is_none() {
+        if jobs.rename {
+            // no new names: the extensions in small letters now
+            if let Some(m) = case_fix(&mut lines, &e.txt, true, row.alone) {
+                if case_moves.is_none() {
+                    names.push(Task::LowerExt.name().to_string());
+                }
+                case_moves = Some(m);
+            }
+        }
+        if let Some((moves, new_txt)) = case_moves {
+            change.moves = moves;
+            change.new_txt = new_txt;
         }
     }
     let bak = e.txt.with_extension("txt.bak");
@@ -886,6 +995,8 @@ impl App {
             ui.checkbox(&mut self.manager.link, t("Enlazar archivos sueltos")).on_hover_text(t("Pone en el .txt el audio, el vídeo, la portada o el fondo que están en la carpeta pero el .txt no nombra (o nombra mal)"));
             self.task_box(ui, Task::DeadTags);
             self.task_box(ui, Task::PlaceholderNames);
+            self.task_box(ui, Task::LowerExt);
+            self.task_box(ui, Task::SuggestedCover);
             self.task_box(ui, Task::Backups);
             group(ui, t("🏷 Etiquetas"));
             for task in [Task::Utf8, Task::Crlf, Task::Version, Task::TidyTags, Task::UnknownTags, Task::FromAudioTags, Task::NameCaps, Task::TitleCase, Task::Apostrophes, Task::TitleBrackets, Task::TitleVideo, Task::TitleKaraoke, Task::LangEnglish, Task::Language, Task::RoundGap, Task::Medley] {
@@ -1000,6 +1111,50 @@ mod tests {
         }
         let rows = super::super::manager::load_rows(&root);
         assert!(plan_all(&rows[0], &root, &jobs).is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn capitals_in_file_names_and_the_suggested_cover() {
+        let root = std::env::temp_dir().join(format!("ust-case-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("x");
+        std::fs::create_dir_all(&dir).unwrap();
+        // the .txt says «a.mp3» but the file is «A.MP3»; the cover isn't named anywhere
+        std::fs::write(dir.join("a.txt"), "#TITLE:Mango\n#ARTIST:Selva Azul\n#MP3:a.mp3\n#BPM:300\n#GAP:0\n: 0 4 0 hola\nE\n").unwrap();
+        std::fs::write(dir.join("A.MP3"), "a").unwrap();
+        std::fs::write(dir.join("Folder.JPG"), "c").unwrap();
+        // files no tag names get small letters too (the song has the folder to itself)
+        std::fs::write(dir.join("Clip.AVI"), "v").unwrap();
+        let rows = super::super::manager::load_rows(&root);
+        assert_eq!(rows[0].cover_hint.as_deref(), Some("Folder.JPG"));
+        assert!(rows[0].probs.iter().any(|p| p.contains("Folder.JPG")), "{:?}", rows[0].probs);
+        assert!(rows[0].probs.iter().any(|p| p.contains("A.MP3")), "{:?}", rows[0].probs);
+        let jobs = Jobs { tasks: vec![Task::LowerExt, Task::SuggestedCover], ..Default::default() };
+        let c = plan_all(&rows[0], &root, &jobs).unwrap();
+        super::super::manager::apply_change(&c).unwrap();
+        let names: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|f| f.file_name().to_string_lossy().to_string()).collect();
+        for f in ["A.mp3", "Folder.jpg", "a.txt", "Clip.avi"] {
+            assert!(names.contains(&f.to_string()), "{f} in {names:?}");
+        }
+        let text = std::fs::read_to_string(dir.join("a.txt")).unwrap();
+        for l in ["#MP3:A.mp3", "#COVER:Folder.jpg"] {
+            assert!(text.lines().any(|x| x == l), "{l} in {text}");
+        }
+        let rows = super::super::manager::load_rows(&root);
+        assert!(rows[0].cover_hint.is_none());
+        assert!(plan_all(&rows[0], &root, &jobs).is_none());
+        // with new names too: «Selva Azul - Mango.mp3»
+        std::fs::write(dir.join("a.txt"), "#TITLE:Mango\n#ARTIST:Selva Azul\n#MP3:a.mp3\n#BPM:300\n#GAP:0\n: 0 4 0 hola\nE\n").unwrap();
+        std::fs::rename(dir.join("A.mp3"), dir.join("A.MP3")).unwrap();
+        let rows = super::super::manager::load_rows(&root);
+        let jobs = Jobs { tasks: vec![Task::LowerExt], rename: true, ..Default::default() };
+        let c = plan_all(&rows[0], &root, &jobs).unwrap();
+        super::super::manager::apply_change(&c).unwrap();
+        let nd = root.join("Selva Azul - Mango");
+        assert!(nd.join("Selva Azul - Mango.mp3").is_file());
+        let text = std::fs::read_to_string(nd.join("Selva Azul - Mango.txt")).unwrap();
+        assert!(text.lines().any(|x| x == "#MP3:Selva Azul - Mango.mp3"), "{text}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

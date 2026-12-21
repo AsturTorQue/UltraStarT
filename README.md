@@ -161,6 +161,10 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   keeps copies and can be **undone**, with a log you can open in a text editor.
 - Change one field (language, edition…) on many songs at once, or from the right-click menu.
 - Finds **repeated songs**, audio shorter than its notes and low-quality audio.
+- **Lowercase extensions** (`.MP3`, `.JPG`, `.AVI` → `.mp3`, `.jpg`, `.avi`) in the `.txt` and on
+  disk, so songs work the same on Windows, Linux, macOS and Android.
+- **Suggested cover**: when a song has no cover and its folder has a picture that may be it, it
+  offers it and sets it with one click (or in a batch).
 - **Playlists** (`.upl`), a **📊 figures** tab (by language, genre and decade) and **export to
   Excel (CSV)**.
 

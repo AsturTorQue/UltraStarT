@@ -161,6 +161,8 @@ pub(crate) struct Row {
     pub vfmt: String,
     pub vshort: String,
     pub vkbps: Option<u32>,
+    /// an image in the folder that may be its cover (when it has none)
+    pub cover_hint: Option<String>,
 }
 
 #[derive(Clone, Default, PartialEq, Debug)]
@@ -198,6 +200,8 @@ pub(crate) struct ManagerState {
     pub(crate) loading: Option<Loading>,
     pub filter: String,
     pub only_problems: bool,
+    /// only the songs with this kind of problem (see `problem_kind`)
+    pub prob_kind: Option<String>,
     pub only_copies: bool,
     /// the slow look at every song (quality and audio), arriving one by one
     pub(crate) analysis: Option<std::sync::mpsc::Receiver<(PathBuf, super::collection::Analysis)>>,
@@ -358,7 +362,17 @@ pub(crate) fn load_rows(root: &Path) -> Vec<Row> {
         .map(|e| {
             let dir = e.txt.parent().map(Path::to_path_buf).unwrap_or_default();
             let alone = per_dir.get(&dir) == Some(&1) && dir != root;
-            Row { probs: problems(&e), alone, named: alone.then(|| name_in_order(&e)), e, copies: 1, quality: None, quality_tip: String::new(), secs: None, kbps: None, afmt: String::new(), vfmt: String::new(), vshort: String::new(), vkbps: None }
+            let files = folder_files(&e);
+            let cover_hint = cover_candidate(&e, &files);
+            let mut probs = problems(&e);
+            if let Some(h) = &cover_hint {
+                let none = t("sin portada");
+                for p in probs.iter_mut().filter(|p| p.as_str() == none) {
+                    *p = tf("sin portada (sugerida: «{}»)", std::slice::from_ref(h));
+                }
+            }
+            probs.extend(case_problems(&e, &files, alone));
+            Row { probs, alone, named: alone.then(|| name_in_order(&e)), e, copies: 1, quality: None, quality_tip: String::new(), secs: None, kbps: None, afmt: String::new(), vfmt: String::new(), vshort: String::new(), vkbps: None, cover_hint }
         })
         .collect();
     super::collection::count_copies(&mut rows);
@@ -431,7 +445,7 @@ pub(crate) fn plan_rename_from(txt: &Path, alone: bool, root: &Path, artist: &st
         if value.is_empty() || !from.is_file() || Path::new(&value).components().count() != 1 {
             continue;
         }
-        let ext = Path::new(&value).extension().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+        let ext = Path::new(&value).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
         let name = format!("{base}{suffix}.{ext}");
         if name == value {
             continue;
@@ -491,6 +505,72 @@ pub(crate) fn plan_rename_from(txt: &Path, alone: bool, root: &Path, artist: &st
 
 /// Files that are in the song's folder but the .txt doesn't name (or names wrongly): the
 /// audio, the video, the cover and the background, when it is clear which one it is.
+/// The names of the files in a song's folder.
+pub(crate) fn folder_files(e: &SongEntry) -> Vec<String> {
+    let Some(dir) = e.txt.parent() else { return vec![] };
+    std::fs::read_dir(dir).map(|rd| rd.flatten().filter(|f| f.path().is_file()).map(|f| f.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default()
+}
+
+/// The file in `files` that `name` means: the same name, or the same with other capitals
+/// (Windows finds it, Linux, macOS and Android don't).
+pub(crate) fn real_name<'a>(files: &'a [String], name: &str) -> Option<&'a String> {
+    files.iter().find(|f| f.as_str() == name).or_else(|| files.iter().find(|f| f.to_lowercase() == name.to_lowercase()))
+}
+
+fn upper_ext(name: &str) -> bool {
+    Path::new(name).extension().map(|x| x.to_string_lossy().chars().any(|c| c.is_uppercase())).unwrap_or(false)
+}
+
+/// Names written with capitals that only work on Windows.
+fn case_problems(e: &SongEntry, files: &[String], alone: bool) -> Vec<String> {
+    let mut v = vec![];
+    let txt = e.txt.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    for name in [&txt, &e.audio, &e.video, &e.cover, &e.background] {
+        if name.is_empty() || v.iter().any(|x: &String| x.contains(name.as_str())) {
+            continue;
+        }
+        match real_name(files, name) {
+            Some(real) if real != name => v.push(tf("mayúsculas distintas: «{}»", std::slice::from_ref(real))),
+            Some(real) if upper_ext(real) => v.push(tf("extensión en mayúsculas: «{}»", std::slice::from_ref(real))),
+            _ => {}
+        }
+    }
+    // the other files of its own folder
+    if alone {
+        for f in files.iter().filter(|f| upper_ext(f)) {
+            if !v.iter().any(|x| x.contains(f.as_str())) {
+                v.push(tf("extensión en mayúsculas: «{}»", std::slice::from_ref(f)));
+            }
+        }
+    }
+    v
+}
+
+/// An image in the folder that may be the cover, when the song has none (or its file isn't
+/// there): one called cover/[CO]/portada…, the one called like the .txt, the only one, or the
+/// biggest that isn't a background.
+pub(crate) fn cover_candidate(e: &SongEntry, files: &[String]) -> Option<String> {
+    let dir = e.txt.parent()?;
+    if !e.cover.is_empty() && files.contains(&e.cover) {
+        return None;
+    }
+    let used: Vec<String> = [&e.audio, &e.video, &e.background].iter().filter(|n| !n.is_empty()).map(|n| n.to_lowercase()).collect();
+    let bg_words = ["[bg]", "back", "fondo"];
+    let imgs: Vec<&String> = files.iter().filter(|f| IMAGE_EXTS.contains(&ext_of(f).as_str()) && !used.contains(&f.to_lowercase()) && !bg_words.iter().any(|w| f.to_lowercase().contains(w))).collect();
+    if imgs.is_empty() {
+        return None;
+    }
+    let low = |f: &&String| f.to_lowercase();
+    if let Some(f) = imgs.iter().find(|f| ["[co]", "cover", "portada", "front", "folder"].iter().any(|w| low(f).contains(w))) {
+        return Some((*f).clone());
+    }
+    let stem = e.txt.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if let Some(f) = imgs.iter().find(|f| Path::new(f.as_str()).file_stem().map(|s| s.to_string_lossy().to_lowercase()) == Some(stem.clone())) {
+        return Some((*f).clone());
+    }
+    imgs.iter().max_by_key(|f| std::fs::metadata(dir.join(f.as_str())).map(|m| m.len()).unwrap_or(0)).map(|f| (*f).clone())
+}
+
 pub(crate) fn plan_links(e: &SongEntry) -> Option<Change> {
     let dir = e.txt.parent()?;
     let files: Vec<String> = std::fs::read_dir(dir).ok()?.flatten().filter(|f| f.path().is_file()).map(|f| f.file_name().to_string_lossy().to_string()).collect();
@@ -667,6 +747,30 @@ fn same_song(e: &SongEntry, a: &str, b: &str) -> bool {
     e.artist.trim().to_lowercase() == a.trim().to_lowercase() && e.title.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
+/// What a problem is about, without its details: «falta «clip.mp4»» → «falta «…»»,
+/// «audio de poca calidad (9 kbps)» → «audio de poca calidad», «está 3 veces» → «está N veces».
+pub(crate) fn problem_kind(p: &str) -> String {
+    let p = p.split(" (").next().unwrap_or(p);
+    let p = match p.find('«') {
+        Some(i) => format!("{}«…»", &p[..i]),
+        None => p.to_string(),
+    };
+    let mut out = String::new();
+    let mut in_num = false;
+    for ch in p.chars() {
+        if ch.is_ascii_digit() {
+            if !in_num {
+                out.push('N');
+            }
+            in_num = true;
+        } else {
+            in_num = false;
+            out.push(ch);
+        }
+    }
+    out
+}
+
 fn sort_key(r: &Row, c: Col) -> String {
     let e = &r.e;
     if let Some(m) = mark(r, c) {
@@ -737,6 +841,7 @@ impl App {
                 let r = &m.rows[i];
                 let e = &r.e;
                 (!m.only_problems || !r.probs.is_empty())
+                    && m.prob_kind.as_ref().is_none_or(|k| r.probs.iter().any(|p| problem_kind(p) == *k))
                     && (!m.only_copies || r.copies > 1)
                     && (f.is_empty() || [&e.artist, &e.title, &e.creator, &e.genre, &e.edition, &e.language, &e.year].iter().any(|s| s.to_lowercase().contains(&f)))
             })
@@ -872,8 +977,8 @@ impl App {
             .show(ctx, |ui| {
                 egui::TopBottomPanel::top("manager_top").frame(egui::Frame::default()).show_inside(ui, |ui| self.manager_top(ui));
                 egui::TopBottomPanel::bottom("manager_actions").frame(egui::Frame::default()).show_inside(ui, |ui| self.manager_actions(ui));
-                egui::SidePanel::left("manager_detail").frame(egui::Frame::default().inner_margin(egui::Margin { right: 10, ..Default::default() })).exact_width(230.0).show_inside(ui, |ui| self.manager_detail(ui));
-                egui::SidePanel::right("manager_side").frame(egui::Frame::default().inner_margin(egui::Margin { left: 10, ..Default::default() })).exact_width(320.0).show_inside(ui, |ui| {
+                egui::SidePanel::left("manager_detail").frame(egui::Frame::default().inner_margin(egui::Margin { right: 10, ..Default::default() })).resizable(true).default_width(230.0).width_range(170.0..=520.0).show_inside(ui, |ui| self.manager_detail(ui));
+                egui::SidePanel::right("manager_side").frame(egui::Frame::default().inner_margin(egui::Margin { left: 10, ..Default::default() })).resizable(true).default_width(320.0).width_range(240.0..=700.0).show_inside(ui, |ui| {
                     let n_lists = self.manager.pl_files.len();
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut self.manager.tab, 0, RichText::new(t("🔧 Tareas")).strong());
@@ -893,6 +998,54 @@ impl App {
         self.manager_pending_window(ctx);
         self.manager_undo_window(ctx);
         self.manager_quick_window(ctx);
+    }
+
+    /// Which songs to show by their problems: all, those with any, or those with one kind
+    /// (also when they have others).
+    fn manager_problem_filter(&mut self, ui: &mut egui::Ui) {
+        let m = &mut self.manager;
+        let shown = match (&m.prob_kind, m.only_problems) {
+            (Some(k), _) => k.clone(),
+            (None, true) => t("Con algún problema").to_string(),
+            (None, false) => t("Todas").to_string(),
+        };
+        ui.label(t("Problemas:"));
+        egui::ComboBox::from_id_salt("manager_prob_kind")
+            .selected_text(shown)
+            .width(220.0)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(!m.only_problems && m.prob_kind.is_none(), t("Todas")).clicked() {
+                    m.only_problems = false;
+                    m.prob_kind = None;
+                }
+                let any = m.rows.iter().filter(|r| !r.probs.is_empty()).count();
+                if ui.selectable_label(m.only_problems && m.prob_kind.is_none(), format!("{} ({any})", t("Con algún problema"))).clicked() {
+                    m.only_problems = true;
+                    m.prob_kind = None;
+                }
+                let mut kinds: HashMap<String, usize> = HashMap::new();
+                for r in &m.rows {
+                    let mut seen: Vec<String> = r.probs.iter().map(|p| problem_kind(p)).collect();
+                    seen.sort();
+                    seen.dedup();
+                    for k in seen {
+                        *kinds.entry(k).or_default() += 1;
+                    }
+                }
+                let mut kinds: Vec<(String, usize)> = kinds.into_iter().collect();
+                kinds.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+                if !kinds.is_empty() {
+                    ui.separator();
+                }
+                for (k, n) in kinds {
+                    if ui.selectable_label(m.prob_kind.as_deref() == Some(k.as_str()), format!("{k} ({n})")).clicked() {
+                        m.only_problems = false;
+                        m.prob_kind = Some(k);
+                    }
+                }
+            })
+            .response
+            .on_hover_text(t("Elige un problema para ver solo las canciones que lo tienen (aunque tengan otros)"));
     }
 
     fn manager_top(&mut self, ui: &mut egui::Ui) {
@@ -921,7 +1074,7 @@ impl App {
             ui.add_space(16.0);
             ui.label("🔍");
             ui.add(egui::TextEdit::singleline(&mut self.manager.filter).hint_text(t("Buscar artista, título, género…")).desired_width(240.0));
-            ui.checkbox(&mut self.manager.only_problems, t("Solo las que tienen algún problema"));
+            self.manager_problem_filter(ui);
             if ui.checkbox(&mut self.manager.only_copies, t("Solo las repetidas")).on_hover_text(t("Canciones que están más de una vez (el mismo artista y título, aunque cambien mayúsculas, tildes o lo que va entre paréntesis)")).changed() && self.manager.only_copies {
                 self.manager.sort = Col::Artist;
                 self.manager.desc = false;
@@ -1285,6 +1438,17 @@ impl App {
                     }
                 });
             }
+            if let Some(h) = &row.cover_hint {
+                ui.add_space(4.0);
+                ui.label(RichText::new(tf("💡 Portada sugerida: «{}» (es la imagen de arriba)", std::slice::from_ref(h))).color(crate::theme::warn()));
+                if ui.button(t("🖼 Usar como portada")).on_hover_text(t("La pone como #COVER en el .txt (se puede deshacer)")).clicked() {
+                    let ch = Change { txt: path.clone(), what: format!("{} — {}: #COVER → {h}", e.artist, e.title), tags: vec![("COVER".into(), h.clone())], ..Default::default() };
+                    let (ok, errors) = self.manager_run(t("Usar la portada sugerida"), &[ch]);
+                    self.status = if errors.is_empty() { tf("{} canciones cambiadas", &[ok.to_string()]) } else { tf("{} canciones cambiadas; error: {}", &[ok.to_string(), errors[0].clone()]) };
+                    self.manager.detail = None;
+                    self.manager_reload();
+                }
+            }
             if !row.probs.is_empty() {
                 ui.add_space(6.0);
                 ui.label(RichText::new(t("Problemas")).strong());
@@ -1560,6 +1724,14 @@ mod tests {
     fn write(p: &Path, s: &str) {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, s).unwrap();
+    }
+
+    #[test]
+    fn problems_group_by_kind() {
+        assert_eq!(problem_kind("falta «clip.mp4»"), "falta «…»");
+        assert_eq!(problem_kind("audio de poca calidad (9 kbps)"), "audio de poca calidad");
+        assert_eq!(problem_kind("está 12 veces"), "está N veces");
+        assert_eq!(problem_kind("sin portada"), "sin portada");
     }
 
     #[test]
