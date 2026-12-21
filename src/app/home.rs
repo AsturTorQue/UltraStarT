@@ -152,9 +152,9 @@ impl App {
                             let m = &app.media;
                             let mut what = vec![];
                             if app.yt_video {
-                                what.push(format!("{} {}p", m.vcodec.label(), m.max_height));
+                                what.push(if m.vbitrate > 0 && m.vcodec != tools::VCodec::Original { format!("{} {}p {}", m.vcodec.label(), m.max_height, video_kbps_name(m.vbitrate)) } else { format!("{} {}p", m.vcodec.label(), m.max_height) });
                             }
-                            what.push(m.acodec.label().to_string());
+                            what.push(if m.abitrate > 0 { format!("{} {} kbps", m.acodec.label(), m.abitrate) } else { m.acodec.label().to_string() });
                             let warn = if app.has_ffmpeg { "" } else { "  ⚠" };
                             egui::CollapsingHeader::new(RichText::new(format!("{}{warn}", tf("Formatos: {}", &[what.join(" · ")]))).small())
                                 .id_salt("yt_formats")
@@ -168,7 +168,7 @@ impl App {
                                 app.new_project_from_youtube();
                             }
                         } else {
-                            ui.label(RichText::new(t("Necesita el programa yt-dlp (unos 35 MB).")).color(GOLD));
+                            ui.label(RichText::new(t("Necesita el programa yt-dlp (unos 35 MB).")).color(crate::theme::warn()));
                             if ui.add_enabled(!busy, egui::Button::new(t("Instalar yt-dlp"))).clicked() {
                                 app.start_install_ytdlp();
                             }
@@ -198,7 +198,7 @@ impl App {
                 ui.label(
                     RichText::new(t("💡 La IA ayuda muchísimo, pero no es infalible: prueba y ajusta cada canción antes de compartirla en webs de canciones."))
                         .small()
-                        .color(GOLD),
+                        .color(crate::theme::warn()),
                 );
                 if let Some(j) = &self.job {
                     ui.add_space(10.0);
@@ -212,7 +212,7 @@ impl App {
                     });
                 } else if self.status.starts_with("Error") {
                     ui.add_space(10.0);
-                    ui.colored_label(GOLD, &self.status);
+                    ui.colored_label(crate::theme::warn(), &self.status);
                 }
                 ui.add_space(22.0);
 
@@ -353,7 +353,7 @@ impl App {
     }
 
     fn media_formats(&mut self, ui: &mut egui::Ui, busy: bool) {
-        let before = (self.media.vcodec, self.media.container, self.media.acodec, self.media.max_height);
+        let before = (self.media.vcodec, self.media.container, self.media.acodec, self.media.max_height, self.media.abitrate, self.media.vbitrate);
         egui::Grid::new("media_formats").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
             ui.label(t("Formato de vídeo"));
             ui.horizontal(|ui| {
@@ -369,6 +369,19 @@ impl App {
                         for h in tools::HEIGHTS {
                             ui.selectable_value(&mut self.media.max_height, h, format!("{h}p"));
                         }
+                    });
+                    // the video bitrate (only when it is converted)
+                    ui.add_enabled_ui(self.media.vcodec != tools::VCodec::Original, |ui| {
+                        egui::ComboBox::from_id_salt("vbitrate").selected_text(video_kbps_name(self.media.vbitrate)).width(90.0).show_ui(ui, |ui| {
+                            for k in tools::VIDEO_KBPS {
+                                let r = ui.selectable_value(&mut self.media.vbitrate, k, video_kbps_name(k));
+                                if k == 0 {
+                                    r.on_hover_text(t("Calidad constante: cada escena recibe lo que necesita (recomendado)"));
+                                }
+                            }
+                        })
+                        .response
+                        .on_hover_text(t("Bitrate del vídeo: más alto = mejor imagen y archivo más grande. Como referencia: 1080p se ve bien con 5–8 Mbps en H.264 y la mitad en HEVC o AV1."));
                     });
                 });
             });
@@ -392,30 +405,44 @@ impl App {
             });
             ui.end_row();
             ui.label(t("Formato de audio"));
-            egui::ComboBox::from_id_salt("acodec").selected_text(self.media.acodec.label()).width(170.0).show_ui(ui, |ui| {
-                for a in tools::ACodec::ALL {
-                    ui.selectable_value(&mut self.media.acodec, a, a.label()).on_hover_text(a.hint());
-                }
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("acodec").selected_text(self.media.acodec.label()).width(170.0).show_ui(ui, |ui| {
+                    for a in tools::ACodec::ALL {
+                        ui.selectable_value(&mut self.media.acodec, a, a.label()).on_hover_text(a.hint());
+                    }
+                });
+                // the audio bitrate: automatic keeps the best quality for the format
+                let name = |k: u32| if k == 0 { t("Auto").to_string() } else { format!("{k} kbps") };
+                egui::ComboBox::from_id_salt("abitrate").selected_text(name(self.media.abitrate)).width(90.0).show_ui(ui, |ui| {
+                    for k in tools::AUDIO_KBPS {
+                        let r = ui.selectable_value(&mut self.media.abitrate, k, name(k));
+                        if k == 0 {
+                            r.on_hover_text(t("La mejor calidad para el formato; si YouTube ya lo da en ese formato, se guarda sin recomprimir"));
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(t("Bitrate del audio: más alto = mejor calidad y archivo más grande"));
             });
             ui.end_row();
         });
         let hint = if self.yt_video { self.media.vcodec.hint() } else { self.media.acodec.hint() };
         ui.label(RichText::new(hint).color(self.th.dim));
         if !self.has_ffmpeg {
-            ui.label(RichText::new(t("Para convertir a estos formatos hace falta ffmpeg (unos 80 MB).")).color(GOLD));
+            ui.label(RichText::new(t("Para convertir a estos formatos hace falta ffmpeg (unos 80 MB).")).color(crate::theme::warn()));
             if ui.add_enabled(!busy, egui::Button::new(t("Instalar ffmpeg"))).clicked() {
                 self.start_install_ffmpeg();
             }
         } else if self.yt_video && self.ff_missing.contains(&self.media.vcodec) {
-            ui.label(RichText::new(tf("Tu ffmpeg no puede crear vídeo {}. Pulsa «Instalar ffmpeg completo».", &[self.media.vcodec.label().to_string()])).color(GOLD));
+            ui.label(RichText::new(tf("Tu ffmpeg no puede crear vídeo {}. Pulsa «Instalar ffmpeg completo».", &[self.media.vcodec.label().to_string()])).color(crate::theme::warn()));
             if ui.add_enabled(!busy, egui::Button::new(t("Instalar ffmpeg completo"))).clicked() {
                 self.start_install_ffmpeg();
             }
         }
         if self.yt_video && self.media.container == tools::Container::Webm && !matches!(self.media.vcodec, tools::VCodec::Vp9 | tools::VCodec::Av1 | tools::VCodec::Original) {
-            ui.label(RichText::new(t("Solo admite VP9 y AV1; con otros formatos se usa MKV.")).color(GOLD));
+            ui.label(RichText::new(t("Solo admite VP9 y AV1; con otros formatos se usa MKV.")).color(crate::theme::warn()));
         }
-        if before != (self.media.vcodec, self.media.container, self.media.acodec, self.media.max_height) {
+        if before != (self.media.vcodec, self.media.container, self.media.acodec, self.media.max_height, self.media.abitrate, self.media.vbitrate) {
             self.save_config();
         }
     }
@@ -480,5 +507,15 @@ impl App {
             }))
             .response
             .rect
+    }
+}
+
+/// «Auto» or «5 Mbps», «2.5 Mbps», «800 kbps».
+fn video_kbps_name(k: u32) -> String {
+    match k {
+        0 => t("Auto").to_string(),
+        k if k >= 1000 && k % 1000 == 0 => format!("{} Mbps", k / 1000),
+        k if k >= 1000 => format!("{:.1} Mbps", k as f32 / 1000.0),
+        k => format!("{k} kbps"),
     }
 }

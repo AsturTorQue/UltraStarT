@@ -101,7 +101,7 @@ impl App {
         let Some(r) = self.safety.recovery.clone() else { return };
         let mut restore = false;
         let mut discard = false;
-        egui::Frame::new().fill(GOLD.linear_multiply(0.15)).stroke(egui::Stroke::new(1.0_f32, GOLD)).corner_radius(8.0).inner_margin(10.0).show(ui, |ui| {
+        egui::Frame::new().fill(crate::theme::warn().linear_multiply(0.15)).stroke(egui::Stroke::new(1.0_f32, crate::theme::warn())).corner_radius(8.0).inner_margin(10.0).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(t("💾 Hay una canción sin guardar de la última vez:")).strong());
                 ui.label(format!("{} · {}", r.label, r.when));

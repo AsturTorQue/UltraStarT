@@ -199,7 +199,7 @@ impl App {
                 ui.label(RichText::new(t("Antes de guardar, he encontrado esto:")).strong());
             }
             if let Some(d) = crate::check::difficulty(&self.song) {
-                let col = [RAP, Color32::from_rgb(120, 200, 255), GOLD, Color32::from_rgb(255, 110, 90)][d.level.min(3)];
+                let col = [RAP, Color32::from_rgb(120, 200, 255), crate::theme::warn(), Color32::from_rgb(255, 110, 90)][d.level.min(3)];
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(tf("Dificultad: {}", &[d.label().to_string()])).strong().color(col));
                     ui.label(
@@ -226,7 +226,7 @@ impl App {
                         for k in &kinds {
                             let list: Vec<&Issue> = issues.iter().filter(|i| i.kind == *k).collect();
                             ui.horizontal(|ui| {
-                                let col = if k.serious() { Color32::from_rgb(255, 110, 90) } else { GOLD };
+                                let col = if k.serious() { Color32::from_rgb(255, 110, 90) } else { crate::theme::warn() };
                                 ui.label(RichText::new(format!("{} {} ({})", if k.serious() { "⛔" } else { "⚠" }, k.label(), list.len())).strong().color(col));
                                 if k.fixable() && ui.small_button(t("🔧 Arreglar")).clicked() {
                                     fix = Some(vec![*k]);
@@ -304,7 +304,7 @@ impl App {
                 ui.colored_label(RAP, t("✔ Sin problemas"));
             } else {
                 let serious = issues.iter().any(|i| i.kind.serious());
-                ui.colored_label(if serious { Color32::from_rgb(255, 110, 90) } else { GOLD }, tf("⚠ {} cosas que revisar", &[issues.len().to_string()]))
+                ui.colored_label(if serious { Color32::from_rgb(255, 110, 90) } else { crate::theme::warn() }, tf("⚠ {} cosas que revisar", &[issues.len().to_string()]))
                     .on_hover_text(check::summary(&issues));
             }
             if ui.button(t("🔎 Comprobar")).on_hover_text(t("Busca notas que se pisan, sílabas vacías, frases demasiado largas y datos que faltan")).clicked() {
@@ -444,7 +444,7 @@ impl App {
                         ui.label(RichText::new(f).color(self.th.dim));
                     });
                 } else if !self.duet_src_available(self.duet.src[k]) {
-                    ui.colored_label(GOLD, t("Esta pista todavía no existe: sepárala en el paso 1 o elige un archivo."));
+                    ui.colored_label(crate::theme::warn(), t("Esta pista todavía no existe: sepárala en el paso 1 o elige un archivo."));
                 }
                 ui.add_space(4.0);
             }
@@ -605,7 +605,7 @@ impl App {
                             } else if r.issues.is_empty() {
                                 ui.colored_label(RAP, t("✔ Sin problemas"));
                             } else {
-                                ui.label(RichText::new(check::summary(&r.issues)).small().color(GOLD));
+                                ui.label(RichText::new(check::summary(&r.issues)).small().color(crate::theme::warn()));
                             }
                         });
                         if ui.small_button(t("Abrir")).clicked() {

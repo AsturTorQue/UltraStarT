@@ -84,6 +84,13 @@ pub struct SongEntry {
     pub old_encoding: bool,
     /// sung by two singers (P1 / P2)
     pub duet: bool,
+    /// file names as the .txt gives them (#MP3, #VIDEO, #COVER, #BACKGROUND), maybe empty
+    pub audio: String,
+    pub video: String,
+    pub cover: String,
+    pub background: String,
+    /// it says where its medley (the chorus) is
+    pub medley: bool,
 }
 
 /// Read just enough of a .txt to list it.
@@ -96,8 +103,10 @@ pub fn read_entry(txt: &Path) -> Option<SongEntry> {
     let (mut artist, mut title, mut audio, mut video) = (String::new(), String::new(), String::new(), String::new());
     let (mut genre, mut language, mut edition, mut year, mut creator) = (String::new(), String::new(), String::new(), String::new(), String::new());
     let mut others: Vec<String> = vec![];
+    let (mut cover, mut background) = (String::new(), String::new());
     let mut notes = 0;
     let mut duet = false;
+    let mut medley = false;
     for l in text.lines() {
         if let Some(r) = l.strip_prefix('#') {
             if let Some((k, v)) = r.split_once(':') {
@@ -111,8 +120,17 @@ pub fn read_entry(txt: &Path) -> Option<SongEntry> {
                     "EDITION" => edition = v.trim().into(),
                     "YEAR" => year = v.trim().into(),
                     "CREATOR" | "AUTHOR" => creator = v.trim().into(),
-                    "COVER" | "BACKGROUND" | "VOCALS" | "INSTRUMENTAL" => others.push(v.trim().into()),
+                    "COVER" => {
+                        cover = v.trim().to_string();
+                        others.push(v.trim().into())
+                    }
+                    "BACKGROUND" => {
+                        background = v.trim().to_string();
+                        others.push(v.trim().into())
+                    }
+                    "VOCALS" | "INSTRUMENTAL" => others.push(v.trim().into()),
                     "P1" | "P2" | "DUETSINGERP1" | "DUETSINGERP2" => duet = true,
+                    "MEDLEYSTARTBEAT" => medley = !v.trim().is_empty(),
                     _ => {}
                 }
             }
@@ -124,6 +142,7 @@ pub fn read_entry(txt: &Path) -> Option<SongEntry> {
         }
     }
     let has_audio = !audio.is_empty() && dir.join(&audio).exists();
+    let (audio, video) = (audio.trim().to_string(), video.trim().to_string());
     let has_video = !video.is_empty() && dir.join(&video).exists();
     let mut missing = vec![];
     if audio.is_empty() {
@@ -149,6 +168,11 @@ pub fn read_entry(txt: &Path) -> Option<SongEntry> {
         missing,
         old_encoding: enc != crate::textenc::Encoding::Utf8,
         duet,
+        audio,
+        video,
+        cover,
+        background,
+        medley,
     })
 }
 

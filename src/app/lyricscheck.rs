@@ -196,7 +196,7 @@ impl App {
             }
             let ok = st.report.ok(st.limit);
             let pct = ok * 100 / total.max(1);
-            let col = if pct >= 85 { RAP } else if pct >= 60 { GOLD } else { Color32::from_rgb(240, 100, 90) };
+            let col = if pct >= 85 { RAP } else if pct >= 60 { crate::theme::warn() } else { Color32::from_rgb(240, 100, 90) };
             ui.label(RichText::new(tf("{} de {} palabras están donde se cantan ({} %)", &[ok.to_string(), total.to_string(), pct.to_string()])).size(16.0).strong().color(col));
             let med = st.report.median_offset;
             if med.abs() >= 0.15 {
@@ -205,7 +205,7 @@ impl App {
                 } else {
                     tf("En general la letra va {} s adelantada respecto a la voz.", &[format!("{:.2}", -med)])
                 };
-                ui.label(RichText::new(msg).color(GOLD)).on_hover_text(t("Si casi todas las palabras van igual de desplazadas, revisa el GAP (o «Mover la letra»). Whisper también puede marcar las palabras un poco antes o después."));
+                ui.label(RichText::new(msg).color(crate::theme::warn())).on_hover_text(t("Si casi todas las palabras van igual de desplazadas, revisa el GAP (o «Mover la letra»). Whisper también puede marcar las palabras un poco antes o después."));
             }
             ui.horizontal(|ui| {
                 ui.label(t("Margen"));
@@ -231,7 +231,7 @@ impl App {
                             Some((h, d)) => {
                                 let d = d - med;
                                 let when = if d > 0.0 { tf("{} s tarde", &[format!("{:.2}", d)]) } else { tf("{} s antes", &[format!("{:.2}", -d)]) };
-                                ui.label(RichText::new(when).color(GOLD));
+                                ui.label(RichText::new(when).color(crate::theme::warn()));
                                 ui.label(RichText::new(tf("se oye «{}»", std::slice::from_ref(h))).color(dim));
                             }
                             None => {

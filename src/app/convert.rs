@@ -1195,7 +1195,7 @@ impl App {
             ui.add_space(4.0);
             if !self.has_ffmpeg {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(t("Hace falta ffmpeg para convertir.")).color(GOLD));
+                    ui.label(RichText::new(t("Hace falta ffmpeg para convertir.")).color(crate::theme::warn()));
                     let installing = self.job.as_ref().filter(|j| j.label == t("Instalando ffmpeg")).map(|j| j.progress.get());
                     match installing {
                         Some(p) => {
@@ -1328,7 +1328,7 @@ impl App {
             let plan = self.converter.plan();
             match &plan {
                 Err(e) => {
-                    ui.label(RichText::new(format!("⚠ {e}")).color(GOLD));
+                    ui.label(RichText::new(format!("⚠ {e}")).color(crate::theme::warn()));
                 }
                 Ok((ext, args, _, _)) => {
                     egui::CollapsingHeader::new(RichText::new(t("Ver la orden de ffmpeg")).small()).id_salt("conv_cmd").show(ui, |ui| {

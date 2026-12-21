@@ -144,7 +144,7 @@ impl App {
                     }
                 });
                 if self.lead_ai && !self.has_karaoke {
-                    ui.label(RichText::new(t("El separador de coros con IA no está instalado (unos 300 MB si ya tienes Demucs).")).color(GOLD));
+                    ui.label(RichText::new(t("El separador de coros con IA no está instalado (unos 300 MB si ya tienes Demucs).")).color(crate::theme::warn()));
                     if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar separador de coros"))).clicked() {
                         let log = self.tool_log.clone();
                         self.show_log = true;
@@ -478,7 +478,7 @@ impl App {
             return;
         }
         ui.horizontal(|ui| {
-            ui.colored_label(GOLD, tf("⚠ {} notas para revisar", &[list.len().to_string()]));
+            ui.colored_label(crate::theme::warn(), tf("⚠ {} notas para revisar", &[list.len().to_string()]));
             if ui.button(t("Siguiente »")).on_hover_text(t("Salta a la siguiente nota marcada y la reproduce")).clicked() {
                 self.next_doubt(&list);
             }
@@ -488,7 +488,7 @@ impl App {
         let sel = self.sel_vec();
         if sel.len() == 1 {
             if let Some((i, why)) = list.iter().find(|x| x.0 == sel[0]).cloned() {
-                ui.label(RichText::new(tf("Esta nota: {}", &[why.text()])).color(GOLD));
+                ui.label(RichText::new(tf("Esta nota: {}", &[why.text()])).color(crate::theme::warn()));
                 if ui.button(t("✔ Está bien así")).on_hover_text(t("Quita la marca naranja de esta nota (se guarda con la canción)")).clicked() {
                     self.reviewed.insert(fixes::review_key(&self.song.notes[i]));
                     self.dirty = true;
@@ -540,7 +540,7 @@ impl App {
                     }
                     if searching {
                         let found = if total == 0 { t("Nada encontrado").to_string() } else { tf("{} resultados", &[total.to_string()]) };
-                        ui.label(RichText::new(found).color(if total == 0 { GOLD } else { colors.dim }));
+                        ui.label(RichText::new(found).color(if total == 0 { crate::theme::warn() } else { colors.dim }));
                     }
                 });
                 ui.add_space(4.0);
@@ -695,7 +695,7 @@ impl App {
             let crash = crate::debug::crash_path();
             if crash.is_file() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(t("⚠ Hay un informe de un fallo anterior de la app.")).color(GOLD));
+                    ui.label(RichText::new(t("⚠ Hay un informe de un fallo anterior de la app.")).color(crate::theme::warn()));
                     if ui.button(t("Abrir el informe del fallo")).on_hover_text(crash.display().to_string()).clicked() {
                         crate::net::open_url(&crash.display().to_string());
                     }

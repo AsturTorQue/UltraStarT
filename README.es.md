@@ -157,6 +157,19 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 - **Copia la canción terminada directamente a la carpeta de canciones de UltraStar.**
 - Arrastra y suelta audio, vídeo, `.txt` o MIDI sobre la ventana.
 
+### Gestor de canciones (Herramientas → Gestor de canciones)
+- Una tabla con toda tu colección de UltraStar: qué archivos tiene cada canción, idioma, edición,
+  género, año, una **nota de calidad de 0 a 100** según las comprobaciones de la app, el **formato
+  del audio y del vídeo** (códec, tamaño de imagen y kbps) y lo que tiene mal.
+- **Unas 30 tareas en lote** (UTF-8, ordenar etiquetas, rellenar con las etiquetas ID3 del audio,
+  renombrar a «Artista - Título», arreglar GAP y BPM, medley, saltos de línea…); **grupos de tareas
+  guardados**; cada lote guarda copias y **se puede deshacer**, con un registro que se abre en el
+  editor de texto.
+- Cambia un dato (idioma, edición…) en muchas canciones a la vez, o desde el menú del botón derecho.
+- Encuentra **canciones repetidas**, audio más corto que las notas y audio de poca calidad.
+- **Listas de reproducción** (`.upl`), pestaña **📊 Cifras** (por idioma, género y década) y
+  **exportar a Excel (CSV)**.
+
 ### Comodidad
 - Interfaz en **español, inglés, portugués, francés, alemán e italiano**.
 - Ventana de **Preferencias** (`Ctrl+,`): idioma, tema, **tamaño de la interfaz**, tamaño de la

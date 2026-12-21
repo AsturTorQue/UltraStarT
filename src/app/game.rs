@@ -138,6 +138,10 @@ pub(super) struct GameState {
     pub party: super::party::Party,
     /// game controllers
     pub pad: super::kiosk::PadState,
+    /// where the last song stopped (seconds): the «where it went wrong» report only looks before it
+    pub ended_at: f64,
+    /// that report, worked out once per song (None: not asked for yet)
+    pub misses: Option<Vec<super::misses::MissReport>>,
 }
 
 /// How long the little listen of a song lasts.
@@ -343,7 +347,7 @@ impl App {
 
     /// The folders offered in the «Canciones de» list: the library, UltraStar's song folders
     /// found on this computer, the one set for «Cantarla en UltraStar» and the one chosen.
-    fn game_sources(&self) -> Vec<PathBuf> {
+    pub(super) fn game_sources(&self) -> Vec<PathBuf> {
         let mut v = vec![self.library.clone()];
         let extra = self.game.found_dirs.iter().flatten().cloned().chain(self.ultrastar_dir.clone()).chain(self.game.source.clone());
         for d in extra {
@@ -450,7 +454,9 @@ impl App {
                         self.player.pause();
                     }
                 }
-                let finished = !self.player.playing && self.player.position() >= end - 0.3;
+                // when the audio runs out by itself the player goes back to 0, so use where it ended
+                let pos_now = if self.player.playing { self.player.position() } else { self.player.ended_at.unwrap_or(self.player.position()) };
+                let finished = !self.player.playing && (pos_now >= end - 0.3 || self.player.ended_at.is_some());
                 if finished && self.preview {
                     self.exit_preview(ctx);
                 }
@@ -468,7 +474,7 @@ impl App {
                 }
                 if !self.preview {
                     // the song ended, or Esc was pressed
-                    let pos = self.player.position();
+                    let pos = pos_now;
                     self.player.stop();
                     let scores: Vec<(String, Color32, u32)> = self.singers.iter().enumerate().map(|(k, s)| (s.name.clone(), s.col(), self.score_of(k).unwrap_or(0))).collect();
                     let title = format!("{} — {}", self.song.artist, self.song.title);
@@ -482,6 +488,8 @@ impl App {
                     }
                     let teams = if self.game.party.active { self.party_round_points(&scores) } else { vec![] };
                     self.game.rounds.push(Round { title, scores, teams, record });
+                    self.game.ended_at = pos;
+                    self.game.misses = None;
                     self.game.phase = Phase::Results;
                 }
             }
@@ -1034,6 +1042,11 @@ impl App {
             for (n, c, s) in totals {
                 ui.label(RichText::new(format!("{n}  {s}")).color(c));
             }
+        }
+        // optional: where each player went wrong in this song
+        if !self.game.rounds.is_empty() {
+            ui.add_space(8.0);
+            self.misses_ui(ui, dim);
         }
         ui.add_space(14.0);
         ui.horizontal_wrapped(|ui| {

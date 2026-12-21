@@ -368,7 +368,7 @@ pub(super) fn order_songs(mut v: Vec<SongEntry>, sort: KSort, group: bool, playe
 }
 
 /// The song's cover, small: its #COVER, else a picture in its folder that looks like one.
-fn cover_image(txt: &Path) -> Option<egui::ColorImage> {
+pub(super) fn cover_image(txt: &Path) -> Option<egui::ColorImage> {
     let dir = txt.parent()?;
     let (text, _) = crate::textenc::read(txt).ok()?;
     let tagged = text.lines().take(60).find_map(|l| {
@@ -1775,6 +1775,7 @@ mod tests {
             missing: vec![],
             old_encoding: false,
             duet: false,
+            ..Default::default()
         };
         let v = vec![song("Bruma", "Tren", "2020", "Indie"), song("abba", "Waterloo", "1974", "Pop"), song("ABBA", "Mamma Mia", "1975", ""), song("Kiko", "Radio", "", "Rock")];
         let none = |_: &SongEntry| (0, 0);

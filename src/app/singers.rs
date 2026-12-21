@@ -387,7 +387,7 @@ impl App {
                 ui.painter().rect_filled(Rect::from_min_size(r.min, Vec2::new(r.width() * lvl, r.height())), 3.0, col);
                 if let Some(s) = self.score_of(k) {
                     let txt = if n > 1 { s.to_string() } else { tf("{} puntos", &[s.to_string()]) };
-                    ui.label(RichText::new(txt).strong().color(if n > 1 { col } else { GOLD })).on_hover_text(&self.singers[k].name);
+                    ui.label(RichText::new(txt).strong().color(if n > 1 { col } else { crate::theme::warn() })).on_hover_text(&self.singers[k].name);
                 }
             }
         }
@@ -719,7 +719,7 @@ impl App {
                 if !solo {
                     if let Some(pair) = shared_input(&self.singers) {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new(t("Hay jugadores con la misma entrada y el mismo canal: se oirán igual y sacarán la misma puntuación.")).small().color(GOLD));
+                            ui.label(RichText::new(t("Hay jugadores con la misma entrada y el mismo canal: se oirán igual y sacarán la misma puntuación.")).small().color(crate::theme::warn()));
                             if let Some((a, b)) = pair {
                                 if ui.button(t("🎤 Es un adaptador de dos micrófonos (SingStar): separar los canales")).clicked() {
                                     self.singers[a].channel = crate::mic::CH_LEFT;

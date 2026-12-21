@@ -438,7 +438,7 @@ impl App {
         let label = |v: f64| format!("{}×", format!("{:.3}", v).trim_end_matches('0').trim_end_matches('.').replace('.', ","));
         let mut chosen = cur;
         egui::ComboBox::from_id_salt("play_speed")
-            .selected_text(RichText::new(label(cur)).color(if (cur - 1.0).abs() > 0.01 { GOLD } else { self.th.text }))
+            .selected_text(RichText::new(label(cur)).color(if (cur - 1.0).abs() > 0.01 { crate::theme::warn() } else { self.th.text }))
             .width(72.0)
             .show_ui(ui, |ui| {
                 for v in SPEEDS {

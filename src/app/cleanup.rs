@@ -233,7 +233,7 @@ impl App {
             ui.label(RichText::new(t("La detección automática no es infalible: a veces salen notas fantasma, notas que se van una octava arriba o abajo, o un canto alargado partido en varias notas. Aquí se corrigen de una vez (se puede deshacer).")).color(dim));
             if !has_track {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(t("Con la voz escuchada se decide mejor:")).color(GOLD));
+                    ui.label(RichText::new(t("Con la voz escuchada se decide mejor:")).color(crate::theme::warn()));
                     if ui.button(t("🎤 Escuchar la voz")).clicked() {
                         listen = true;
                     }
@@ -262,7 +262,7 @@ impl App {
             });
             ui.label(RichText::new(t("Notas seguidas en el mismo tono donde la voz sigue sin empezar sílaba nueva.")).small().color(dim));
             if words > 0 {
-                ui.label(RichText::new(tf("{} de las notas fantasma tienen sílaba: después revisa la letra o pulsa «Poner letra en las notas» otra vez.", &[words.to_string()])).color(GOLD));
+                ui.label(RichText::new(tf("{} de las notas fantasma tienen sílaba: después revisa la letra o pulsa «Poner letra en las notas» otra vez.", &[words.to_string()])).color(crate::theme::warn()));
             }
             ui.separator();
             let mut list: Vec<(usize, String)> = plan.ghosts.iter().map(|&i| (i, t("fantasma").to_string())).collect();

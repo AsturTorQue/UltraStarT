@@ -185,7 +185,7 @@ impl App {
         });
         let empty = (0..teams).filter(|k| !(0..self.singers.len()).any(|i| self.party_team_of_singer(i) == *k)).count();
         if empty > 0 {
-            ui.label(RichText::new(t("Hay equipos sin jugadores: añade jugadores en «Jugadores» o pásalos de un equipo a otro.")).color(GOLD));
+            ui.label(RichText::new(t("Hay equipos sin jugadores: añade jugadores en «Jugadores» o pásalos de un equipo a otro.")).color(crate::theme::warn()));
         }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {

@@ -206,9 +206,9 @@ impl App {
                 let info: Vec<&str> = [e.genre.as_str(), e.language.as_str(), e.year.as_str()].into_iter().filter(|s| !s.trim().is_empty()).collect();
                 ui.label(RichText::new(info.join(" · ")).color(self.th.dim));
                 ui.label(tf("{} notas", &[e.notes.to_string()]));
-                ui.label(if e.has_audio { RichText::new(t("🎵 audio")).color(RAP) } else { RichText::new(t("sin audio")).color(GOLD) });
+                ui.label(if e.has_audio { RichText::new(t("🎵 audio")).color(RAP) } else { RichText::new(t("sin audio")).color(crate::theme::warn()) });
                 if !e.missing.is_empty() {
-                    ui.label(RichText::new(tf("⚠ falta: {}", &[e.missing.join(", ")])).color(GOLD));
+                    ui.label(RichText::new(tf("⚠ falta: {}", &[e.missing.join(", ")])).color(crate::theme::warn()));
                 } else if e.has_video {
                     ui.label(RichText::new(t("🎬 vídeo")).color(RAP));
                 } else {
@@ -265,7 +265,7 @@ impl App {
                     ui.label(RichText::new(format!("{kind}: {}", f.display())).small().color(dim));
                 }
             });
-            if ui.button(RichText::new(t("🗑 Borrar los archivos (a la papelera)")).color(GOLD)).clicked() {
+            if ui.button(RichText::new(t("🗑 Borrar los archivos (a la papelera)")).color(crate::theme::warn())).clicked() {
                 choice = 2;
             }
             ui.add_space(4.0);

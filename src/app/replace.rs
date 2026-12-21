@@ -162,6 +162,7 @@ impl App {
             .unwrap_or_else(|| src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
         let log = self.tool_log.clone();
         let acodec = self.media.acodec;
+        let abitrate = self.media.abitrate;
         self.spawn_job(t("Cambiando el audio"), move |p| {
             let r = (|| -> Result<(AudioData, Option<SyncFound>), String> {
                 p.set(0.05);
@@ -171,7 +172,7 @@ impl App {
                 let path = match &dir {
                     Some(d) if is_video && tools::has_ffmpeg() => {
                         let base = d.join(free_stem(d, &stem));
-                        tools::extract_audio(&src, acodec, &base, &log, Some((p, 0.05, 0.4)))?
+                        tools::extract_audio(&src, acodec, abitrate, &base, &log, Some((p, 0.05, 0.4)))?
                     }
                     Some(d) if !src.starts_with(d) => {
                         let to = d.join(format!("{}.{ext}", free_stem(d, &stem)));
@@ -251,7 +252,7 @@ impl App {
                     let sure = if f.confidence > 0.6 { t("alta") } else if f.confidence > 0.25 { t("media") } else { t("baja (escucha y comprueba)") };
                     ui.label(RichText::new(tf("Seguridad: {}", &[sure.to_string()])).small().color(self.th.dim));
                     if f.drift {
-                        ui.colored_label(GOLD, t("Ojo: el principio y el final no se desplazan igual. Parece otra versión (otra velocidad o con partes distintas): las notas se irán descuadrando y es mejor volver a analizar."));
+                        ui.colored_label(crate::theme::warn(), t("Ojo: el principio y el final no se desplazan igual. Parece otra versión (otra velocidad o con partes distintas): las notas se irán descuadrando y es mejor volver a analizar."));
                     }
                     ui.add_space(6.0);
                     if f.offset.abs() >= 0.03
@@ -262,7 +263,7 @@ impl App {
                         }
                 }
                 None => {
-                    ui.colored_label(GOLD, t("No he podido encontrar en qué momento casa con el audio anterior (quizá es otra versión, o un audio muy distinto)."));
+                    ui.colored_label(crate::theme::warn(), t("No he podido encontrar en qué momento casa con el audio anterior (quizá es otra versión, o un audio muy distinto)."));
                     ui.label(t("Puedes mover las notas a mano con el GAP, o volver a analizar."));
                     ui.add_space(6.0);
                 }

@@ -191,7 +191,20 @@ pub fn theme(id: ThemeId) -> Theme {
     }
 }
 
+static LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The colour of warnings and notices: yellow on dark themes, a darker orange on light ones
+/// (yellow on white can hardly be read).
+pub fn warn() -> Color32 {
+    if LIGHT.load(std::sync::atomic::Ordering::Relaxed) {
+        Color32::from_rgb(196, 98, 0)
+    } else {
+        Color32::from_rgb(255, 200, 40)
+    }
+}
+
 pub fn apply(ctx: &egui::Context, th: &Theme) {
+    LIGHT.store(!th.dark, std::sync::atomic::Ordering::Relaxed);
     let mut v = if th.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
     v.panel_fill = th.panel;
     v.window_fill = th.window;

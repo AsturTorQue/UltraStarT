@@ -630,7 +630,7 @@ impl App {
     }
 
     /// Share of phrase `line` that player `k` sang in tune (None if none of it is theirs).
-    fn phrase_share(&self, k: usize, line: &[usize]) -> Option<f32> {
+    pub(super) fn phrase_share(&self, k: usize, line: &[usize]) -> Option<f32> {
         let (mut got, mut all) = (0.0_f32, 0.0_f32);
         for &i in line {
             let n = &self.song.notes[i];
@@ -865,16 +865,12 @@ impl App {
             }
             let n = &self.song.notes[i];
             let mut txt = if shadow && self.look.upper { lyric_text(n).to_uppercase() } else { lyric_text(n) };
-            // after a held note «~» UltraStar shows a separation even when the file has no
-            // space there («so ~ numb»): do the same, so the words don't run together
-            let before = line[..k].iter().rev().find(|&&j| !is_hold(j)).map(|&j| self.song.notes[j].text.ends_with(char::is_whitespace));
-            if k > 0 && is_hold(line[k - 1]) && before == Some(false) && !txt.starts_with(char::is_whitespace) {
-                txt.insert(0, '\u{00a0}');
-            }
-            // a melisma: the syllable lasts until the end of the «~» notes that follow it
+            // a melisma: the syllable lasts until the end of the «~» notes that follow it, and
+            // shows them as UltraStar does («ca~~da»), keeping any space the file has after them
             let mut span = n.clone();
             for &j in line[k + 1..].iter().take_while(|&&j| is_hold(j)) {
                 span.len = self.song.notes[j].end() - span.start;
+                txt.push_str(&self.song.notes[j].text.replace(' ', "\u{00a0}"));
             }
             let (s, e) = (span.start as f64, span.end() as f64);
             let (prog, zoom) = syllable_zoom(&self.song, &span, beat);

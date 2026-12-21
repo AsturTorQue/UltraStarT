@@ -898,7 +898,9 @@ pub fn yt_download(url: &str, dir: &Path, base: &str, video: bool, cover: bool, 
     let mut c = ytdlp_cmd()?;
     if ff {
         c.args(["-f", "bestaudio/best", "-x", "--audio-format", opts.acodec.ytdlp_format()]);
-        if opts.acodec == ACodec::Mp3 {
+        if opts.abitrate > 0 {
+            c.args(["--audio-quality", &format!("{}K", opts.abitrate)]);
+        } else if opts.acodec == ACodec::Mp3 {
             c.args(["--audio-quality", "0"]);
         }
     } else {
@@ -920,12 +922,12 @@ pub fn yt_download(url: &str, dir: &Path, base: &str, video: bool, cover: bool, 
         match run_streaming(c, log, Some((progress, v0, mid))) {
             Ok(()) => {
                 if let Some(src) = find_with_prefix(dir, &format!("{base} [VIDEO-src]"), &["mp4", "webm", "mkv", "mov"]) {
-                    match convert_video(&src, opts.vcodec, opts.container, dir, base, log, Some((progress, mid, v1))) {
+                    match convert_video(&src, opts.vcodec, opts.container, opts.vbitrate, dir, base, log, Some((progress, mid, v1))) {
                         Ok(v) => files.video = Some(v),
                         Err(e) => {
                             push_log(log, &tf("No se pudo convertir el vídeo: {}", &[e]));
                             // keep the original so the song still has a video
-                            files.video = convert_video(&src, VCodec::Original, Container::Auto, dir, base, log, None).ok();
+                            files.video = convert_video(&src, VCodec::Original, Container::Auto, 0, dir, base, log, None).ok();
                         }
                     }
                 }
@@ -1058,6 +1060,25 @@ impl VCodec {
             VCodec::Original => "",
         }
     }
+    /// Encoder arguments with a fixed bitrate (`kbps` > 0) instead of constant quality.
+    fn encoder_args_at(self, encoders: &str, kbps: u32) -> Option<Vec<String>> {
+        let base = self.encoder_args(encoders)?;
+        let mut out: Vec<String> = vec![];
+        let mut i = 0;
+        while i < base.len() {
+            // drop the quality settings («-crf N» and VP9/AOM's «-b:v 0»)
+            if kbps > 0 && (base[i] == "-crf" || (base[i] == "-b:v" && base.get(i + 1) == Some(&"0"))) {
+                i += 2;
+                continue;
+            }
+            out.push(base[i].to_string());
+            i += 1;
+        }
+        if kbps > 0 {
+            out.extend(["-b:v".to_string(), format!("{kbps}k")]);
+        }
+        Some(out)
+    }
     /// Encoder arguments for the ffmpeg that is installed (None if it can't make this format).
     fn encoder_args(self, encoders: &str) -> Option<Vec<&'static str>> {
         let has = |e: &str| encoders.lines().any(|l| l.split_whitespace().nth(1) == Some(e));
@@ -1121,17 +1142,36 @@ impl ACodec {
             ACodec::Opus => "opus",
         }
     }
-    fn encoder_args(self, encoders: &str) -> Vec<&'static str> {
+    /// `kbps`: 0 = the best quality for the format.
+    fn encoder_args(self, encoders: &str, kbps: u32) -> Vec<String> {
         let has = |e: &str| encoders.lines().any(|l| l.split_whitespace().nth(1) == Some(e));
-        match self {
-            ACodec::Mp3 => vec!["-c:a", "libmp3lame", "-q:a", "0"],
-            ACodec::Aac if has("libfdk_aac") => vec!["-c:a", "libfdk_aac", "-vbr", "5"],
-            ACodec::Aac => vec!["-c:a", "aac", "-b:a", "256k"],
-            ACodec::Opus if has("libopus") => vec!["-c:a", "libopus", "-b:a", "160k"],
-            ACodec::Opus => vec!["-c:a", "opus", "-strict", "-2", "-b:a", "160k"],
+        let mut v: Vec<&str> = match self {
+            ACodec::Mp3 => vec!["-c:a", "libmp3lame"],
+            ACodec::Aac if has("libfdk_aac") => vec!["-c:a", "libfdk_aac"],
+            ACodec::Aac => vec!["-c:a", "aac"],
+            ACodec::Opus if has("libopus") => vec!["-c:a", "libopus"],
+            ACodec::Opus => vec!["-c:a", "opus", "-strict", "-2"],
+        };
+        let rate = format!("{kbps}k");
+        if kbps > 0 {
+            v.extend(["-b:a", &rate]);
+        } else {
+            v.extend(match (self, has("libfdk_aac")) {
+                (ACodec::Mp3, _) => ["-q:a", "0"],
+                (ACodec::Aac, true) => ["-vbr", "5"],
+                (ACodec::Aac, false) => ["-b:a", "256k"],
+                (ACodec::Opus, _) => ["-b:a", "160k"],
+            });
         }
+        v.into_iter().map(str::to_string).collect()
     }
 }
+
+/// Video bitrates offered for downloads, in kbps (0 = automatic: constant quality).
+pub const VIDEO_KBPS: [u32; 8] = [0, 1000, 2000, 3000, 5000, 8000, 12000, 20000];
+
+/// Audio bitrates offered for downloads (0 = automatic, the best).
+pub const AUDIO_KBPS: [u32; 7] = [0, 96, 128, 160, 192, 256, 320];
 
 /// File type that holds the video.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1180,6 +1220,10 @@ pub struct MediaOpts {
     pub container: Container,
     pub acodec: ACodec,
     pub max_height: u32,
+    /// video bitrate in kbps when re-encoding (0 = automatic: constant quality)
+    pub vbitrate: u32,
+    /// audio bitrate in kbps (0 = automatic, the best for the format)
+    pub abitrate: u32,
 }
 
 pub const HEIGHTS: [u32; 4] = [720, 1080, 1440, 2160];
@@ -1317,7 +1361,9 @@ fn ffmpeg_run(ffmpeg: &Path, input: &Path, args: &[&str], output: &Path, duratio
 
 /// Bring a downloaded video to the chosen format; returns the final file.
 /// `src` is removed when a new file is written.
-pub fn convert_video(src: &Path, vc: VCodec, container: Container, dir: &Path, base: &str, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<PathBuf, String> {
+/// `kbps`: video bitrate when it is re-encoded (0 = constant quality, the usual).
+#[allow(clippy::too_many_arguments)]
+pub fn convert_video(src: &Path, vc: VCodec, container: Container, kbps: u32, dir: &Path, base: &str, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<PathBuf, String> {
     let src_ext = src.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let ffmpeg = match find_ffmpeg() {
         Some(f) => f,
@@ -1347,7 +1393,8 @@ pub fn convert_video(src: &Path, vc: VCodec, container: Container, dir: &Path, b
     let label = if vc == VCodec::Original { src_codec.clone() } else { vc.label().to_string() };
     let out = dir.join(format!("{base} [VIDEO].{ext}"));
     let tmp = dir.join(format!("{base} [VIDEO].tmp.{ext}"));
-    let same_codec = info.video.as_deref() == Some(want_codec.as_str());
+    // a bitrate was asked for: make it even if the codec is already the right one
+    let same_codec = info.video.as_deref() == Some(want_codec.as_str()) && (kbps == 0 || vc == VCodec::Original);
     if same_codec && src_ext == ext && info.audio.is_none() {
         push_log(log, &tf("El vídeo ya está en {}: no hace falta convertirlo.", std::slice::from_ref(&label)));
         if out != src {
@@ -1360,13 +1407,13 @@ pub fn convert_video(src: &Path, vc: VCodec, container: Container, dir: &Path, b
         ffmpeg_run(&ffmpeg, src, &["-map", "0:v:0", "-c:v", "copy", "-an"], &tmp, info.duration, log, progress)?;
     } else {
         let enc = ffmpeg_encoders(&ffmpeg);
-        let args = vc.encoder_args(&enc).ok_or_else(|| tf("Tu ffmpeg no puede crear vídeo {}. Pulsa «Instalar ffmpeg completo».", &[vc.label().to_string()]))?;
+        let args = vc.encoder_args_at(&enc, kbps).ok_or_else(|| tf("Tu ffmpeg no puede crear vídeo {}. Pulsa «Instalar ffmpeg completo».", &[vc.label().to_string()]))?;
         push_log(
             log,
             &tf("Convirtiendo el vídeo de {} a {} (puede tardar unos minutos)…", &[info.video.clone().unwrap_or_else(|| "?".into()), vc.label().to_string()]),
         );
         let mut all = vec!["-map", "0:v:0", "-an"];
-        all.extend(args);
+        all.extend(args.iter().map(String::as_str));
         if ext == "mp4" {
             all.extend(["-movflags", "+faststart"]);
         }
@@ -1381,17 +1428,19 @@ pub fn convert_video(src: &Path, vc: VCodec, container: Container, dir: &Path, b
 }
 
 /// Make the song's audio file in the chosen format from any audio or video file.
-pub fn extract_audio(input: &Path, ac: ACodec, out_no_ext: &Path, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<PathBuf, String> {
+/// `kbps`: audio bitrate (0 = automatic: the best, and the same format is kept without re-encoding).
+pub fn extract_audio(input: &Path, ac: ACodec, kbps: u32, out_no_ext: &Path, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<PathBuf, String> {
     let ffmpeg = find_ffmpeg().ok_or("ffmpeg")?;
     let info = probe(&ffmpeg, input);
     let out = out_no_ext.with_extension(ac.ext());
-    let mut args = vec!["-map", "0:a:0", "-vn"];
-    let copy = matches!((ac, info.audio.as_deref()), (ACodec::Opus, Some("opus")) | (ACodec::Aac, Some("aac")) | (ACodec::Mp3, Some("mp3")));
+    let mut args: Vec<String> = ["-map", "0:a:0", "-vn"].iter().map(|s| s.to_string()).collect();
+    let copy = kbps == 0 && matches!((ac, info.audio.as_deref()), (ACodec::Opus, Some("opus")) | (ACodec::Aac, Some("aac")) | (ACodec::Mp3, Some("mp3")));
     if copy {
-        args.extend(["-c:a", "copy"]);
+        args.extend(["-c:a".to_string(), "copy".to_string()]);
     } else {
-        args.extend(ac.encoder_args(&ffmpeg_encoders(&ffmpeg)));
+        args.extend(ac.encoder_args(&ffmpeg_encoders(&ffmpeg), kbps));
     }
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     push_log(log, &tf("Guardando el audio como {}…", &[ac.label().to_string()]));
     ffmpeg_run(&ffmpeg, input, &args, &out, info.duration, log, progress)?;
     Ok(out)
@@ -1512,7 +1561,7 @@ mod media_tests {
             }
             let copy = dir.join(format!("in-{}.webm", vc.key()));
             std::fs::copy(&src, &copy).unwrap();
-            let out = convert_video(&copy, vc, Container::Auto, &dir, &format!("T {}", vc.key()), &log, Some((&prog, 0.0, 1.0))).unwrap();
+            let out = convert_video(&copy, vc, Container::Auto, 0, &dir, &format!("T {}", vc.key()), &log, Some((&prog, 0.0, 1.0))).unwrap();
             let pr = probe(&ff, &out);
             assert_eq!(pr.video.as_deref(), Some(vc.ffmpeg_name()), "{vc:?}");
             assert!(pr.audio.is_none(), "video must be silent");
@@ -1520,21 +1569,28 @@ mod media_tests {
             // and into MKV
             let copy = dir.join(format!("mk-{}.webm", vc.key()));
             std::fs::copy(&src, &copy).unwrap();
-            let out = convert_video(&copy, vc, Container::Mkv, &dir, &format!("K {}", vc.key()), &log, None).unwrap();
+            let out = convert_video(&copy, vc, Container::Mkv, 0, &dir, &format!("K {}", vc.key()), &log, None).unwrap();
             assert_eq!(out.extension().unwrap(), "mkv");
             assert_eq!(probe(&ff, &out).video.as_deref(), Some(vc.ffmpeg_name()));
             assert!(!copy.exists() || copy == out);
             assert!(prog.get() > 0.5, "progress moved for {vc:?}");
+            // with a fixed bitrate (even when the codec is already the right one)
+            let copy = dir.join(format!("br-{}.webm", vc.key()));
+            std::fs::copy(&src, &copy).unwrap();
+            let args = vc.encoder_args_at(&ffmpeg_encoders(&ff), 300).unwrap().join(" ");
+            assert!(args.contains("-b:v 300k") && !args.contains("-crf") && !args.contains("-b:v 0"), "{args}");
+            let out = convert_video(&copy, vc, Container::Mkv, 300, &dir, &format!("R {}", vc.key()), &log, None).unwrap();
+            assert_eq!(probe(&ff, &out).video.as_deref(), Some(vc.ffmpeg_name()));
         }
         // an MKV source kept as it is, then remuxed to MP4
         let mkv = dir.join("orig.mkv");
         let st = Command::new(&ff).args(["-y", "-loglevel", "error", "-i"]).arg(&src).args(["-c", "copy"]).arg(&mkv).status().unwrap();
         assert!(st.success());
-        let out = convert_video(&mkv, VCodec::Original, Container::Mp4, &dir, "O", &log, None).unwrap();
+        let out = convert_video(&mkv, VCodec::Original, Container::Mp4, 0, &dir, "O", &log, None).unwrap();
         assert_eq!(out.extension().unwrap(), "mp4");
         assert_eq!(probe(&ff, &out).video.as_deref(), Some("vp9"));
         for ac in ACodec::ALL {
-            let out = extract_audio(&src, ac, &dir.join(format!("A {}", ac.key())), &log, None).unwrap();
+            let out = extract_audio(&src, ac, 0, &dir.join(format!("A {}", ac.key())), &log, None).unwrap();
             let pr = probe(&ff, &out);
             let want = match ac {
                 ACodec::Mp3 => "mp3",
@@ -1544,6 +1600,14 @@ mod media_tests {
             assert_eq!(pr.audio.as_deref(), Some(want));
             let a = crate::audio::load_audio(&out).unwrap();
             assert!(a.mono.len() as f32 / a.sr as f32 > 1.5, "{ac:?} decodes");
+        }
+        // a chosen bitrate is used
+        for ac in ACodec::ALL {
+            let out = extract_audio(&src, ac, 96, &dir.join(format!("B {}", ac.key())), &log, None).unwrap();
+            let o = Command::new(&ff).arg("-hide_banner").arg("-i").arg(&out).output().unwrap();
+            let info = String::from_utf8_lossy(&o.stderr).to_string();
+            let kb: f32 = info.split("bitrate: ").nth(1).and_then(|r| r.split_whitespace().next()).and_then(|n| n.parse().ok()).unwrap_or(0.0);
+            assert!(kb > 60.0 && kb < 140.0, "{ac:?}: {kb} kb/s\n{info}");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

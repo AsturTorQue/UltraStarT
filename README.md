@@ -152,6 +152,18 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - **Copy the finished song straight into UltraStar's songs folder.**
 - Drag and drop audio, video, `.txt` or MIDI files onto the window.
 
+### Song manager (Tools → Song manager)
+- A table of your whole UltraStar collection: which files each song has, language, edition, genre,
+  year, a **0–100 quality mark** from the app's checks, the **audio and video format** (codec,
+  picture size and kbps) and what is wrong with it.
+- **About 30 batch tasks** (UTF-8, tidy tags, fill in from the audio's ID3 tags, rename to
+  «Artist - Title», fix the GAP and BPM, medley, line breaks…); **saved task sets**; every batch
+  keeps copies and can be **undone**, with a log you can open in a text editor.
+- Change one field (language, edition…) on many songs at once, or from the right-click menu.
+- Finds **repeated songs**, audio shorter than its notes and low-quality audio.
+- **Playlists** (`.upl`), a **📊 figures** tab (by language, genre and decade) and **export to
+  Excel (CSV)**.
+
 ### Comfort
 - Interface in **Spanish, English, Portuguese, French, German and Italian**.
 - **Preferences** window (`Ctrl+,`): language, theme, **interface size**, map lyrics size,

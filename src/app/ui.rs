@@ -69,14 +69,15 @@ impl App {
         }
         // keep the ticks while the list stays the same
         if self.glue_ticks.len() != glued.len() || self.glue_ticks.iter().zip(&glued).any(|(a, b)| a.0 != b.0) {
-            self.glue_ticks = glued.iter().map(|g| (g.0, true)).collect();
+            // nothing ticked at first: most are one word held in the middle («ca~da»)
+            self.glue_ticks = glued.iter().map(|g| (g.0, false)).collect();
         }
-        egui::CollapsingHeader::new(RichText::new(tf("{} palabras pegadas tras una nota «~»", &[glued.len().to_string()])).color(GOLD))
+        egui::CollapsingHeader::new(RichText::new(tf("{} palabras pegadas tras una nota «~»", &[glued.len().to_string()])).color(crate::theme::warn()))
             .id_salt("glued_words")
             .default_open(true)
             .show(ui, |ui| {
                 let (_, a, b) = &glued[0];
-                ui.label(RichText::new(tf("En el archivo, después de una nota alargada «~» la palabra siguiente no lleva espacio («{} ~ {}»). En el karaoke ya se ven separadas, como en UltraStar, pero en el texto de la letra y en otros programas salen juntas («{}»). Para arreglar el archivo, deja marcadas las que son dos palabras distintas (desmarca las que son una sola, como «On ~ ly») y pulsa separar.", &[a.clone(), b.clone(), format!("{a}{b}")])).small().color(self.th.dim));
+                ui.label(RichText::new(tf("En el archivo, después de una nota alargada «~» lo que sigue no lleva espacio: en el karaoke se ve como en UltraStar («{}~{}») y en el texto de la letra sale junto («{}»). Casi siempre es una sola palabra alargada y está bien así. Si alguna son dos palabras distintas (como «so ~ numb»), márcala y pulsa separar.", &[a.clone(), b.clone(), format!("{a}{b}")])).small().color(self.th.dim));
                 ui.horizontal_wrapped(|ui| {
                     for (k, (_, a, b)) in glued.iter().enumerate() {
                         ui.checkbox(&mut self.glue_ticks[k].1, format!("{a} ~ {b}"));
@@ -307,6 +308,10 @@ impl App {
                         ui.close_menu();
                         self.open_transcribe();
                     }
+                    if ui.button(t("📚 Gestor de canciones…")).on_hover_text(t("Todas tus canciones en una tabla: qué les falta, cambiar datos, ordenar nombres y listas de UltraStar")).clicked() {
+                        ui.close_menu();
+                        self.open_manager();
+                    }
                     if ui.button(t("🔁 Convertir audio y vídeo…")).on_hover_text(t("Pasa archivos a MP3, OGG, MP4… con ffmpeg")).clicked() {
                         ui.close_menu();
                         self.open_converter();
@@ -485,7 +490,7 @@ impl App {
                     self.brush = !self.brush;
                 }
                 ui.separator();
-                let tap_color = if self.tap_mode { GOLD } else { self.th.dim };
+                let tap_color = if self.tap_mode { crate::theme::warn() } else { self.th.dim };
                 let tap = ui.toggle_value(&mut self.tap_mode, RichText::new(t("👆 Modo pulsación")).color(tap_color));
                 tap.on_hover_text(t("Mientras suena la canción, mantén pulsada la tecla T durante cada sílaba: se crea una nota con la siguiente sílaba de la letra y el tono detectado."));
                 if self.tap_mode {
@@ -584,12 +589,12 @@ impl App {
                 }
                 if self.sep_ai && !self.ai_isolation_ready() {
                     if tools::is_roformer(&self.demucs_model) {
-                        ui.label(RichText::new(t("RoFormer necesita el separador con IA (audio-separator), que no está instalado.")).color(GOLD));
+                        ui.label(RichText::new(t("RoFormer necesita el separador con IA (audio-separator), que no está instalado.")).color(crate::theme::warn()));
                         if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar el separador con IA"))).clicked() {
                             self.start_install_extra("karaoke");
                         }
                     } else {
-                        ui.label(RichText::new(t("Demucs no está instalado todavía.")).color(GOLD));
+                        ui.label(RichText::new(t("Demucs no está instalado todavía.")).color(crate::theme::warn()));
                         if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar herramientas de IA…"))).clicked() {
                             self.show_tools = true;
                         }
@@ -874,7 +879,7 @@ impl App {
                 };
                 ui.label(RichText::new(hint).small().color(self.th.dim));
                 if m >= 8.0 {
-                    ui.label(RichText::new(t("×8 apenas se nota frente a ×4: solo hace los números más grandes.")).small().color(GOLD));
+                    ui.label(RichText::new(t("×8 apenas se nota frente a ×4: solo hace los números más grandes.")).small().color(crate::theme::warn()));
                 }
             });
             ui.end_row();
@@ -972,7 +977,7 @@ impl App {
                 }
                 let syl = self.tap_syllables().len();
                 let notes = self.player_note_indices().len();
-                ui.colored_label(if syl == notes { RAP } else { GOLD }, tf("{} sílabas · {} notas", &[(syl).to_string(), (notes).to_string()]));
+                ui.colored_label(if syl == notes { RAP } else { crate::theme::warn() }, tf("{} sílabas · {} notas", &[(syl).to_string(), (notes).to_string()]));
                 self.glued_words_ui(ui);
                 ui.horizontal(|ui| {
                     ui.label(t("Sílabas en"));
@@ -1105,9 +1110,21 @@ impl App {
         let dim = self.th.dim;
         Self::header("4", t("Datos de la canción"), false).show(ui, |ui| {
             let mut changed = false;
-            card(ui, t("📋 Datos"), None, dim, |ui| {
+            // the genres, editions… already used in the songs, to choose one or write a new one
+            let known: Vec<&crate::project::SongEntry> = self.library_list.iter().flatten().chain(self.game.source_list.iter().flatten()).chain(self.manager.rows.iter().map(|r| &r.e)).collect();
+            let choices = |f: usize| super::manager::values_of(known.iter().copied(), f);
+            let (genres, editions, creators) = (choices(4), choices(3), choices(6));
+            // the languages are written to the file in English
+            let mut langs: Vec<String> = ["Spanish", "English", "Portuguese", "French", "German", "Italian", "Catalan", "Japanese", "Korean"].iter().map(|s| s.to_string()).collect();
+            for l in choices(2) {
+                if !langs.iter().any(|x| x.eq_ignore_ascii_case(&l)) {
+                    langs.push(l);
+                }
+            }
+            card(ui, t("📋 Datos"), Some(t("Con «▾» eliges uno de los que ya usan tus canciones; si no está, escríbelo y se añade.")), dim, |ui| {
                 let s = &mut self.song;
                 egui::Grid::new("meta").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+                    let w = (ui.available_width() - 40.0).max(120.0);
                     let mut row = |ui: &mut egui::Ui, label: &str, v: &mut String| {
                         ui.label(label);
                         changed |= ui.add(egui::TextEdit::singleline(v).desired_width(f32::INFINITY)).changed();
@@ -1115,19 +1132,13 @@ impl App {
                     };
                     row(ui, t("Título"), &mut s.title);
                     row(ui, t("Artista"), &mut s.artist);
-                    row(ui, t("Género"), &mut s.genre);
                     row(ui, t("Año"), &mut s.year);
-                    row(ui, t("Edición"), &mut s.edition);
-                    row(ui, t("Autor del txt"), &mut s.creator);
                     row(ui, t("Archivo de audio"), &mut s.audio_file);
-                    ui.label(t("Idioma"));
-                    egui::ComboBox::from_id_salt("lang").selected_text(s.language.clone()).show_ui(ui, |ui| {
-                        // these are the values written to the file, so they stay in English
-                        for l in ["Spanish", "English", "Portuguese", "French", "German", "Italian", "Catalan", "Japanese", "Korean", "Other"] {
-                            changed |= ui.selectable_value(&mut s.language, l.to_string(), l).changed();
-                        }
-                    });
-                    ui.end_row();
+                    for (label, v, opts, id) in [(t("Género"), &mut s.genre, &genres, "meta_genre"), (t("Edición"), &mut s.edition, &editions, "meta_edition"), (t("Idioma"), &mut s.language, &langs, "meta_lang"), (t("Autor del txt"), &mut s.creator, &creators, "meta_creator")] {
+                        ui.label(label);
+                        changed |= super::manager::text_with_choices(ui, id, v, opts, w, "");
+                        ui.end_row();
+                    }
                 });
             });
             card(
@@ -1567,7 +1578,7 @@ impl App {
                         if ok {
                             ui.colored_label(RAP, t("✔ instalado"));
                         } else {
-                            ui.colored_label(GOLD, t("no instalado"));
+                            ui.colored_label(crate::theme::warn(), t("no instalado"));
                         }
                         let label = if ok { tf("Actualizar {}", &[name.to_string()]) } else { tf("Instalar {}", &[name.to_string()]) };
                         if ui.add_enabled(!busy, egui::Button::new(label).min_size(egui::vec2(190.0, 0.0))).on_hover_text(help).clicked() {
@@ -1637,7 +1648,7 @@ impl App {
                     if ok {
                         ui.colored_label(RAP, t("✔ instalado"));
                     } else {
-                        ui.colored_label(GOLD, t("no instalado"));
+                        ui.colored_label(crate::theme::warn(), t("no instalado"));
                     }
                     if let Some(d) = &info {
                         let v = if d.version.is_empty() { "?".to_string() } else { d.version.clone() };
@@ -1676,7 +1687,7 @@ impl App {
                                         ui.label(small(t("✔ tienes la última").to_string()).color(RAP));
                                     }
                                     Some(true) => {
-                                        ui.label(small(tf("⬆ hay una más nueva: pulsa «Actualizar {}»", &[name.to_string()])).color(GOLD));
+                                        ui.label(small(tf("⬆ hay una más nueva: pulsa «Actualizar {}»", &[name.to_string()])).color(crate::theme::warn()));
                                     }
                                     None => {
                                         let when = dev_build_date(&d.version).map(|d| tf("la tuya es una versión de desarrollo del {}", &[d])).unwrap_or_else(|| t("la tuya es una versión de desarrollo").to_string());

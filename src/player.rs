@@ -20,6 +20,9 @@ pub fn volume() -> f32 {
 
 pub struct Player {
     pub playing: bool,
+    /// Where the audio was when it ran out by itself (the position goes back to 0 then);
+    /// cleared when something is played again.
+    pub ended_at: Option<f64>,
     start_instant: Instant,
     start_pos: f64,
     paused_pos: f64,
@@ -47,6 +50,7 @@ impl Default for Player {
     fn default() -> Self {
         Player {
             playing: false,
+            ended_at: None,
             start_instant: Instant::now(),
             start_pos: 0.0,
             paused_pos: 0.0,
@@ -83,6 +87,7 @@ impl Player {
 
     pub fn seek_paused(&mut self, pos: f64) {
         self.paused_pos = pos.max(0.0);
+        self.ended_at = None;
     }
 
     /// Play `samples` (mono, `sr`) starting at `from` seconds; `samples` start at 0 s.
@@ -95,6 +100,7 @@ impl Player {
     /// buffer; the buffer's first sample is at song time `offset`.
     pub fn play_buf(&mut self, samples: Vec<f32>, sr: u32, ch: u16, from: f64, offset: f64) {
         self.stop_keep_pos();
+        self.ended_at = None;
         self.last_error = None;
         let ch = ch.max(1);
         let frames = samples.len() / ch as usize;
@@ -172,6 +178,7 @@ impl Player {
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::Arc;
         self.stop_keep_pos();
+        self.ended_at = None;
         self.last_error = None;
         let ch = ch.max(1);
         self.offset = offset;
@@ -277,6 +284,7 @@ impl Player {
     }
 
     fn stop_keep_pos(&mut self) {
+        self.ended_at = None;
         self.stream_stop.store(true, std::sync::atomic::Ordering::Relaxed);
         #[cfg(target_os = "linux")]
         if let Some(mut c) = self.child.take() {
@@ -307,9 +315,11 @@ impl Player {
         if !self.playing {
             return;
         }
+        let at = self.position();
         #[cfg(target_os = "linux")]
         if let Some(c) = self.child.as_mut() {
             if let Ok(Some(_)) = c.try_wait() {
+                self.ended_at = Some(at);
                 self.child = None;
                 self.playing = false;
                 self.paused_pos = 0.0;
@@ -318,13 +328,15 @@ impl Player {
         }
         #[cfg(not(target_os = "linux"))]
         if self.stream_done.load(std::sync::atomic::Ordering::Relaxed) && self.native.as_ref().map(|n| n.finished()).unwrap_or(false) {
+            self.ended_at = Some(at);
             self.native = None;
             self.playing = false;
             self.paused_pos = 0.0;
             return;
         }
-        if self.position() > duration + 0.5 {
+        if at > duration + 0.5 {
             self.stop();
+            self.ended_at = Some(at);
         }
     }
 }

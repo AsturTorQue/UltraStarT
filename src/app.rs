@@ -38,6 +38,12 @@ mod game;
 mod look;
 mod kiosk;
 mod stats;
+mod misses;
+mod manager;
+mod batch;
+mod undo;
+mod collection;
+mod vinfo;
 mod party;
 pub(crate) use extras::MidiImport;
 mod home;
@@ -393,6 +399,7 @@ pub struct App {
     cleanup: cleanup::CleanupState,
     transcribe: transcribe::TranscribeState,
     converter: convert::ConverterState,
+    manager: manager::ManagerState,
     /// karaoke: play the music without the voice (the instrumental from «Aislar voz»)
     karaoke: bool,
 }
@@ -500,6 +507,8 @@ impl App {
                 container: tools::Container::from_key(config.get("contenedor_video").unwrap_or("mp4")),
                 acodec: tools::ACodec::from_key(config.get("formato_audio").unwrap_or("mp3")),
                 max_height: config.get("altura_video").and_then(|h| h.parse().ok()).unwrap_or(1080),
+                abitrate: config.get("bitrate_audio").and_then(|h| h.parse().ok()).unwrap_or(0),
+                vbitrate: config.get("bitrate_video").and_then(|h| h.parse().ok()).unwrap_or(0),
             },
             selected: BTreeSet::new(),
             history: Default::default(),
@@ -632,6 +641,7 @@ impl App {
             cleanup: Default::default(),
             transcribe: Default::default(),
             converter: Default::default(),
+            manager: manager::ManagerState { pl_chosen: config.get("carpeta_listas").filter(|s| !s.is_empty()).map(PathBuf::from), ..Default::default() },
             karaoke: false,
             config,
         };
@@ -1089,12 +1099,12 @@ impl App {
                 if is_video && tools::has_ffmpeg() {
                     let copy = dir.join(format!("{base} [VIDEO-src].{ext}"));
                     std::fs::copy(&src, &copy).map_err(|e| e.to_string())?;
-                    let audio = tools::extract_audio(&copy, opts.acodec, &dir.join(&base), &log, Some((p, 0.3, 0.45)))?;
-                    let video = match tools::convert_video(&copy, opts.vcodec, opts.container, &dir, &base, &log, Some((p, 0.45, 0.98))) {
+                    let audio = tools::extract_audio(&copy, opts.acodec, opts.abitrate, &dir.join(&base), &log, Some((p, 0.3, 0.45)))?;
+                    let video = match tools::convert_video(&copy, opts.vcodec, opts.container, opts.vbitrate, &dir, &base, &log, Some((p, 0.45, 0.98))) {
                         Ok(v) => v,
                         Err(e) => {
                             tools::push_log(&log, &tf("No se pudo convertir el vídeo: {}", &[e]));
-                            tools::convert_video(&copy, tools::VCodec::Original, tools::Container::Auto, &dir, &base, &log, None)?
+                            tools::convert_video(&copy, tools::VCodec::Original, tools::Container::Auto, 0, &dir, &base, &log, None)?
                         }
                     };
                     Ok((dir, audio, Some(video), artist, title))
@@ -1232,6 +1242,7 @@ impl App {
         self.config.set("vol_coros", self.vol_backing);
         self.config.set("retardo_micro", self.mic_latency_ms);
         self.config.set("tolerancia_canto", self.sing_tolerance);
+        self.config.set("carpeta_listas", self.manager.pl_chosen.as_ref().map(|p| p.display().to_string()).unwrap_or_default());
         self.config.set("carpeta_ultrastar", self.ultrastar_dir.as_ref().map(|p| p.display().to_string()).unwrap_or_default());
         self.config.set("coros_ia", if self.lead_ai { "1" } else { "0" });
         self.config.set("fuerza_coros", self.lead_strength);
@@ -1250,6 +1261,8 @@ impl App {
         self.config.set("contenedor_video", self.media.container.key());
         self.config.set("formato_audio", self.media.acodec.key());
         self.config.set("altura_video", self.media.max_height);
+        self.config.set("bitrate_audio", self.media.abitrate);
+        self.config.set("bitrate_video", self.media.vbitrate);
         self.config.set("palabras_en_onda", if self.show_words { "1" } else { "0" });
         self.config.set("letra_zoom", if self.lyric_zoom { "1" } else { "0" });
         self.config.set("tamano_letra_mapa", self.map_text_size);
@@ -2308,6 +2321,9 @@ impl eframe::App for App {
         }
         if self.converter.show || self.converter.running.is_some() {
             self.converter_window(ctx);
+        }
+        if self.manager.show || self.manager.pending.is_some() {
+            self.manager_window(ctx);
         }
         if self.cleanup.show {
             self.cleanup_window(ctx);

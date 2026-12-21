@@ -191,7 +191,7 @@ impl App {
                 ui.end_row();
                 if !self.has_demucs {
                     ui.label("");
-                    ui.label(RichText::new(t("Sin Demucs se transcribe con la música (instálalo en Herramientas de IA para mejores resultados).")).small().color(GOLD));
+                    ui.label(RichText::new(t("Sin Demucs se transcribe con la música (instálalo en Herramientas de IA para mejores resultados).")).small().color(crate::theme::warn()));
                     ui.end_row();
                 }
                 ui.label(t("Modelo"));
@@ -236,7 +236,7 @@ impl App {
                     start = true;
                 }
                 if !self.can_transcribe() {
-                    ui.label(RichText::new(t("Necesita Whisper o WhisperX (menú Herramientas → Herramientas de IA).")).color(GOLD));
+                    ui.label(RichText::new(t("Necesita Whisper o WhisperX (menú Herramientas → Herramientas de IA).")).color(crate::theme::warn()));
                 } else if busy {
                     ui.label(RichText::new(t("Trabajando… (mira la barra de abajo)")).color(dim));
                 }

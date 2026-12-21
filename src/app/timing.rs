@@ -192,20 +192,20 @@ impl App {
         if let Some(b) = self.first_note_beat() {
             let first_s = self.song.beat_to_sec(b as f64);
             if self.song.start > 0.0 && self.song.start > first_s {
-                ui.colored_label(GOLD, tf("⚠ El inicio ({} s) está después de la primera nota ({} s): esa parte no se cantaría.", &[format!("{:.2}", self.song.start), format!("{:.2}", first_s)]));
+                ui.colored_label(crate::theme::warn(), tf("⚠ El inicio ({} s) está después de la primera nota ({} s): esa parte no se cantaría.", &[format!("{:.2}", self.song.start), format!("{:.2}", first_s)]));
             }
             let last = self.song.notes.iter().map(|n| n.end()).max().unwrap_or(b);
             let last_s = self.song.beat_to_sec(last as f64);
             if self.song.end > 0.0 && self.song.end / 1000.0 < last_s {
-                ui.colored_label(GOLD, tf("⚠ El fin ({} s) está antes de la última nota ({} s).", &[format!("{:.2}", self.song.end / 1000.0), format!("{:.2}", last_s)]));
+                ui.colored_label(crate::theme::warn(), tf("⚠ El fin ({} s) está antes de la última nota ({} s).", &[format!("{:.2}", self.song.end / 1000.0), format!("{:.2}", last_s)]));
             }
             if first_s < 0.0 {
-                ui.colored_label(GOLD, t("⚠ Hay notas antes del comienzo del audio: sube el GAP."));
+                ui.colored_label(crate::theme::warn(), t("⚠ Hay notas antes del comienzo del audio: sube el GAP."));
             }
         }
         if let (Some(a), Some(b)) = (self.song.medley_start, self.song.medley_end) {
             if b <= a {
-                ui.colored_label(GOLD, t("⚠ El medley debe terminar después de empezar."));
+                ui.colored_label(crate::theme::warn(), t("⚠ El medley debe terminar después de empezar."));
             }
         }
         if changed {
