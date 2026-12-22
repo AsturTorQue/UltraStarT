@@ -55,6 +55,7 @@ Press «🔍 Analyze audio». Tempo (BPM), start (GAP), key and notes are detect
 - Right click: menu with note type, split, merge, delete…
 - The thin orange line is the pitch the voice really sings: notes should sit on it.
 - Wheel: scroll. Ctrl + wheel: zoom. Alt + wheel: up or down.
+- Keyboard: ← → move the note one beat; ↑ ↓ change the pitch. If you click the edge of a note (it turns yellow), ← → change that edge: the right one, where it ends, and the left one, where it starts. Click the middle: ← → move it again. Shift+← → always change where it ends.
 - Click the top strip (waveform): move the playback cursor.
 
 # Choosing the right note
@@ -78,6 +79,11 @@ This is the most important part. There are many helpers:
 - Step 2 → «🎤 Test score»: the score someone singing exactly like the original voice would get (Easy, Normal or Hard). If it is low, it lists the notes and lines that don't match so you can jump to them.
 - Step 2 → «Pitch chart…»: saves a PNG picture with the voice curve (blue) over the coloured notes.
 - Step 2 → «🔧 Clean notes…»: removes ghost notes (very short, alone, without voice or far from the voice's pitch), fixes notes an octave too high or low and joins a long sung note the AI split into several. Before applying they get a purple border; it can be undone.
+- Notes without voice: once the voice has been listened to, notes where the voice doesn't sing are shown in red (usually false positives that "eat" a syllable and push the rest of the phrase out of place). «🔇 Delete notes without voice» (step 2 or the Edit menu) removes them and their syllable goes to the next note of the phrase. For one note: right click → «Delete and pass its syllable to the next», or Shift+Del.
+- Phrase lyrics (note panel): write the phrase with hyphens between syllables («Look-ing for a spark») and press «✏ Spread»; «🎤 Place again with the voice» places the same syllables again in that phrase only, starting a syllable where the voice starts a new sound and using the AI's word times if there are any.
+- Drag a syllable: drag the text above a note (or the note with Alt) onto another note; if that one already has a syllable, they swap.
+- 🔎 Quick review (Edit → Quick review, or the J key in the editor): jumps to the next doubtful spot (note without voice, ghost note, overlapping notes, split long note, different octave or pitch…), shows it and lets you listen with E or B. H applies the suggested fix, U marks it as fine and Shift+J goes back. In the note panel, «💡 Tips for fixing» sums up the most useful shortcuts.
+- Copy and paste notes: select them and press Ctrl+C (Ctrl+X to cut); click where you want them and press Ctrl+V (the notes in that stretch are replaced). Ctrl+Shift+V pastes only the melody (the pitches, in order) on the selected notes, without changing their times or lyrics: handy for a chorus that repeats. Ctrl+F finds and replaces in the lyrics, even when a word is split over several notes. In Edit you can also split a duet into two songs or add another .txt as singer 2.
 - While playing, next to the cursor you see «Note C5 · voice D5 (+2)»: the written note against what the voice sings at that moment, green when it matches.
 
 # Step 3: Lyrics
@@ -115,6 +121,7 @@ Title, artist, language, genre, year, cover, background and video.
 - File → “👻 Compare with another .txt (ghost)…” draws another UltraStar song on the map, see-through, over yours. Useful to re-time a song with similar notes (another version, another author…).
 - In the “Ghost” window you move it in time (seconds) and pitch (semitones or octaves) without touching your song. “✋ Move with the mouse” lets you drag it right on the map.
 - “Match the start” puts its first note where your song starts and “📍 To the cursor” at the playback cursor. You can hide it, hide its lyrics or make it more or less visible.
+- “Pass to your song”: once the ghost fits, “⬇ This phrase” passes the phrase at the cursor (or the next one) to your song and leaves the cursor on the following one, to go phrase by phrase; “⬇ All the notes” passes them all and “🎵 Only the pitches” gives your selected notes (or all of them) the ghost's pitch without changing their times or lyrics. Your notes in that stretch are replaced; Ctrl+Z undoes it.
 ## Singing with the microphone
 - Press “🎤 Sing” at the bottom and play the song. Your pitch appears as a green line (in tune) or red line (off) over the notes.
 - The green bar under each note shows how well you hit it, and you get a score out of 10000.

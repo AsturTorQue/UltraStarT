@@ -131,9 +131,10 @@ impl Timbre {
 
 /// Playing a song little by little: the first block, the next ones, and how far ahead of the
 /// cursor they are kept ready.
-/// The next ones are one second each, prepared on their own thread (see Player::play_stream).
-const STREAM_WHOLE_UP_TO_S: f64 = 300.0;
-const STREAM_FIRST_S: f64 = 8.0;
+/// The first block is short so the sound starts at once (preparing a whole 5-minute song first
+/// took a noticeable moment); the next ones are one second each, prepared on their own thread
+/// (see Player::play_stream).
+const STREAM_FIRST_S: f64 = 1.0;
 const STREAM_BLOCK_S: f64 = 1.0;
 
 /// Many UltraStar files use a #BPM that is 2, 4 or 8 times the real tempo, so the notes can be
@@ -170,6 +171,9 @@ pub(crate) struct Audition {
     pub mode: Listen,
     /// Where the playhead goes back to when it ends.
     pub return_to: f64,
+    /// a pinned stretch (start beat, end beat, singer): its notes are taken again each time it
+    /// sounds, so a note moved or changed inside it is heard as it is now
+    pub span: Option<(i32, i32, u8)>,
 }
 
 /// Which layers to render.
@@ -407,11 +411,11 @@ impl App {
             let buf = self.render(from, (from + secs).min(dur), ALL_LAYERS, None);
             self.player.play_buf(buf, sr, self.mix_channels(), 0.0, from);
         } else {
-            // songs up to 5 minutes are prepared whole (it's instant); longer ones start with a
-            // short block and the rest is prepared on another thread while it plays
+            // a short first block, so it sounds at once; the rest is prepared on another thread
+            // while it plays
             let f0 = (from.max(0.0) * sr as f64) as usize;
             let end = (dur * sr as f64) as usize + sr as usize / 2;
-            let first = if dur <= STREAM_WHOLE_UP_TO_S { end.saturating_sub(f0) } else { (STREAM_FIRST_S * sr as f64) as usize };
+            let first = end.saturating_sub(f0).min((STREAM_FIRST_S * sr as f64) as usize);
             let mix = self.mix_snapshot(ALL_LAYERS, None);
             let block = mix.render_frames(f0, first);
             let mut next = f0 + first;
@@ -530,23 +534,54 @@ impl App {
         Some((self.song.beat_to_sec(a as f64), self.song.beat_to_sec(b as f64)))
     }
 
-    /// Listen to the selected notes against the audio.
+    /// The notes of a pinned stretch, as they are now.
+    pub(super) fn notes_in_span(&self, (a, b, p): (i32, i32, u8)) -> Vec<usize> {
+        (0..self.song.notes.len()).filter(|&i| {
+            let n = &self.song.notes[i];
+            n.player == p && n.end() > a && n.start < b
+        }).collect()
+    }
+
+    /// Listen to the selected notes against the audio. Several notes pin their stretch: later,
+    /// listening to one note inside it plays the whole stretch again (with the changes made).
     pub(super) fn audition_selected(&mut self, mode: Listen) {
-        let notes = self.sel_vec();
-        if notes.is_empty() {
+        let sel = self.sel_vec();
+        if sel.is_empty() {
             self.status = t("Selecciona una nota para escucharla").into();
             return;
         }
+        if sel.len() > 1 {
+            let a = sel.iter().map(|&i| self.song.notes[i].start).min().unwrap_or(0);
+            let b = sel.iter().map(|&i| self.song.notes[i].end()).max().unwrap_or(0);
+            self.listen_span = Some((a, b, self.song.notes[sel[0]].player));
+        }
+        let span = if sel.len() > 1 {
+            self.listen_span
+        } else {
+            let n = &self.song.notes[sel[0]];
+            self.listen_span.filter(|&(a, b, p)| n.player == p && n.end() > a && n.start < b)
+        };
+        let notes = match span {
+            Some(s) => self.notes_in_span(s),
+            None => sel,
+        };
         let return_to = match &self.audition {
             Some(a) => a.return_to,
             None => self.player.position(),
         };
-        self.audition = Some(Audition { notes, mode, return_to });
+        self.audition = Some(Audition { notes, mode, return_to, span });
         self.last_listen = mode;
         self.play_audition();
     }
 
     fn play_audition(&mut self) {
+        // a pinned stretch: its notes as they are now (one may have been moved or changed)
+        if let Some(s) = self.audition.as_ref().and_then(|a| a.span) {
+            let now = self.notes_in_span(s);
+            if let Some(a) = &mut self.audition {
+                a.notes = now;
+            }
+        }
         let Some(a) = self.audition.clone() else { return };
         let Some((n0, n1)) = self.notes_span(&a.notes) else {
             self.audition = None;
@@ -623,7 +658,7 @@ impl App {
             None => self.player.position(),
         };
         // an empty "audition" so the playhead returns where it was
-        self.audition = Some(Audition { notes: vec![], mode: Listen::ToneOnly, return_to });
+        self.audition = Some(Audition { notes: vec![], mode: Listen::ToneOnly, return_to, span: None });
         let pos = self.player.position();
         let speed = std::mem::replace(&mut self.player.speed, 1.0);
         self.player.play_buf(buf, sr, ch as u16, 0.0, pos);
@@ -826,6 +861,19 @@ impl App {
                 }
             }
         });
+        // the pinned stretch
+        let dim = self.th.dim;
+        if let Some(span) = self.listen_span {
+            let n = self.notes_in_span(span).len();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(tf("📌 Tramo fijado: {} notas. Escuchar cualquier nota de dentro hace sonar el tramo entero.", &[n.to_string()])).small().color(self.th.accent));
+                if ui.small_button(t("✖ Soltar")).on_hover_text(t("Vuelve a escuchar solo las notas seleccionadas")).clicked() {
+                    self.listen_span = None;
+                }
+            });
+        } else if sel.len() > 1 {
+            ui.label(RichText::new(t("Al escucharlas, este tramo queda fijado: luego puedes seleccionar y mover una sola nota y volver a oír el tramo entero.")).small().color(dim));
+        }
         ui.horizontal_wrapped(|ui| {
             if ui.checkbox(&mut self.audition_loop, t("Repetir")).on_hover_text(t("Escucha en bucle mientras cambias el tono")).changed() && !self.audition_loop {
                 self.audition = None;

@@ -1,5 +1,6 @@
 //! «Fantasma»: another UltraStar .txt shown faintly over the map to compare with, which can be
-//! moved in time and pitch on its own without touching the song being edited.
+//! moved in time and pitch on its own without touching the song being edited. Once it fits, its
+//! notes can be passed to the song: phrase by phrase, all of them, or only their tones.
 
 use crate::i18n::{t, tf};
 
@@ -41,12 +42,149 @@ impl Ghost {
         })
     }
 
+    /// The ghost's notes that are drawn (singer 1 of a duet).
+    fn drawn(&self) -> impl Iterator<Item = &Note> + '_ {
+        let p1 = self.song.duet;
+        self.song.notes.iter().filter(move |n| !p1 || n.player == 0)
+    }
+
+    /// Where each ghost phrase starts and ends, in seconds (already moved).
+    pub fn phrases_secs(&self) -> Vec<(f64, f64)> {
+        self.song
+            .lines(0)
+            .iter()
+            .filter(|l| !l.is_empty())
+            .map(|l| {
+                let a = &self.song.notes[l[0]];
+                let b = &self.song.notes[*l.last().unwrap()];
+                (self.song.beat_to_sec(a.start as f64) + self.shift_s, self.song.beat_to_sec(b.end() as f64) + self.shift_s)
+            })
+            .collect()
+    }
+
     fn first_sec(&self) -> Option<f64> {
         self.song.notes.iter().map(|n| n.start).min().map(|b| self.song.beat_to_sec(b as f64))
     }
 }
 
+/// The ghost notes from `from` to `to` seconds (moved) as notes of `song` for `player`.
+pub(super) fn ghost_as_notes(g: &Ghost, song: &Song, player: u8, from: f64, to: f64) -> Vec<Note> {
+    let mut out: Vec<Note> = vec![];
+    for n in g.drawn() {
+        let s0 = g.song.beat_to_sec(n.start as f64) + g.shift_s;
+        let s1 = g.song.beat_to_sec(n.end() as f64) + g.shift_s;
+        if s0 < from - 1e-6 || s0 >= to - 1e-6 {
+            continue;
+        }
+        let b0 = song.sec_to_beat(s0).round() as i32;
+        let b1 = (song.sec_to_beat(s1).round() as i32).max(b0 + 1);
+        let mut m = n.clone();
+        m.start = b0;
+        m.len = b1 - b0;
+        m.pitch = n.pitch + g.shift_semi;
+        m.player = player;
+        // two short notes landing on the same beat: the second one starts after the first
+        if let Some(prev) = out.last_mut() {
+            if prev.end() > m.start {
+                prev.len = (m.start - prev.start).max(1);
+                if prev.end() > m.start {
+                    m.start = prev.end();
+                    m.len = m.len.max(1);
+                }
+            }
+        }
+        out.push(m);
+    }
+    out
+}
+
 impl App {
+    /// Pass ghost notes to the song: the phrase at the cursor (or the next one), or all of them.
+    /// The singer's notes in that stretch are replaced.
+    pub(super) fn ghost_take(&mut self, phrase_only: bool) {
+        let Some(g) = &self.ghost else { return };
+        let phrases = g.phrases_secs();
+        let (from, to, next) = if phrase_only {
+            let pos = self.player.position();
+            let Some(k) = phrases.iter().position(|&(_, b)| b > pos + 0.01) else {
+                self.status = t("No quedan frases del fantasma después del cursor").into();
+                return;
+            };
+            (phrases[k].0, phrases[k].1, phrases.get(k + 1).map(|p| p.0))
+        } else {
+            (f64::MIN, f64::MAX, None)
+        };
+        let p = self.active_player;
+        let notes = ghost_as_notes(g, &self.song, p, from, to);
+        if notes.is_empty() {
+            return;
+        }
+        self.push_undo();
+        let (b0, b1) = (notes[0].start, notes.last().map(|n| n.end()).unwrap_or(0));
+        let before = self.song.notes.len();
+        if phrase_only {
+            self.song.notes.retain(|n| n.player != p || n.end() <= b0 || n.start >= b1);
+        } else {
+            self.song.notes.retain(|n| n.player != p);
+        }
+        let replaced = before - self.song.notes.len();
+        let count = notes.len();
+        let mut notes = notes;
+        if phrase_only {
+            if let Some(last) = notes.last_mut() {
+                last.line_break_after = true;
+            }
+        }
+        self.song.notes.extend(notes);
+        self.song.sort_notes();
+        if phrase_only {
+            // the phrase before ends before this one
+            if let Some(i) = (0..self.song.notes.len()).filter(|&i| self.song.notes[i].player == p && self.song.notes[i].end() <= b0).max_by_key(|&i| self.song.notes[i].start) {
+                self.song.notes[i].line_break_after = true;
+            }
+            self.selected = (0..self.song.notes.len()).filter(|&i| self.song.notes[i].player == p && self.song.notes[i].start >= b0 && self.song.notes[i].end() <= b1).collect();
+            // ready for the next phrase
+            if let (Some(t0), false) = (next, self.player.playing) {
+                self.player.seek_paused(t0.max(0.0));
+            }
+        } else {
+            self.selected.clear();
+        }
+        self.status = tf("{} notas del fantasma pasadas a tu canción (sustituyen a {}). Ctrl+Z lo deshace.", &[count.to_string(), replaced.to_string()]);
+    }
+
+    /// Give the selected notes (or all of the singer's) the tone of the ghost note that sounds at
+    /// the same time; times and lyrics stay.
+    pub(super) fn ghost_take_tones(&mut self) {
+        let Some(g) = &self.ghost else { return };
+        let ghost: Vec<(f64, f64, i32)> = g.notes_secs().map(|(a, b, m, _)| (a, b, m - 60)).collect();
+        let p = self.active_player;
+        let mut targets: Vec<usize> = self.sel_vec().into_iter().filter(|&i| self.song.notes[i].player == p).collect();
+        if targets.is_empty() {
+            targets = self.player_note_indices();
+        }
+        let mut changes = vec![];
+        for &i in &targets {
+            let n = &self.song.notes[i];
+            let (a, b) = (self.song.beat_to_sec(n.start as f64), self.song.beat_to_sec(n.end() as f64));
+            let best = ghost.iter().map(|&(ga, gb, gp)| (b.min(gb) - a.max(ga), gp)).filter(|x| x.0 > 0.0).max_by(|x, y| x.0.total_cmp(&y.0));
+            if let Some((_, gp)) = best {
+                if gp != n.pitch {
+                    changes.push((i, gp));
+                }
+            }
+        }
+        if changes.is_empty() {
+            self.status = t("Ya tienen el tono del fantasma (o no suena ninguna nota suya a la vez)").into();
+            return;
+        }
+        self.push_undo();
+        for &(i, gp) in &changes {
+            self.song.notes[i].pitch = gp;
+        }
+        self.status = tf("{} notas con el tono del fantasma (sus tiempos y letra no cambian). Ctrl+Z lo deshace.", &[changes.len().to_string()]);
+    }
+
     pub(super) fn open_ghost_dialog(&mut self) {
         let dialog = rfd::FileDialog::new().set_title(t("Comparar con otro .txt")).add_filter("UltraStar", &["txt"]);
         let dialog = match &self.project_dir {
@@ -176,6 +314,20 @@ impl App {
                     }
                 });
                 ui.separator();
+                ui.label(RichText::new(t("Pasar a tu canción")).strong());
+                ui.label(RichText::new(t("Encájalo antes en tiempo y tono. Las notas que tengas en ese tramo se sustituyen; Ctrl+Z lo deshace.")).small().color(dim));
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(t("⬇ Esta frase")).on_hover_text(t("Pasa la frase del fantasma que está en el cursor (o la siguiente) y deja el cursor en la otra: púlsalo varias veces para ir frase a frase")).clicked() {
+                        action = 5;
+                    }
+                    if ui.button(t("⬇ Todas las notas")).on_hover_text(t("Cambia todas las notas del cantante que ves por las del fantasma")).clicked() {
+                        action = 6;
+                    }
+                    if ui.button(t("🎵 Solo los tonos")).on_hover_text(t("Pone a tus notas marcadas (o a todas) el tono de la nota del fantasma que suena a la vez; sus tiempos y su letra no cambian")).clicked() {
+                        action = 7;
+                    }
+                });
+                ui.separator();
                 ui.horizontal(|ui| {
                     if ui.button(t("Cambiar de .txt…")).clicked() {
                         action = 3;
@@ -194,7 +346,36 @@ impl App {
                 self.ghost = None;
                 self.status = t("Fantasma quitado").into();
             }
+            5 => self.ghost_take(true),
+            6 => self.ghost_take(false),
+            7 => self.ghost_take_tones(),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ghost_notes_land_at_the_same_seconds() {
+        let mut other = Song::default();
+        other.bpm = 150.0;
+        other.gap = 2000.0;
+        let mut a = Note::new(10, 4, 3, "la ");
+        a.line_break_after = true;
+        other.notes = vec![a, Note::new(20, 2, 5, "sol")];
+        let g = Ghost { song: other, name: String::new(), shift_s: 0.5, shift_semi: -12, visible: true, show_text: true, opacity: 0.6, move_mode: false, show_window: true, drag: None };
+        let mut song = Song::default();
+        song.bpm = 300.0;
+        song.gap = 1000.0;
+        assert_eq!(g.phrases_secs().len(), 2);
+        // first phrase only: 2 + 1 + 0.5 = 3.5 s → beat 50, 0.4 s long → 8 beats, an octave lower
+        let (a, b) = g.phrases_secs()[0];
+        let n = ghost_as_notes(&g, &song, 1, a, b);
+        assert_eq!(n.len(), 1);
+        assert_eq!((n[0].start, n[0].len, n[0].pitch, n[0].player), (50, 8, -9, 1));
+        assert_eq!(ghost_as_notes(&g, &song, 0, f64::MIN, f64::MAX).len(), 2);
     }
 }

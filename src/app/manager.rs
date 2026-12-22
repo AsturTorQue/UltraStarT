@@ -1342,6 +1342,9 @@ impl App {
             if ui.button(t("📤 Exportar a Excel (CSV)…")).on_hover_text(t("Guarda las canciones que se ven ahora, en su orden, para abrirlas con Excel, LibreOffice o Google Sheets")).clicked() {
                 self.export_csv();
             }
+            if ui.button(t("📥 Importar datos desde un CSV…")).on_hover_text(t("Lee una lista exportada (y corregida en Excel, LibreOffice…) y pone en cada canción el idioma, edición, género, año, autor, artista y título de su fila. Antes verás la lista de cambios")).clicked() {
+                self.import_csv();
+            }
             if ui.button(t("📄 Registro de cambios")).on_hover_text(t("Abre en tu editor de texto la lista de todo lo que ha cambiado el gestor")).clicked() {
                 let log = super::undo::log_path();
                 if !log.exists() {
@@ -1562,11 +1565,18 @@ impl App {
             if changes.is_empty() {
                 ui.label(t("No hay nada que cambiar en las canciones marcadas."));
             } else {
-                ui.label(tf("Se van a cambiar {} canciones:", &[changes.len().to_string()]));
-                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                    for c in &changes {
-                        ui.label(RichText::new(&c.what).small());
+                // one block of text (not a label per song): it can be selected whole, with
+                // Ctrl+A, dragging or Shift+click, and copied with Ctrl+C
+                let list = changes.iter().map(|c| c.what.as_str()).collect::<Vec<_>>().join("\n");
+                ui.horizontal(|ui| {
+                    ui.label(tf("Se van a cambiar {} canciones:", &[changes.len().to_string()]));
+                    if ui.small_button(t("📋 Copiar la lista")).on_hover_text(t("Copia la lista entera para pegarla en otro sitio")).clicked() {
+                        ui.ctx().copy_text(list.clone());
                     }
+                });
+                egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
+                    let mut view = list.as_str();
+                    ui.add(egui::TextEdit::multiline(&mut view).font(FontId::proportional(13.0)).desired_width(f32::INFINITY).desired_rows(1));
                 });
             }
             if skipped > 0 {

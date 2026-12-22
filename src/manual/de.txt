@@ -52,6 +52,7 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 - Rechtsklick: Menü mit Notentyp, teilen, verbinden, löschen…
 - Die dünne orange Linie ist der wirklich gesungene Ton: die Noten sollten darauf liegen.
 - Mausrad: blättern. Strg + Mausrad: Zoom. Alt + Mausrad: hoch oder runter.
+- Tastatur: ← → verschieben die Note um einen Schlag; ↑ ↓ ändern die Tonhöhe. Klickst du auf die Kante einer Note (sie wird gelb), ändern ← → diese Kante: rechts, wo sie endet, links, wo sie beginnt. Klick in die Mitte: ← → verschieben sie wieder. Umschalt+← → ändern immer, wo sie endet.
 
 # Die richtige Note finden
 - Zweifelhafte Noten haben einen orangen Rand. Rechts springt «Weiter »» zur nächsten und spielt sie ab.
@@ -73,6 +74,11 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 - Schritt 2 → «🎤 Test-Punktzahl»: die Punktzahl für jemanden, der genau wie die Originalstimme singt (Leicht, Normal, Schwer). Ist sie niedrig, werden die unpassenden Noten und Zeilen aufgelistet.
 - Schritt 2 → «Tonhöhen-Grafik…»: speichert ein PNG-Bild mit der Stimmkurve (blau) über den farbigen Noten.
 - Schritt 2 → «🔧 Noten bereinigen…»: entfernt Geisternoten, korrigiert Noten eine Oktave zu hoch oder tief und verbindet einen langen Ton, den die KI zerteilt hat. Vor dem Anwenden sind sie lila umrandet; rückgängig machbar.
+- Noten ohne Stimme: Nach der Stimmanalyse werden Noten, auf denen die Stimme nicht singt, rot angezeigt (meist falsch erkannte Noten, die eine Silbe „schlucken“ und den Rest der Phrase verschieben). «🔇 Noten ohne Stimme löschen» (Schritt 2 oder Menü Bearbeiten) entfernt sie, und ihre Silbe geht auf die nächste Note der Phrase. Für eine Note: Rechtsklick → «Löschen und Silbe an die nächste geben» oder Umschalt+Entf.
+- Text der Phrase (Notenbereich): Schreibe die Phrase mit Bindestrichen zwischen den Silben und drücke «✏ Verteilen»; «🎤 Mit der Stimme neu setzen» setzt dieselben Silben nur in dieser Phrase neu, nach der Stimme und den Wortzeiten der KI, falls vorhanden.
+- Silbe ziehen: Ziehe den Text über einer Note (oder die Note mit Alt) auf eine andere Note; hat diese schon eine Silbe, werden sie getauscht.
+- 🔎 Schnellprüfung (Bearbeiten → Schnellprüfung oder Taste J im Editor): springt zur nächsten fraglichen Stelle (Note ohne Stimme, Geisternote, überlappende Noten, geteilter Ton, andere Oktave oder Tonhöhe…), zeigt sie und du kannst sie mit E oder B anhören. H wendet die vorgeschlagene Korrektur an, U markiert sie als gut, Umschalt+J geht zurück. Im Notenbereich fasst „💡 Tipps zum Korrigieren“ die nützlichsten Tasten zusammen.
+- Noten kopieren und einfügen: Markiere sie und drücke Strg+C (Strg+X zum Ausschneiden); klicke, wo sie hin sollen, und drücke Strg+V (Noten in diesem Abschnitt werden ersetzt). Strg+Umschalt+V fügt nur die Melodie (die Tonhöhen der Reihe nach) in die markierten Noten ein, ohne Zeiten oder Text zu ändern: praktisch für einen sich wiederholenden Refrain. Strg+F sucht und ersetzt im Text, auch wenn ein Wort über mehrere Noten verteilt ist. Unter Bearbeiten kannst du auch ein Duett in zwei Lieder aufteilen oder eine andere .txt als Sänger 2 hinzufügen.
 - Beim Abspielen steht neben dem Cursor die geschriebene Note gegenüber dem, was die Stimme gerade singt, grün wenn es passt.
 
 # Schritt 3: Text
@@ -106,6 +112,7 @@ Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
 - Datei → „👻 Mit einer anderen .txt vergleichen (Geist)…“ zeichnet einen anderen UltraStar-Song durchscheinend über deinen in die Karte. Praktisch, um einen Song mit ähnlichen Noten neu auszurichten (andere Version, anderer Autor…).
 - Im Fenster „Geist“ verschiebst du ihn zeitlich (Sekunden) und in der Tonhöhe (Halbtöne oder Oktaven), ohne deinen Song zu ändern. „✋ Mit der Maus verschieben“ lässt ihn direkt in der Karte ziehen.
 - „Anfang angleichen“ setzt seine erste Note an den Anfang deines Songs, „📍 Zum Cursor“ an den Wiedergabe-Cursor. Du kannst ihn ausblenden, seinen Text ausblenden oder mehr oder weniger sichtbar machen.
+- „In dein Lied übernehmen“: Wenn der Geist passt, übernimmt „⬇ Diese Phrase“ die Phrase am Cursor (oder die nächste) und setzt den Cursor auf die folgende, so geht es Phrase für Phrase; „⬇ Alle Noten“ übernimmt alle und „🎵 Nur die Tonhöhen“ gibt deinen markierten Noten (oder allen) die Tonhöhe des Geists, ohne Zeiten oder Text zu ändern. Deine Noten in diesem Abschnitt werden ersetzt; Strg+Z macht es rückgängig.
 ## Mit dem Mikrofon singen
 - Drücke unten „🎤 Singen“ und spiele das Lied ab. Deine Tonhöhe erscheint als grüne (getroffen) oder rote (daneben) Linie über den Noten.
 - Der grüne Balken unter jeder Note zeigt, wie gut du sie getroffen hast, dazu eine Punktzahl von 10000.

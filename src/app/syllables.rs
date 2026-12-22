@@ -104,6 +104,14 @@ impl App {
         });
         ui.checkbox(&mut self.lyric_shift_phrase, t("Solo dentro de esta frase"))
             .on_hover_text(t("Si está marcado, solo se mueven las sílabas hasta el final de la frase; si no, hasta el final de la canción"));
+        if ui
+            .button(t("🗑 Borrar y pasar su sílaba"))
+            .on_hover_text(t("Borra la nota (si es un falso positivo) y su sílaba pasa a la nota siguiente; el resto de la frase se corre una nota (Mayús+Supr)"))
+            .clicked()
+        {
+            self.delete_selected_keep_lyrics();
+        }
+        self.phrase_lyric_tools(ui);
     }
 }
 

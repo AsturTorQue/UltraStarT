@@ -54,6 +54,7 @@ Clique em «🔍 Analisar áudio». São detetados o tempo (BPM), o início (GAP
 - Clique direito: menu com tipo de nota, dividir, unir, apagar…
 - A linha laranja fina é o tom que a voz canta realmente: as notas devem ficar por cima.
 - Roda: deslocar. Ctrl + roda: zoom. Alt + roda: subir ou descer.
+- Teclado: ← → movem a nota um tempo; ↑ ↓ mudam o tom. Se clicar na borda de uma nota (fica amarela), ← → mudam essa borda: a direita, onde acaba, e a esquerda, onde começa. Clique no centro: ← → voltam a movê-la. Shift+← → mudam sempre onde acaba.
 
 # Escolher a nota certa
 - As notas duvidosas têm borda laranja. No painel direito, «Seguinte »» salta para a próxima e toca-a.
@@ -75,6 +76,11 @@ Clique em «🔍 Analisar áudio». São detetados o tempo (BPM), o início (GAP
 - Passo 2 → «🎤 Pontuação de teste»: a pontuação de quem cantasse exatamente como a voz original (Fácil, Normal ou Difícil). Se for baixa, lista as notas e frases que não coincidem.
 - Passo 2 → «Gráfico do tom…»: guarda uma imagem PNG com a curva da voz (azul) sobre as notas coloridas.
 - Passo 2 → «🔧 Limpar notas…»: remove notas fantasma, corrige notas uma oitava acima ou abaixo e une um canto longo que a IA partiu em várias notas. Antes de aplicar ficam com borda roxa; pode-se desfazer.
+- Notas sem voz: com a voz ouvida, as notas onde a voz não canta aparecem a vermelho (costumam ser falsos positivos que «comem» uma sílaba e desarrumam o resto da frase). «🔇 Apagar as notas sem voz» (passo 2 ou menu Editar) apaga-as e a sílaba passa para a nota seguinte da frase. Para uma só nota: clique direito → «Apagar e passar a sílaba para a seguinte», ou Shift+Del.
+- Letra da frase (painel da nota): escreva a frase com hífenes entre sílabas e prima «✏ Repartir»; «🎤 Recolocar com a voz» volta a colocar as mesmas sílabas só nessa frase, com a voz e os tempos das palavras da IA se existirem.
+- Arrastar uma sílaba: arraste o texto por cima de uma nota (ou a nota com Alt) para outra nota; se essa já tiver sílaba, trocam-se.
+- 🔎 Revisão rápida (Editar → Revisão rápida, ou a tecla J no editor): salta para o sítio duvidoso seguinte (nota sem voz, nota fantasma, notas sobrepostas, canto partido, oitava ou tom diferente…), mostra-o e pode ouvi-lo com E ou B. H aplica a correção proposta, U marca-o como certo e Shift+J volta ao anterior. No painel da nota, «💡 Truques para corrigir» resume os atalhos mais úteis.
+- Copiar e colar notas: selecione-as e carregue em Ctrl+C (Ctrl+X para cortar); clique onde as quer pôr e carregue em Ctrl+V (as notas desse troço são substituídas). Ctrl+Shift+V cola só a melodia (os tons, por ordem) nas notas marcadas, sem mudar os tempos nem a letra: útil para um refrão que se repete. Ctrl+F procura e substitui na letra, mesmo com a palavra dividida em várias notas. Em Editar também pode separar um dueto em duas músicas ou adicionar outro .txt como cantor 2.
 - Durante a reprodução, junto ao cursor aparece a nota escrita frente ao que a voz canta nesse momento, a verde se coincide.
 
 # Passo 3: Letra
@@ -108,6 +114,7 @@ Título, artista, idioma, género, ano, capa, fundo e vídeo.
 - Ficheiro → «👻 Comparar com outro .txt (fantasma)…» desenha outra canção UltraStar no mapa, transparente, por cima da tua. Serve para reajustar uma canção com notas parecidas (outra versão, outro autor…).
 - Na janela «Fantasma» move-lo no tempo (segundos) e de tom (semitons ou oitavas), sem mexer na tua canção. «✋ Mover com o rato» deixa arrastá-lo diretamente no mapa.
 - «Igualar o início» põe a primeira nota dele onde começa a tua canção e «📍 No cursor» no cursor de reprodução. Podes ocultá-lo, tirar a letra ou torná-lo mais ou menos visível.
+- «Passar para a sua música»: quando o fantasma encaixa, «⬇ Esta frase» passa para a sua música a frase que está no cursor (ou a seguinte) e deixa o cursor na outra, para ir frase a frase; «⬇ Todas as notas» passa-as todas e «🎵 Só os tons» dá às notas marcadas (ou a todas) o tom do fantasma sem mudar os tempos nem a letra. As notas que tiver nesse troço são substituídas; Ctrl+Z desfaz.
 ## Cantar com o microfone
 - Carregue em «🎤 Cantar» em baixo e reproduza a música. O seu tom aparece como uma linha verde (afinado) ou vermelha (desviado) sobre as notas.
 - A barrinha verde sob cada nota mostra quanto a acertou, e verá uma pontuação em 10000.

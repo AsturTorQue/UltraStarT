@@ -58,6 +58,14 @@ pub fn t(s: &'static str) -> &'static str {
     }
 }
 
+/// A fixed text in every language of the app (to recognise it whatever language it was written in).
+pub fn all_translations(s: &'static str) -> Vec<&'static str> {
+    match table().get(s) {
+        Some(row) => row.iter().copied().filter(|x| !x.is_empty()).collect(),
+        None => vec![s],
+    }
+}
+
 /// Translate a template with `{}` placeholders and fill them in order.
 pub fn tf(template: &'static str, args: &[String]) -> String {
     let tpl = t(template);
@@ -106,6 +114,11 @@ mod tests {
             include_str!("app/batch.rs"),
             include_str!("app/undo.rs"),
             include_str!("app/collection.rs"),
+            include_str!("app/phraselyrics.rs"),
+            include_str!("app/tour.rs"),
+            include_str!("app/notetools.rs"),
+            include_str!("app/csvimport.rs"),
+            include_str!("app/lyricsbox.rs"),
             include_str!("app/prefs.rs"),
             include_str!("app/replace.rs"),
             include_str!("app/ghost.rs"),

@@ -186,7 +186,7 @@ impl App {
         let Some(b) = self.backing.clone() else { return };
         let pos = self.player.position();
         let from = pos.min(b.duration());
-        self.audition = Some(Audition { notes: vec![], mode: Listen::AudioOnly, return_to: pos });
+        self.audition = Some(Audition { notes: vec![], mode: Listen::AudioOnly, return_to: pos, span: None });
         self.player.play_buf(b.mono.clone(), b.sr, 1, from, 0.0);
     }
 

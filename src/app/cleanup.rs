@@ -54,7 +54,7 @@ fn pitched(n: &Note) -> bool {
     matches!(n.kind, NoteKind::Normal | NoteKind::Golden)
 }
 
-fn voiced_part(track: &analysis::PitchTrack, t0: f64, t1: f64) -> f32 {
+pub(super) fn voiced_part(track: &analysis::PitchTrack, t0: f64, t1: f64) -> f32 {
     let f = |t: f64| (((t - analysis::FRAME_OFFSET_S) / analysis::HOP_S).round().max(0.0) as usize).min(track.midi.len());
     let (a, b) = (f(t0), f(t1));
     if a >= b {
@@ -64,7 +64,7 @@ fn voiced_part(track: &analysis::PitchTrack, t0: f64, t1: f64) -> f32 {
 }
 
 /// Loudness dip (dB) at `t` compared with the two sides: a new syllable usually has one.
-fn dip_at(track: &analysis::PitchTrack, t: f64) -> f32 {
+pub(super) fn dip_at(track: &analysis::PitchTrack, t: f64) -> f32 {
     let f = |t: f64| (((t - analysis::FRAME_OFFSET_S) / analysis::HOP_S).round().max(0.0) as usize).min(track.db.len().saturating_sub(1));
     let mean = |a: usize, b: usize| {
         let v = &track.db[a.min(b)..b.max(a + 1).min(track.db.len())];
@@ -210,9 +210,13 @@ pub(super) fn apply(song: &Song, p: &CleanupPlan) -> Vec<Note> {
             nh.text.push(' ');
         }
         nh.line_break_after = nb.line_break_after;
+        // already inside the first note: it goes without moving any lyrics
+        notes[b].text = String::new();
+        notes[b].line_break_after = false;
         gone.insert(b);
     }
-    notes.into_iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|x| x.1).collect()
+    // the ghosts' syllables go on to the next notes of their phrase (nothing is lost)
+    super::phraselyrics::remove_keep_lyrics(&notes, &gone)
 }
 
 impl App {
@@ -262,7 +266,7 @@ impl App {
             });
             ui.label(RichText::new(t("Notas seguidas en el mismo tono donde la voz sigue sin empezar sílaba nueva.")).small().color(dim));
             if words > 0 {
-                ui.label(RichText::new(tf("{} de las notas fantasma tienen sílaba: después revisa la letra o pulsa «Poner letra en las notas» otra vez.", &[words.to_string()])).color(crate::theme::warn()));
+                ui.label(RichText::new(tf("{} de las notas fantasma tienen sílaba: pasará a la nota siguiente de su frase (y el resto de la frase se corre una nota).", &[words.to_string()])).color(crate::theme::warn()));
             }
             ui.separator();
             let mut list: Vec<(usize, String)> = plan.ghosts.iter().map(|&i| (i, t("fantasma").to_string())).collect();

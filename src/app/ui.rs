@@ -215,6 +215,8 @@ impl App {
                         self.history.show = true;
                     }
                     ui.separator();
+                    self.clip_menu_items(ui);
+                    ui.separator();
                     if adv && ui.button(t("Poner los saltos de frase en las pausas de la voz")).on_hover_text(t("Vuelve a colocar todos los finales de frase donde la voz calla, y corta las frases demasiado largas")).clicked() {
                         ui.close_menu();
                         self.breaks_at_pauses();
@@ -250,6 +252,7 @@ impl App {
                         ui.close_menu();
                         self.duet.show = true;
                     }
+                    self.duet_menu_items(ui);
                     ui.separator();
                     if ui.button(t("Seleccionar todo  (Ctrl+A)")).clicked() {
                         ui.close_menu();
@@ -266,6 +269,15 @@ impl App {
                     if ui.button(t("🔧 Limpiar notas…")).clicked() {
                         ui.close_menu();
                         self.cleanup.show = true;
+                    }
+                    if ui.button(t("🔇 Borrar las notas sin voz")).on_hover_text(t("Las notas donde la voz no canta (en rojo en el mapa) suelen ser falsos positivos: se borran y su sílaba pasa a la nota siguiente de su frase")).clicked() {
+                        ui.close_menu();
+                        self.delete_silent_notes();
+                    }
+                    ui.checkbox(&mut self.mark_silent, t("Marcar en rojo las notas sin voz"));
+                    if ui.button(t("🔎 Revisión rápida (J)")).on_hover_text(t("Recorre uno a uno todos los sitios sospechosos y arréglalos con una tecla")).clicked() {
+                        ui.close_menu();
+                        self.tour_go(1);
                     }
                     if adv && ui.button(t("🎤 Puntuación de prueba")).clicked() {
                         ui.close_menu();
@@ -718,6 +730,13 @@ impl App {
                     {
                         self.cleanup.show = true;
                     }
+                    if ui
+                        .add_enabled(!self.song.notes.is_empty() && !self.busy(), egui::Button::new(t("🔇 Borrar las notas sin voz")))
+                        .on_hover_text(t("Las notas donde la voz no canta (en rojo en el mapa) suelen ser falsos positivos: se borran y su sílaba pasa a la nota siguiente de su frase"))
+                        .clicked()
+                    {
+                        self.delete_silent_notes();
+                    }
                     if !self.simple
                         && ui
                             .add_enabled(can_pitch, egui::Button::new(t("🎤 Puntuación de prueba")))
@@ -955,14 +974,7 @@ impl App {
                     .corner_radius(4.0)
                     .show(ui, |ui| {
                         egui::ScrollArea::vertical().id_salt("lyrics_scroll").max_height(self.lyrics_box_h).auto_shrink([false, true]).show(ui, |ui| {
-                            ui.add(
-                                egui::TextEdit::multiline(&mut self.lyrics)
-                                    .desired_rows(8)
-                                    .desired_width(f32::INFINITY)
-                                    .frame(false)
-                                    .hint_text(t("Es-ta es u-na can-ción\npa-ra can-tar con-mi-go"))
-                                    .font(egui::TextStyle::Monospace),
-                            );
+                            self.lyrics_box(ui);
                         });
                     });
                 // drag handle to make the box taller or shorter
@@ -1003,6 +1015,30 @@ impl App {
                         self.lyrics = song::lyrics_from_notes(&self.song, self.active_player);
                     }
                 });
+                ui.checkbox(&mut self.lyrics_follow, t("Rehacer la caja al cambiar las notas en el mapa"))
+                    .on_hover_text(t("Si cambias sílabas, unes, borras o partes notas en el mapa, la caja vuelve a escribirse con lo que dicen las notas"));
+                ui.checkbox(&mut self.lyrics_live, t("Aplicar al momento lo que cambies en una línea"))
+                    .on_hover_text(t("Al escribir en una línea de la caja, su frase de notas cambia a la vez (una sílaba por nota). Solo funciona si la caja tiene una línea por frase."));
+                let (box_lines, phrases) = self.lyric_lines_match();
+                if self.lyrics_live && box_lines != phrases && box_lines > 0 {
+                    ui.label(RichText::new(tf("La caja tiene {} líneas y las notas {} frases: hasta que coincidan, usa «Poner letra en las notas».", &[box_lines.to_string(), phrases.to_string()])).small().color(crate::theme::warn()));
+                }
+                let marked = self.lyrics_sel.as_ref().map(|s| song::syllables_from_hyphenated(s).iter().map(|l| l.len()).sum::<usize>()).unwrap_or(0);
+                let tip = t("Marca un trozo de la letra en la caja y pulsa aquí: sus sílabas van a las notas seleccionadas (o, si no hay, desde la nota donde estás). El resto de la canción no cambia");
+                if ui.add_enabled(marked > 0, egui::Button::new(t("✏ Poner solo lo marcado"))).on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
+                    self.assign_marked_lyrics();
+                }
+                {
+                    let n = self.sel_vec().into_iter().filter(|&i| self.song.notes[i].player == self.active_player).count();
+                    let info = if marked == 0 {
+                        t("Marca un trozo de la letra para ponerlo solo en algunas notas").to_string()
+                    } else if n > 0 {
+                        tf("{} sílabas marcadas → {} notas seleccionadas", &[marked.to_string(), n.to_string()])
+                    } else {
+                        tf("{} sílabas marcadas → desde la nota donde estás", &[marked.to_string()])
+                    };
+                    ui.label(RichText::new(info).small().color(if marked > 0 && n > 0 && n != marked { crate::theme::warn() } else { dim }));
+                }
                 ui.checkbox(&mut self.auto_assign, t("Poner la letra automáticamente tras analizar"));
             });
             card(ui, t("🎤 Reconocer la letra del audio"), Some(t("Whisper escucha la voz y escribe lo que se canta; WhisperX además sabe el momento de cada palabra.")), dim, |ui| {
@@ -1435,6 +1471,7 @@ impl App {
                 }
                 self.compare_panel(ui);
                 self.review_panel(ui);
+                self.tips_panel(ui);
                 if !self.simple {
                     self.phrase_review_panel(ui);
                 }
@@ -1738,10 +1775,38 @@ impl App {
                 });
             }
             let lines = self.tool_log.lock().map(|l| l.clone()).unwrap_or_default();
-            egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
-                for l in lines {
-                    ui.label(RichText::new(l).monospace().small());
+            let text = lines.join("\n");
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(t("📋 Copiar todo")).on_hover_text(t("Copia el registro entero para pegarlo en otro sitio")).clicked() {
+                    ui.ctx().copy_text(text.clone());
+                    self.status = t("Registro copiado").to_string();
                 }
+                if ui.button(t("💾 Guardar en un archivo…")).clicked() {
+                    if let Some(p) = rfd::FileDialog::new().set_title(t("Guardar el registro")).set_file_name("registro_tareas.txt").add_filter("txt", &["txt"]).save_file() {
+                        self.status = match std::fs::write(&p, &text) {
+                            Ok(()) => tf("Guardado en {}", &[p.display().to_string()]),
+                            Err(e) => e.to_string(),
+                        };
+                    }
+                }
+                if ui.button(t("📄 Abrir en el editor de texto")).clicked() {
+                    let p = crate::config::data_dir().join("registro_tareas.txt");
+                    match std::fs::write(&p, &text) {
+                        Ok(()) => tools::open_folder(&p),
+                        Err(e) => self.status = e.to_string(),
+                    }
+                }
+                if ui.add_enabled(self.job.is_none(), egui::Button::new(t("🗑 Vaciar"))).on_hover_text(t("Borra lo que hay en esta ventana (no toca ningún archivo)")).clicked() {
+                    if let Ok(mut l) = self.tool_log.lock() {
+                        l.clear();
+                    }
+                }
+            });
+            ui.label(RichText::new(t("Para copiar un trozo: selecciónalo con el ratón (Mayús+clic amplía la selección, Ctrl+A lo selecciona todo) y pulsa Ctrl+C.")).small().color(self.th.dim));
+            // one block of text (not a label per line): it can be selected whole and copied
+            egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
+                let mut view = text.as_str();
+                ui.add(egui::TextEdit::multiline(&mut view).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).desired_rows(1));
             });
         });
         self.show_log = open;

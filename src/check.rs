@@ -390,11 +390,21 @@ pub fn fix(song: &mut Song, kinds: &[Kind]) -> usize {
     }
     if kinds.contains(&Kind::Overlap) {
         for idx in by_player(song) {
-            for w in idx.windows(2) {
+            for (k, w) in idx.windows(2).enumerate() {
                 let (a, b) = (song.notes[w[0]].clone(), song.notes[w[1]].clone());
                 if a.end() > b.start {
                     if b.start > a.start {
                         song.notes[w[0]].len = b.start - a.start;
+                        // a short note sitting on top of a long one: the long one ends where
+                        // the short one starts and the short one takes the rest of its time
+                        // (up to the note after it), so nothing sung is lost
+                        if a.end() > b.end() {
+                            let limit = idx.get(k + 2).map(|&j| song.notes[j].start).unwrap_or(i32::MAX);
+                            let end = a.end().min(limit);
+                            if end > b.end() {
+                                song.notes[w[1]].len = end - b.start;
+                            }
+                        }
                     } else {
                         // same start: make room by pushing the second one after the first
                         song.notes[w[0]].len = a.len.max(1);
@@ -614,6 +624,21 @@ mod tests {
         assert_eq!(ends, vec![5], "the only break is at the silence");
         assert!(auto_golden(&mut s, 0.15) >= 1);
         assert_eq!(s.notes[11].kind, NoteKind::Golden);
+    }
+
+    #[test]
+    fn a_short_note_on_top_of_a_long_one_takes_the_rest_of_it() {
+        // «do» from 10 to 30, «un» on top of it from 20 to 23, «des» at 34
+        let mut s = song();
+        s.notes = vec![Note::new(10, 20, 0, "do "), Note::new(20, 3, 2, "un "), Note::new(34, 4, 4, "des")];
+        fix(&mut s, &[Kind::Overlap]);
+        assert!(!check(&s).iter().any(|i| i.kind == Kind::Overlap), "{:?}", s.notes);
+        assert_eq!((s.notes[0].start, s.notes[0].len), (10, 10));
+        assert_eq!((s.notes[1].start, s.notes[1].len), (20, 10));
+        // the next note close by: it stops there
+        s.notes = vec![Note::new(10, 20, 0, "do "), Note::new(20, 3, 2, "un "), Note::new(26, 4, 4, "des")];
+        fix(&mut s, &[Kind::Overlap]);
+        assert_eq!((s.notes[1].start, s.notes[1].len), (20, 6));
     }
 
     #[test]

@@ -289,6 +289,9 @@ impl App {
 
         // ---- notes
         let mut note_rects: Vec<(usize, Rect)> = vec![];
+        // the syllable written above each note: it can be dragged to another note
+        let mut label_rects: Vec<(usize, Rect)> = vec![];
+        let silent = self.silent_set();
         let doubts: std::collections::HashSet<usize> = self.doubtful_notes().into_iter().map(|d| d.0).collect();
         let to_clean = if self.cleanup.show { self.cleanup_plan().touched() } else { Default::default() };
         for (i, n) in self.song.notes.iter().enumerate() {
@@ -324,6 +327,11 @@ impl App {
                     self.draw_match(&rp, r, mt, sel, n.pitch, &my);
                 }
             }
+            if silent.contains(&i) && !other {
+                // the voice doesn't sing here: probably a false note
+                rp.rect_filled(r, 4.0, Color32::from_rgba_unmultiplied(225, 35, 35, 200));
+                rp.rect_stroke(r.expand(1.5), 5.0, Stroke::new(2.0_f32, Color32::from_rgb(235, 50, 50)), StrokeKind::Outside);
+            }
             if to_clean.contains(&i) {
                 rp.rect_stroke(r.expand(3.0), 5.0, Stroke::new(2.5_f32, Color32::from_rgb(200, 90, 255)), StrokeKind::Outside);
             }
@@ -334,6 +342,9 @@ impl App {
             if !t.is_empty() && r.width() > 8.0 {
                 let (txt, col) = if t == "~" { ("~", th.dim) } else { (t, if other { th.dim } else { th.note_text }) };
                 let tr = rp.text(Pos2::new(r.min.x + 1.0, r.min.y - 1.0), Align2::LEFT_BOTTOM, txt, FontId::proportional(self.map_text_size), col);
+                if !other && t != "~" {
+                    label_rects.push((i, tr.expand(1.0)));
+                }
                 if self.spell.underline && t != "~" && self.spell.flagged.contains(&i) {
                     self.spell_underline(&rp, tr.min.x, tr.max.y - 1.0, tr.width());
                 }
@@ -453,8 +464,9 @@ impl App {
                 return None;
             }
             for (i, r) in note_rects.iter().rev() {
-                if r.expand2(Vec2::new(3.0, 1.0)).contains(p) {
-                    let edge = 5.0f32.min(r.width() / 3.0);
+                if r.expand2(Vec2::new(4.0, 1.0)).contains(p) {
+                    // the outer quarter of the note (4 to 12 px, at most a third) grabs its edge
+                    let edge = (r.width() / 4.0).clamp(4.0, 12.0).min(r.width() / 3.0);
                     let mode = if p.x >= r.max.x - edge {
                         DragMode::ResizeR
                     } else if p.x <= r.min.x + edge {
@@ -468,11 +480,18 @@ impl App {
             None
         };
         if let Some(h) = hover {
-            if let Some((_, mode)) = hit(h) {
+            if let Some((i, mode)) = hit(h) {
                 ui.ctx().set_cursor_icon(match mode {
                     DragMode::ResizeL | DragMode::ResizeR => egui::CursorIcon::ResizeHorizontal,
                     _ => egui::CursorIcon::Grab,
                 });
+                // the edge under the pointer lights up: dragging it makes the note longer or shorter
+                if self.drag.is_none() && matches!(mode, DragMode::ResizeL | DragMode::ResizeR) {
+                    if let Some((_, r)) = note_rects.iter().find(|x| x.0 == i) {
+                        let x = if mode == DragMode::ResizeR { r.max.x - 1.5 } else { r.min.x + 1.5 };
+                        painter.line_segment([Pos2::new(x, r.min.y - 3.0), Pos2::new(x, r.max.y + 3.0)], Stroke::new(3.0_f32, Color32::from_rgba_unmultiplied(255, 214, 10, 200)));
+                    }
+                }
             } else if h.y < wave.max.y {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
@@ -551,9 +570,16 @@ impl App {
         }
         // Shift or Ctrl (Cmd on Mac): add notes to the selection / take them out
         let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command || i.modifiers.ctrl);
+        let alt_held = ui.input(|i| i.modifiers.alt);
+        let label_hit = |p: Pos2| -> Option<usize> { label_rects.iter().rev().find(|(_, r)| r.contains(p)).map(|x| x.0) };
         if resp.drag_started() && !ghost_grab {
-            if let Some(p) = resp.interact_pointer_pos() {
-                if p.y < wave.max.y {
+            // where the button was pressed (the pointer has already moved a little by now)
+            if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
+                let lyric_from = if alt_held { hit(p).map(|x| x.0) } else { None }.or_else(|| if hit(p).is_none() { label_hit(p) } else { None });
+                if let Some(i) = lyric_from.filter(|&i| !self.song.notes[i].text.trim().is_empty() && self.song.notes[i].text.trim() != "~") {
+                    self.selected = [i].into_iter().collect();
+                    self.drag = Some(Drag { mode: DragMode::Lyric, origin: p, origin_beat: 0.0, origin_midi: 0.0, orig: vec![(i, self.song.notes[i].clone())] });
+                } else if p.y < wave.max.y {
                     self.drag = Some(Drag { mode: DragMode::Seek, origin: p, origin_beat: 0.0, origin_midi: 0.0, orig: vec![] });
                 } else if let Some((i, mode)) = hit(p) {
                     if !self.selected.contains(&i) {
@@ -564,6 +590,11 @@ impl App {
                     }
                     self.push_undo();
                     let orig = self.sel_vec().into_iter().map(|k| (k, self.song.notes[k].clone())).collect();
+                    self.set_arrow_edge(match mode {
+                        DragMode::ResizeR => Some(true),
+                        DragMode::ResizeL => Some(false),
+                        _ => None,
+                    });
                     self.drag = Some(Drag { mode, origin: p, origin_beat: xb(p.x), origin_midi: ym(p.y), orig });
                 } else {
                     if !shift {
@@ -584,6 +615,20 @@ impl App {
                 DragMode::Box => {
                     let r = Rect::from_two_pos(d.origin, p);
                     painter.rect(r, 0.0, Color32::from_rgba_unmultiplied(255, 92, 141, 30), Stroke::new(1.0_f32, th.accent), StrokeKind::Inside);
+                }
+                DragMode::Lyric => {
+                    // the syllable follows the pointer; the note it would land on is outlined
+                    if let Some((_, o)) = d.orig.first() {
+                        let target = hit(p).map(|x| x.0).or_else(|| label_hit(p));
+                        if let Some(r) = target.and_then(|j| note_rects.iter().find(|x| x.0 == j)).map(|x| x.1) {
+                            painter.rect_stroke(r.expand(3.0), 5.0, Stroke::new(2.5_f32, th.accent), StrokeKind::Outside);
+                        }
+                        let g = painter.layout_no_wrap(o.text.trim().to_string(), FontId::proportional(self.map_text_size + 3.0), Color32::BLACK);
+                        let br = Rect::from_min_size(p + Vec2::new(10.0, -g.size().y - 8.0), g.size() + Vec2::new(8.0, 4.0));
+                        painter.rect_filled(br, 4.0, th.accent);
+                        painter.galley(br.min + Vec2::new(4.0, 2.0), g, Color32::BLACK);
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                    }
                 }
                 mode => {
                     let db = (xb(p.x) - d.origin_beat).round() as i32;
@@ -617,6 +662,12 @@ impl App {
                             self.seek(t.max(0.0));
                         }
                     }
+                    DragMode::Lyric => {
+                        let to = resp.interact_pointer_pos().or(hover).and_then(|p| hit(p).map(|x| x.0).or_else(|| label_hit(p)));
+                        if let (Some((from, _)), Some(to)) = (d.orig.first(), to) {
+                            self.drop_syllable(*from, to);
+                        }
+                    }
                     DragMode::Box => {
                         if let Some(p) = resp.interact_pointer_pos().or(hover) {
                             let r = Rect::from_two_pos(d.origin, p);
@@ -632,6 +683,10 @@ impl App {
                         let repitched = d.orig.iter().any(|(k, o)| self.song.notes.get(*k).map(|n| n.pitch != o.pitch).unwrap_or(false));
                         if changed {
                             self.resort_keep_selection();
+                            // sorting may renumber the notes: the edge chosen stays on them
+                            if let Some((side, _)) = self.arrow_edge.clone() {
+                                self.arrow_edge = Some((side, self.sel_vec()));
+                            }
                             if repitched {
                                 self.after_pitch_change();
                             }
@@ -656,12 +711,47 @@ impl App {
                     } else {
                         self.selected = [i].into_iter().collect();
                     }
+                    // which side was clicked: the outer quarter (up to 12 px) is an edge
+                    let side = note_rects.iter().find(|x| x.0 == i).and_then(|(_, r)| {
+                        let edge = (r.width() / 4.0).clamp(3.0, 12.0);
+                        if p.x >= r.max.x - edge {
+                            Some(true)
+                        } else if p.x <= r.min.x + edge {
+                            Some(false)
+                        } else {
+                            None
+                        }
+                    });
+                    self.set_arrow_edge(side);
                     if !self.player.playing {
                         let n = &self.song.notes[i];
                         self.player.seek_paused(self.song.beat_to_sec(n.start as f64).max(0.0));
                     }
                 } else if !shift {
                     self.selected.clear();
+                }
+            }
+        }
+        // the edge the arrows change: a bright bar on it
+        // the stretch pinned for listening: a band on the wave and its two edges over the map
+        if let Some((a, b, _)) = self.listen_span {
+            let (xa, xb2) = (bx(a as f64).max(x0), bx(b as f64).min(full.max.x));
+            if xb2 > xa {
+                let c = th.accent;
+                painter.rect_filled(Rect::from_min_max(Pos2::new(xa, wave.min.y), Pos2::new(xb2, wave.max.y)), 0.0, c.linear_multiply(0.09));
+                for x in [bx(a as f64), bx(b as f64)] {
+                    if x >= x0 && x <= full.max.x {
+                        painter.line_segment([Pos2::new(x, wave.min.y), Pos2::new(x, roll.max.y)], Stroke::new(1.5_f32, c.linear_multiply(0.6)));
+                    }
+                }
+                painter.text(Pos2::new(xa + 4.0, wave.min.y + 2.0), Align2::LEFT_TOP, "📌", FontId::proportional(12.0), c);
+            }
+        }
+        if let Some(side) = self.arrow_edge_now() {
+            for (i, r) in &note_rects {
+                if self.selected.contains(i) {
+                    let x = if side { r.max.x - 1.5 } else { r.min.x + 1.5 };
+                    painter.line_segment([Pos2::new(x, r.min.y - 3.0), Pos2::new(x, r.max.y + 3.0)], egui::Stroke::new(4.0_f32, Color32::from_rgb(255, 214, 10)));
                 }
             }
         }
@@ -743,6 +833,14 @@ impl App {
                 ui.separator();
                 if ui.button(t("Borrar")).clicked() {
                     self.delete_selected();
+                    ui.close_menu();
+                }
+                if ui
+                    .button(t("Borrar y pasar su sílaba a la siguiente"))
+                    .on_hover_text(t("Para un falso positivo: la nota se va y su sílaba pasa a la nota siguiente; el resto de la frase se corre una nota (Mayús+Supr)"))
+                    .clicked()
+                {
+                    self.delete_selected_keep_lyrics();
                     ui.close_menu();
                 }
             } else {

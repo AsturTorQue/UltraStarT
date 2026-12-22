@@ -43,6 +43,11 @@ mod manager;
 mod batch;
 mod undo;
 mod collection;
+mod phraselyrics;
+mod tour;
+mod notetools;
+mod csvimport;
+mod lyricsbox;
 mod vinfo;
 mod party;
 pub(crate) use extras::MidiImport;
@@ -187,6 +192,8 @@ enum DragMode {
     ResizeR,
     Seek,
     Box,
+    /// a syllable taken from its note to put it on another
+    Lyric,
 }
 
 struct Drag {
@@ -334,6 +341,34 @@ pub struct App {
     pre_roll: f32,
     show_mixer: bool,
     lyric_shift_phrase: bool,
+    /// the phrase's lyrics being written in the note panel: (which phrase, text)
+    phrase_text: Option<((u8, i32, usize), String)>,
+    /// mark in red the notes where the voice is silent
+    mark_silent: bool,
+    /// the «Revisión rápida» window
+    tour_open: bool,
+    /// the notes copied with Ctrl+C (also in the system clipboard as text)
+    note_clip: Vec<Note>,
+    find: notetools::FindState,
+    /// the phrase and syllable marked in step 3's lyrics box last time (to scroll to it when it changes)
+    lyrics_here_last: Option<(usize, Option<usize>)>,
+    /// the piece of text marked in step 3's lyrics box
+    lyrics_sel: Option<String>,
+    /// lines edited in the box go to their phrase at once
+    lyrics_live: bool,
+    /// the line being typed in (one undo step for it)
+    lyrics_live_line: Option<usize>,
+    /// the edge of the selected notes the ← → keys change (true: where it ends, false: where it
+    /// starts), with the selection it was chosen for; None: the arrows move the notes
+    arrow_edge: Option<(bool, Vec<usize>)>,
+    /// the lyrics box is written again when the notes' syllables change
+    lyrics_follow: bool,
+    /// what the notes' syllables were last time (to notice a change)
+    lyrics_sig: Option<u64>,
+    /// the lyrics box had the keyboard last frame
+    lyrics_focus: bool,
+    /// the stretch pinned for listening (start beat, end beat, singer)
+    listen_span: Option<(i32, i32, u8)>,
     safety: safety::Safety,
     brush: bool,
     show_words: bool,
@@ -579,6 +614,20 @@ impl App {
             pre_roll: config.get_f32("antes_de_nota", 0.5),
             show_mixer: config.get("mezcla_abierta") == Some("1"),
             lyric_shift_phrase: false,
+            phrase_text: None,
+            mark_silent: true,
+            tour_open: false,
+            note_clip: vec![],
+            find: Default::default(),
+            lyrics_here_last: None,
+            lyrics_sel: None,
+            lyrics_live: true,
+            lyrics_live_line: None,
+            arrow_edge: None,
+            lyrics_follow: true,
+            lyrics_sig: None,
+            lyrics_focus: false,
+            listen_span: None,
             brush: false,
             show_words: config.get("palabras_en_onda") != Some("0"),
             lyric_zoom: config.get("letra_zoom") != Some("0"),
@@ -1511,6 +1560,11 @@ impl App {
             }
         }
         self.song.sort_notes();
+        if created > 0 {
+            // a word without a note gets one, maybe on top of a longer note: share it out
+            crate::check::fix(&mut self.song, &[crate::check::Kind::Overlap]);
+            self.song.sort_notes();
+        }
         self.selected.clear();
         self.status = tf("Letra colocada por tiempos ({} palabras, {} notas nuevas)", &[(words.len()).to_string(), (created).to_string()]);
     }
@@ -1827,6 +1881,45 @@ impl App {
         }
     }
 
+    /// Move where the selected notes start, keeping where they end (← makes them longer).
+    fn resize_start(&mut self, d: i32) {
+        if self.selected.is_empty() {
+            return;
+        }
+        let edge = self.arrow_edge_now();
+        self.push_undo();
+        for i in self.sel_vec() {
+            let n = &mut self.song.notes[i];
+            let end = n.end();
+            n.start = (n.start + d).min(end - 1);
+            n.len = end - n.start;
+        }
+        self.resort_keep_selection();
+        // the selection may have other numbers after sorting: keep the edge on it
+        if let Some(side) = edge {
+            self.set_arrow_edge(Some(side));
+        }
+    }
+
+    /// Which edge the ← → keys change for the selected notes (None: they move them).
+    pub(super) fn arrow_edge_now(&self) -> Option<bool> {
+        match &self.arrow_edge {
+            Some((side, sel)) if !self.selected.is_empty() && *sel == self.sel_vec() => Some(*side),
+            _ => None,
+        }
+    }
+
+    pub(super) fn set_arrow_edge(&mut self, side: Option<bool>) {
+        self.arrow_edge = side.map(|s| (s, self.sel_vec()));
+        if let Some(s) = side {
+            self.status = if s {
+                t("Borde final marcado: ← → cambian dónde acaba la nota. Haz clic en el centro de la nota para volver a moverla con las flechas.").into()
+            } else {
+                t("Borde inicial marcado: ← → cambian dónde empieza la nota (lo que acaba no se mueve). Haz clic en el centro de la nota para volver a moverla con las flechas.").into()
+            };
+        }
+    }
+
     fn resort_keep_selection(&mut self) {
         let mut tagged: Vec<(Note, bool)> =
             self.song.notes.iter().enumerate().map(|(i, n)| (n.clone(), self.selected.contains(&i))).collect();
@@ -1943,18 +2036,10 @@ impl App {
 
     fn fix_overlaps(&mut self) {
         self.push_undo();
+        // the same fix as the checks before saving (a short note on top of a long one takes
+        // the rest of it)
+        let fixed = crate::check::fix(&mut self.song, &[crate::check::Kind::Overlap]);
         self.song.sort_notes();
-        let mut fixed = 0;
-        for i in 0..self.song.notes.len().saturating_sub(1) {
-            let (a, b) = (self.song.notes[i].clone(), self.song.notes[i + 1].clone());
-            if a.player == b.player && a.end() > b.start {
-                self.song.notes[i].len = (b.start - a.start).max(1);
-                if self.song.notes[i].end() > b.start {
-                    self.song.notes[i + 1].start = self.song.notes[i].end();
-                }
-                fixed += 1;
-            }
-        }
         self.status = tf("Solapes corregidos: {}", &[(fixed).to_string()]);
     }
 
@@ -2021,6 +2106,23 @@ impl App {
             return;
         }
         let (cmd, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
+        // Ctrl+C / Ctrl+X / Ctrl+V (Ctrl+Mayús+V: only the melody) arrive as their own events
+        if self.screen == Screen::Editor {
+            for e in &events {
+                match e {
+                    egui::Event::Copy => self.copy_notes(ctx, false),
+                    egui::Event::Cut => self.copy_notes(ctx, true),
+                    egui::Event::Paste(text) => {
+                        if shift {
+                            self.paste_melody(Some(text))
+                        } else {
+                            self.paste_notes(Some(text))
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
         let pressed = |k: Key| ctx.input(|i| i.key_pressed(k));
         if pressed(Key::Space) {
             self.toggle_play();
@@ -2038,6 +2140,9 @@ impl App {
             }
             if pressed(Key::Y) {
                 self.do_redo();
+            }
+            if pressed(Key::F) && self.screen == Screen::Editor {
+                self.find.show = true;
             }
             if pressed(Key::S) {
                 self.save_txt(false);
@@ -2058,25 +2163,27 @@ impl App {
             return;
         }
         if pressed(Key::Delete) || pressed(Key::Backspace) {
-            self.delete_selected();
+            if ctx.input(|i| i.modifiers.shift) {
+                self.delete_selected_keep_lyrics();
+            } else {
+                self.delete_selected();
+            }
         }
         let alt = ctx.input(|i| i.modifiers.alt);
         if alt && pressed(Key::ArrowLeft) {
             self.shift_lyrics(-1);
         } else if alt && pressed(Key::ArrowRight) {
             self.shift_lyrics(1);
-        } else if pressed(Key::ArrowLeft) {
-            if shift {
-                self.resize_selected(-1)
-            } else {
-                self.shift_selected(-1, 0)
-            }
-        }
-        if !alt && pressed(Key::ArrowRight) {
-            if shift {
-                self.resize_selected(1)
-            } else {
-                self.shift_selected(1, 0)
+        } else {
+            // ← →: move the notes, or change the edge that was clicked (Mayús: always the end)
+            for (k, d) in [(Key::ArrowLeft, -1), (Key::ArrowRight, 1)] {
+                if pressed(k) {
+                    match (shift, self.arrow_edge_now()) {
+                        (true, _) | (false, Some(true)) => self.resize_selected(d),
+                        (false, Some(false)) => self.resize_start(d),
+                        (false, None) => self.shift_selected(d, 0),
+                    }
+                }
             }
         }
         if pressed(Key::ArrowUp) {
@@ -2149,6 +2256,18 @@ impl App {
             if pressed(Key::B) {
                 self.audition_selected(Listen::Alternate)
             }
+            // quick review: next / previous suspicious spot, fix it, it's fine
+            if self.screen == Screen::Editor {
+                if pressed(Key::J) {
+                    self.tour_go(if shift { -1 } else { 1 });
+                }
+                if pressed(Key::H) {
+                    self.tour_fix();
+                }
+                if pressed(Key::U) {
+                    self.tour_ok();
+                }
+            }
         }
         // Ctrl + / Ctrl − change the size of the whole interface instead
         if !cmd && (pressed(Key::Plus) || pressed(Key::Equals)) {
@@ -2215,6 +2334,7 @@ impl eframe::App for App {
         self.player.poll(self.duration());
         self.audition_tick(was_playing);
         self.handle_keys(ctx);
+        self.sync_lyrics_from_notes();
         if self.player.playing || self.job.is_some() || self.screenshot.is_some() {
             ctx.request_repaint();
         }
@@ -2327,6 +2447,10 @@ impl eframe::App for App {
         }
         if self.cleanup.show {
             self.cleanup_window(ctx);
+        }
+        self.tour_window(ctx);
+        if self.screen == Screen::Editor {
+            self.find_window(ctx);
         }
         if self.spell.show {
             self.spelling_window(ctx);

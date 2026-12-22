@@ -52,6 +52,7 @@ Premi «🔍 Analizza audio». Vengono rilevati tempo (BPM), inizio (GAP), tonal
 - Clic destro: menu con tipo di nota, dividi, unisci, elimina…
 - La sottile linea arancione è il tono realmente cantato: le note dovrebbero starci sopra.
 - Rotella: scorrere. Ctrl + rotella: zoom. Alt + rotella: su o giù.
+- Tastiera: ← → spostano la nota di un battito; ↑ ↓ cambiano il tono. Se fai clic sul bordo di una nota (diventa giallo), ← → cambiano quel bordo: il destro, dove finisce, il sinistro, dove inizia. Clic al centro: ← → tornano a spostarla. Maiusc+← → cambiano sempre dove finisce.
 
 # Scegliere la nota giusta
 - Le note dubbie hanno il bordo arancione. Nel pannello destro, «Avanti »» passa alla successiva e la suona.
@@ -73,6 +74,11 @@ Premi «🔍 Analizza audio». Vengono rilevati tempo (BPM), inizio (GAP), tonal
 - Passo 2 → «🎤 Punteggio di prova»: il punteggio di chi cantasse esattamente come la voce originale (Facile, Normale o Difficile). Se è basso, elenca note e frasi che non corrispondono.
 - Passo 2 → «Grafico dell'intonazione…»: salva un'immagine PNG con la curva della voce (blu) sopra le note colorate.
 - Passo 2 → «🔧 Pulisci note…»: toglie le note fantasma, corregge le note un'ottava sopra o sotto e unisce una nota lunga che l'IA ha spezzato. Prima di applicare hanno un bordo viola; si può annullare.
+- Note senza voce: dopo aver ascoltato la voce, le note in cui la voce non canta appaiono in rosso (di solito falsi positivi che «mangiano» una sillaba e spostano il resto della frase). «🔇 Cancella le note senza voce» (passo 2 o menu Modifica) le toglie e la loro sillaba passa alla nota successiva della frase. Per una sola nota: clic destro → «Cancella e passa la sillaba alla successiva», o Maiusc+Canc.
+- Testo della frase (pannello della nota): scrivi la frase con trattini tra le sillabe e premi «✏ Distribuisci»; «🎤 Ricolloca con la voce» ricolloca le stesse sillabe solo in quella frase, con la voce e i tempi delle parole dell'IA se ci sono.
+- Trascinare una sillaba: trascina il testo sopra una nota (o la nota con Alt) su un'altra nota; se quella ha già una sillaba, si scambiano.
+- 🔎 Revisione rapida (Modifica → Revisione rapida, o il tasto J nell'editor): salta al punto dubbio successivo (nota senza voce, nota fantasma, note sovrapposte, canto spezzato, ottava o tono diverso…), lo mostra e puoi ascoltarlo con E o B. H applica la correzione proposta, U lo segna come giusto e Maiusc+J torna al precedente. Nel pannello della nota, «💡 Trucchi per correggere» riassume le scorciatoie più utili.
+- Copiare e incollare note: selezionale e premi Ctrl+C (Ctrl+X per tagliare); fai clic dove vuoi metterle e premi Ctrl+V (le note di quel tratto vengono sostituite). Ctrl+Maiusc+V incolla solo la melodia (i toni, in ordine) sulle note selezionate, senza cambiare tempi né testo: utile per un ritornello che si ripete. Ctrl+F cerca e sostituisce nel testo, anche se la parola è divisa in più note. In Modifica puoi anche separare un duetto in due canzoni o aggiungere un altro .txt come cantante 2.
 - Durante la riproduzione, accanto al cursore compare la nota scritta rispetto a ciò che canta la voce in quel momento, verde se corrisponde.
 
 # Passo 3: Testo
@@ -106,6 +112,7 @@ Titolo, artista, lingua, genere, anno, copertina, sfondo e video.
 - File → «👻 Confronta con un altro .txt (fantasma)…» disegna un'altra canzone UltraStar sulla mappa, trasparente, sopra la tua. Serve a risistemare una canzone con note simili (un'altra versione, un altro autore…).
 - Nella finestra «Fantasma» lo sposti nel tempo (secondi) e di altezza (semitoni o ottave) senza toccare la tua canzone. «✋ Sposta con il mouse» permette di trascinarlo direttamente sulla mappa.
 - «Allinea l'inizio» mette la sua prima nota dove inizia la tua canzone e «📍 Al cursore» sul cursore di riproduzione. Puoi nasconderlo, nasconderne il testo o renderlo più o meno visibile.
+- «Passa alla tua canzone»: quando il fantasma combacia, «⬇ Questa frase» passa alla tua canzone la frase al cursore (o la successiva) e lascia il cursore sulla prossima, per andare frase per frase; «⬇ Tutte le note» le passa tutte e «🎵 Solo i toni» dà alle note selezionate (o a tutte) il tono del fantasma senza cambiare tempi né testo. Le tue note in quel tratto vengono sostituite; Ctrl+Z lo annulla.
 ## Cantare con il microfono
 - Premi «🎤 Canta» in basso e riproduci la canzone. La tua intonazione appare come linea verde (intonata) o rossa (stonata) sulle note.
 - La barretta verde sotto ogni nota mostra quanto l'hai presa, con un punteggio su 10000.

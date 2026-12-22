@@ -52,6 +52,7 @@ Cliquez sur «🔍 Analyser l'audio». Le tempo (BPM), le début (GAP), la tonal
 - Clic droit : menu avec type de note, diviser, fusionner, supprimer…
 - La fine ligne orange est la hauteur réellement chantée : les notes doivent être dessus.
 - Molette : défiler. Ctrl + molette : zoom. Alt + molette : monter ou descendre.
+- Clavier : ← → déplacent la note d'un temps ; ↑ ↓ changent la hauteur. Si vous cliquez sur le bord d'une note (il devient jaune), ← → changent ce bord : celui de droite, où elle finit, celui de gauche, où elle commence. Clic au centre : ← → la déplacent de nouveau. Maj+← → changent toujours où elle finit.
 
 # Choisir la bonne note
 - Les notes douteuses ont un bord orange. Dans le panneau de droite, «Suivante »» passe à la suivante et la joue.
@@ -73,6 +74,11 @@ Cliquez sur «🔍 Analyser l'audio». Le tempo (BPM), le début (GAP), la tonal
 - Étape 2 → «🎤 Score d'essai» : le score de quelqu'un chantant exactement comme la voix originale (Facile, Normal ou Difficile). S'il est bas, il liste les notes et phrases fausses.
 - Étape 2 → «Graphique de hauteur…» : enregistre une image PNG avec la courbe de la voix (bleue) sur les notes colorées.
 - Étape 2 → «🔧 Nettoyer les notes…» : supprime les notes fantômes, corrige les notes une octave trop haut ou trop bas et réunit une note tenue coupée par l'IA. Avant d'appliquer, elles ont un bord violet ; annulable.
+- Notes sans voix : une fois la voix écoutée, les notes où la voix ne chante pas apparaissent en rouge (souvent des faux positifs qui « mangent » une syllabe et décalent le reste de la phrase). « 🔇 Supprimer les notes sans voix » (étape 2 ou menu Édition) les enlève et leur syllabe passe à la note suivante de la phrase. Pour une seule note : clic droit → « Supprimer et passer sa syllabe à la suivante », ou Maj+Suppr.
+- Paroles de la phrase (panneau de la note) : écrivez la phrase avec des tirets entre les syllabes et appuyez sur « ✏ Répartir » ; « 🎤 Replacer avec la voix » replace les mêmes syllabes dans cette phrase seulement, avec la voix et les temps des mots de l'IA s'il y en a.
+- Faire glisser une syllabe : faites glisser le texte au-dessus d'une note (ou la note avec Alt) sur une autre note ; si elle a déjà une syllabe, elles s'échangent.
+- 🔎 Révision rapide (Édition → Révision rapide, ou la touche J dans l'éditeur) : saute à l'endroit douteux suivant (note sans voix, note fantôme, notes superposées, chant coupé, octave ou hauteur différente…), le montre et vous pouvez l'écouter avec E ou B. H applique la correction proposée, U le marque comme bon et Maj+J revient au précédent. Dans le panneau de la note, « 💡 Astuces pour corriger » résume les raccourcis les plus utiles.
+- Copier et coller des notes : sélectionnez-les et appuyez sur Ctrl+C (Ctrl+X pour couper) ; cliquez où les placer et appuyez sur Ctrl+V (les notes de ce passage sont remplacées). Ctrl+Maj+V ne colle que la mélodie (les hauteurs, dans l'ordre) sur les notes sélectionnées, sans changer leurs temps ni leurs paroles : pratique pour un refrain qui se répète. Ctrl+F recherche et remplace dans les paroles, même si le mot est coupé sur plusieurs notes. Dans Édition, vous pouvez aussi séparer un duo en deux chansons ou ajouter un autre .txt comme chanteur 2.
 - Pendant la lecture, près du curseur s'affiche la note écrite face à ce que chante la voix à cet instant, en vert si elle correspond.
 
 # Étape 3 : Paroles
@@ -106,6 +112,7 @@ Titre, artiste, langue, genre, année, pochette, fond et vidéo.
 - Fichier → « 👻 Comparer avec un autre .txt (fantôme)… » dessine une autre chanson UltraStar sur la carte, transparente, par-dessus la vôtre. Utile pour recaler une chanson aux notes proches (autre version, autre auteur…).
 - Dans la fenêtre « Fantôme », déplacez-le dans le temps (secondes) et en hauteur (demi-tons ou octaves) sans toucher votre chanson. « ✋ Déplacer à la souris » permet de le glisser directement sur la carte.
 - « Aligner le début » place sa première note au début de votre chanson et « 📍 Au curseur » au curseur de lecture. Vous pouvez le masquer, masquer ses paroles ou le rendre plus ou moins visible.
+- « Transférer dans votre chanson » : quand le fantôme est calé, « ⬇ Cette phrase » transfère la phrase au curseur (ou la suivante) et place le curseur sur la prochaine, pour avancer phrase par phrase ; « ⬇ Toutes les notes » les transfère toutes et « 🎵 Seulement les hauteurs » donne à vos notes sélectionnées (ou à toutes) la hauteur du fantôme sans changer leurs temps ni leurs paroles. Vos notes de ce passage sont remplacées ; Ctrl+Z l'annule.
 ## Chanter avec le micro
 - Appuyez sur « 🎤 Chanter » en bas et lancez la chanson. Votre hauteur apparaît en ligne verte (juste) ou rouge (faux) sur les notes.
 - La petite barre verte sous chaque note montre à quel point vous l'avez réussie, avec un score sur 10000.

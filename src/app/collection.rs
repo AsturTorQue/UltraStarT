@@ -40,14 +40,25 @@ pub(crate) fn song_key(artist: &str, title: &str) -> String {
     format!("{}|{}", clean(artist), clean(title))
 }
 
+/// The key of a row: a duet and the same song for one singer (its usual «[MULTI]» next to the
+/// plain one) are two different songs, not a copy.
+fn row_key(r: &Row) -> String {
+    let k = song_key(&r.e.artist, &r.e.title);
+    if r.e.duet {
+        k + "|duo"
+    } else {
+        k
+    }
+}
+
 /// How many times each song is in the list (1: only once).
 pub(crate) fn count_copies(rows: &mut [Row]) {
     let mut n: HashMap<String, usize> = HashMap::new();
     for r in rows.iter() {
-        *n.entry(song_key(&r.e.artist, &r.e.title)).or_default() += 1;
+        *n.entry(row_key(r)).or_default() += 1;
     }
     for r in rows.iter_mut() {
-        r.copies = n[&song_key(&r.e.artist, &r.e.title)];
+        r.copies = n[&row_key(r)];
         if r.copies > 1 {
             r.probs.push(tf("está {} veces", &[r.copies.to_string()]));
         }
@@ -468,6 +479,14 @@ mod tests {
         assert_eq!(song_key("Simon & Garfunkel", "The Boxer [VIDEO]"), song_key("Simon and Garfunkel", "Boxer"));
         assert_eq!(song_key("Maná", "Rayando el sol"), song_key("Mana", "Rayando el Sol!"));
         assert_ne!(song_key("ABBA", "SOS"), song_key("ABBA", "Mamma Mia"));
+        // the duet next to the plain version is not a copy; two plain ones are
+        let row = |title: &str, duet: bool| Row { e: SongEntry { artist: "Pimpinela".into(), title: title.into(), duet, ..Default::default() }, probs: vec![], alone: false, named: None, copies: 1, quality: None, quality_tip: String::new(), secs: None, kbps: None, afmt: String::new(), vfmt: String::new(), vshort: String::new(), vkbps: None, cover_hint: None };
+        let mut rows = vec![row("A esa", false), row("A esa", true)];
+        count_copies(&mut rows);
+        assert!(rows.iter().all(|r| r.copies == 1 && r.probs.is_empty()));
+        let mut rows = vec![row("A esa", false), row("A Esa", false), row("A esa", true)];
+        count_copies(&mut rows);
+        assert_eq!(rows.iter().map(|r| r.copies).collect::<Vec<_>>(), vec![2, 2, 1]);
     }
 
     #[test]
