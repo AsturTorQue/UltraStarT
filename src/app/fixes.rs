@@ -86,13 +86,22 @@ fn class_dist(a: f32, b: f32) -> f32 {
 
 impl App {
     fn track(&self) -> Option<analysis::PitchTrack> {
-        self.analysis.as_ref().map(|a| a.track.clone())
+        // from the analysis, or the voice heard for «¿Casa con la voz?» (an opened .txt has no analysis)
+        self.pitch_track().cloned()
     }
 
-    fn need_analysis(&mut self) -> Option<analysis::PitchTrack> {
+    /// The voice's pitch; if it hasn't been heard yet, start listening and come back with `then`.
+    fn need_analysis(&mut self, then: pitchcheck::PitchThen) -> Option<analysis::PitchTrack> {
         let track = self.track();
         if track.is_none() {
-            self.status = t("Primero analiza el audio (paso 2) para saber qué canta la voz").into();
+            if self.audio.is_some() && !self.busy() {
+                self.listen_voice(then, true);
+                self.status = t("Primero escucho la voz de la canción (unos segundos); luego sigue solo").into();
+            } else if self.audio.is_none() {
+                self.status = t("Primero abre el audio de la canción para saber qué canta la voz").into();
+            } else {
+                self.status = t("Espera a que termine la tarea en curso").into();
+            }
         }
         track
     }
@@ -106,19 +115,57 @@ impl App {
             self.status = t("Selecciona una o varias notas").into();
             return;
         }
-        let Some(track) = self.need_analysis() else { return };
+        let Some(track) = self.need_analysis(pitchcheck::PitchThen::Fit) else { return };
         self.push_undo();
-        let mut fitted = 0;
+        let (mut fitted, mut same, mut lost) = (0, 0, 0);
+        let mut one = String::new();
+        let single = sel.len() == 1;
         for i in sel {
-            if self.fit_one(&track, i) {
-                fitted += 1;
+            let before = self.song.notes[i].clone();
+            match self.fit_one(&track, i) {
+                None => lost += 1,
+                Some(false) => same += 1,
+                Some(true) => {
+                    fitted += 1;
+                    if single {
+                        let n = &self.song.notes[i];
+                        let ms = |a: i32, b: i32| ((self.song.beat_to_sec(b as f64) - self.song.beat_to_sec(a as f64)) * 1000.0).round() as i64;
+                        let say = |d: i64| if d == 0 { t("igual").to_string() } else if d < 0 { tf("{} ms antes", &[(-d).to_string()]) } else { tf("{} ms después", &[d.to_string()]) };
+                        one = tf("«{}»: empieza {} y acaba {}", &[
+                            n.text.trim().to_string(),
+                            say(ms(before.start, n.start)),
+                            say(ms(before.end(), n.end())),
+                        ]);
+                    }
+                }
+            }
+        }
+        // several notes fitted one after another: none ends up on top of the next one
+        let touched: std::collections::HashSet<usize> = self.sel_vec().into_iter().collect();
+        let notes = &mut self.song.notes;
+        let mut order: Vec<usize> = (0..notes.len()).collect();
+        order.sort_by_key(|&k| (notes[k].player, notes[k].start));
+        for w in order.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if (touched.contains(&a) || touched.contains(&b)) && notes[a].player == notes[b].player && notes[a].end() > notes[b].start && notes[b].start > notes[a].start {
+                notes[a].len = notes[b].start - notes[a].start;
             }
         }
         self.song.sort_notes();
-        self.status = tf("Ajustadas a la voz: {} notas", &[fitted.to_string()]);
+        self.status = if !one.is_empty() {
+            one
+        } else if single && same == 1 {
+            t("La nota ya empieza y acaba donde canta la voz: no hay nada que mover").into()
+        } else if single {
+            t("No encuentro la voz cantando ese tono cerca de la nota (prueba a corregir antes el tono, o ajústala a mano)").into()
+        } else {
+            tf("Ajustadas a la voz: {} · ya estaban bien: {} · sin voz clara en su tono: {}", &[fitted.to_string(), same.to_string(), lost.to_string()])
+        };
     }
 
-    fn fit_one(&mut self, track: &analysis::PitchTrack, i: usize) -> bool {
+    /// Some(true): moved; Some(false): it was already right; None: the voice isn't singing its
+    /// pitch near it.
+    fn fit_one(&mut self, track: &analysis::PitchTrack, i: usize) -> Option<bool> {
         let n = self.song.notes[i].clone();
         let order: Vec<usize> = (0..self.song.notes.len()).filter(|&k| self.song.notes[k].player == n.player).collect();
         let prev_end = order.iter().filter(|&&k| k != i && self.song.notes[k].start < n.start).map(|&k| self.song.notes[k].end()).max();
@@ -127,9 +174,9 @@ impl App {
         let lo = prev_end.unwrap_or(n.start - 8).max(n.start - 8);
         let hi = next_start.unwrap_or(n.end() + 8).min(n.end() + 8);
         if hi <= lo {
-            return false;
+            return None;
         }
-        let frame = |b: f64| (((self.song.beat_to_sec(b) - analysis::FRAME_OFFSET_S) / analysis::HOP_S).round().max(0.0) as usize).min(track.midi.len());
+        let frame = |b: f64| analysis::frame_at(self.song.beat_to_sec(b), track.midi.len());
         let (fa, fb) = (frame(lo as f64), frame(hi as f64));
         let target = (n.pitch + 60) as f32;
         let ok: Vec<bool> = (fa..fb).map(|f| !track.midi[f].is_nan() && class_dist(track.midi[f], target) <= 1.5).collect();
@@ -161,8 +208,11 @@ impl App {
         let (na, nb) = (frame(n.start as f64), frame(n.end() as f64));
         let overlap = |r: &(usize, usize)| (r.1.min(nb) as i64 - r.0.max(na) as i64).max(0);
         let best = runs.iter().max_by_key(|r| (overlap(r), -((r.0 as i64 - na as i64).abs())));
-        let Some(&(ra, rb)) = best else { return false };
-        let to_beat = |f: usize| self.song.sec_to_beat(f as f64 * analysis::HOP_S + analysis::FRAME_OFFSET_S);
+        let &(ra, rb) = best?;
+        // a syllable starts with its consonant, before the voice has a clear pitch: where the
+        // voice gets louder just before (up to 150 ms) is its real start
+        let ra = onset_before(&track.db, ra, frame(lo as f64));
+        let to_beat = |f: usize| self.song.sec_to_beat(analysis::frame_time(f));
         let mut s = to_beat(ra).round() as i32;
         let mut e = to_beat(rb).round() as i32;
         s = s.max(lo);
@@ -171,13 +221,13 @@ impl App {
             e = s + 1;
         }
         if e > hi {
-            return false;
+            return None;
         }
         let note = &mut self.song.notes[i];
         let changed = note.start != s || note.len != e - s;
         note.start = s;
         note.len = e - s;
-        changed
+        Some(changed)
     }
 
     // ------------------------------------------------------------------ brush eraser
@@ -297,7 +347,7 @@ impl App {
 
     /// Detect the notes of the current phrase again with another sensitivity. The syllables stay.
     fn redo_phrase(&mut self) {
-        let Some(track) = self.need_analysis() else { return };
+        let Some(track) = self.need_analysis(pitchcheck::PitchThen::Nothing) else { return };
         let lines = self.song.lines(self.active_player);
         let Some(line) = lines.get(self.phrase_review.index).cloned() else { return };
         let Some((t0, t1)) = self.phrase_span(&line) else { return };
@@ -609,6 +659,64 @@ pub(super) fn align_words(words: &[Word], voiced: &[bool]) -> (Vec<Word>, usize)
     (out, moved)
 }
 
+/// The verses (blank lines between phrases) of each song's lyrics box, kept in the program's own
+/// folder, not with the song: «path of the .txt + singer» → after which phrases.
+fn stanzas_file() -> PathBuf {
+    crate::config::data_dir().join("estrofas.json")
+}
+
+fn stanzas_key(txt: &Path, player: u8) -> String {
+    format!("{}#{player}", txt.to_string_lossy())
+}
+
+fn stanzas_all() -> serde_json::Map<String, serde_json::Value> {
+    std::fs::read_to_string(stanzas_file())
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+pub(crate) fn save_stanzas(txt: &Path, player: u8, breaks: &[usize]) {
+    let mut all = stanzas_all();
+    let key = stanzas_key(txt, player);
+    if breaks.is_empty() {
+        if all.remove(&key).is_none() {
+            return;
+        }
+    } else {
+        all.insert(key, serde_json::json!(breaks));
+    }
+    let _ = std::fs::create_dir_all(crate::config::data_dir());
+    let _ = std::fs::write(stanzas_file(), serde_json::Value::Object(all).to_string());
+}
+
+pub(crate) fn load_stanzas(txt: &Path, player: u8) -> Vec<usize> {
+    stanzas_all()
+        .get(&stanzas_key(txt, player))
+        .and_then(|v| v.as_array().cloned())
+        .map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as usize)).collect())
+        .unwrap_or_default()
+}
+
+/// The frame where a sung sound really starts: looking back from `pitched` (where the pitch is
+/// clear) to `floor`, at most 15 frames (150 ms), the strongest rise in loudness, if there is a
+/// clear one (6 dB or more over 30 ms); else `pitched` itself.
+pub(super) fn onset_before(db: &[f32], pitched: usize, floor: usize) -> usize {
+    if db.is_empty() || pitched >= db.len() {
+        return pitched;
+    }
+    let from = pitched.saturating_sub(15).max(floor).max(3);
+    let mut best = (6.0_f32, pitched);
+    for f in from..=pitched.min(db.len() - 1) {
+        let rise = db[f] - db[f - 3];
+        if rise >= best.0 {
+            best = (rise, f - 1);
+        }
+    }
+    best.1.max(floor).min(pitched)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -654,4 +762,3 @@ mod tests {
         assert_eq!(class_dist(60.0, 66.0), 6.0);
     }
 }
-

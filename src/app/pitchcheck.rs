@@ -13,6 +13,8 @@ pub(super) enum PitchThen {
     Repitch(bool),
     Score,
     Plot,
+    /// «Ajustar a la voz» on the selected notes
+    Fit,
 }
 
 /// How a note compares with the voice (octave ignored, like UltraStar does).
@@ -83,7 +85,7 @@ pub(super) fn voice_between(track: &analysis::PitchTrack, t0: f64, t1: f64, min_
     if v.is_empty() || (v.len() as f32) < min_voiced * (b - a) as f32 {
         return None;
     }
-    v.sort_by(|x, y| x.partial_cmp(y).unwrap());
+    v.sort_by(|x, y| x.total_cmp(y));
     Some(v[v.len() / 2])
 }
 
@@ -396,13 +398,12 @@ pub(super) fn pitch_picture(song: &Song, track: &analysis::PitchTrack, player: u
         let f1 = (frame_of(r0 + ROW_S).max(0.0) as usize + 1).min(track.midi.len());
         let mut prev: Option<(f32, f32)> = None;
         let mut last_ref = (lo + hi) as f32 / 2.0;
-        for f in f0..f1 {
-            let m = track.midi[f];
+        for (f, &m) in track.midi.iter().enumerate().take(f1).skip(f0) {
             if m.is_nan() {
                 prev = None;
                 continue;
             }
-            let t = analysis::FRAME_OFFSET_S + f as f64 * analysis::HOP_S;
+            let t = analysis::frame_time(f);
             let beat = song.sec_to_beat(t);
             if let Some(n) = notes.iter().find(|n| (n.start as f64) <= beat && (n.end() as f64) > beat) {
                 last_ref = center(n);
@@ -479,6 +480,7 @@ impl App {
             PitchThen::Repitch(only_sel) => self.repitch(only_sel),
             PitchThen::Score => self.score_state.show = true,
             PitchThen::Plot => self.save_pitch_picture(),
+            PitchThen::Fit => self.fit_selected_to_voice(),
         }
     }
 
@@ -819,7 +821,7 @@ mod tests {
         let n = (secs / analysis::HOP_S) as usize;
         let mut midi = vec![f32::NAN; n];
         for (f, m) in midi.iter_mut().enumerate() {
-            let t = analysis::FRAME_OFFSET_S + f as f64 * analysis::HOP_S;
+            let t = analysis::frame_time(f);
             if let Some(x) = notes.iter().find(|x| t >= x.0 && t < x.1) {
                 *m = x.2;
             }

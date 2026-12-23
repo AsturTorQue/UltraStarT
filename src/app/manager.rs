@@ -194,6 +194,8 @@ type Loading = Arc<Mutex<Option<Vec<Row>>>>;
 
 #[derive(Default)]
 pub(crate) struct ManagerState {
+    /// columns made wider or narrower by hand (column → pixels)
+    pub col_w: std::collections::HashMap<u8, f32>,
     pub show: bool,
     pub root: Option<PathBuf>,
     pub rows: Vec<Row>,
@@ -1108,9 +1110,23 @@ impl App {
         let row_h = 22.0;
         let total = ui.available_width() - 14.0;
         let cols = columns();
-        let fixed: f32 = cols.iter().filter(|c| c.w > 0.0).map(|c| c.w).sum();
+        // widths: the ones set by hand (dragging the edge of a title), else the fixed ones, and
+        // the flexible ones share what is left
+        let set = self.manager.col_w.clone();
+        let fixed_w = |c: &ColSpec| set.get(&(c.c as u8)).copied().or((c.w > 0.0).then_some(c.w));
+        let fixed: f32 = cols.iter().filter_map(fixed_w).sum();
+        let shares: f32 = cols.iter().filter(|c| fixed_w(c).is_none()).map(|c| -c.w).sum::<f32>().max(0.01);
         let rest = (total - fixed).max(300.0);
-        let width = |c: &ColSpec| if c.w > 0.0 { c.w } else { -c.w * rest };
+        let width = |c: &ColSpec| fixed_w(c).unwrap_or(-c.w / shares * rest);
+        let total = cols.iter().map(width).sum::<f32>().max(total);
+        let (cmd, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+        let mut clicked: Option<(usize, bool)> = None;
+        let mut menu: Option<(SongEntry, u8)> = None;
+        let mut edit: Option<(PathBuf, usize)> = None;
+        let mut resized: Option<(u8, Option<f32>)> = None;
+        let mut resize_done = false;
+        // wider than the window: it scrolls sideways
+        egui::ScrollArea::horizontal().id_salt("manager_h").auto_shrink([false, false]).show(ui, |ui| {
         // the header: a click sorts by that column (again: the other way round)
         let (hr, _) = ui.allocate_exact_size(Vec2::new(total, row_h + 2.0), Sense::hover());
         ui.painter().rect_filled(hr, 2.0, ui.visuals().faint_bg_color);
@@ -1140,12 +1156,25 @@ impl App {
                     self.manager.desc = false;
                 }
             }
+            // the right edge of the title: drag it to make the column wider or narrower
+            let handle = Rect::from_min_max(Pos2::new(cell.right() - 4.0, cell.top()), Pos2::new(cell.right() + 3.0, cell.bottom()));
+            let h = ui.interact(handle, ui.id().with(("mhw", c.c as u8)), Sense::click_and_drag()).on_hover_text(t("Arrastra para cambiar el ancho de la columna; doble clic: su ancho de siempre"));
+            if h.hovered() || h.dragged() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeColumn);
+                ui.painter().vline(cell.right() - 1.0, cell.y_range(), Stroke::new(2.0_f32, self.th.accent));
+            }
+            if h.dragged() {
+                resized = Some((c.c as u8, Some((w + h.drag_delta().x).clamp(22.0, 900.0))));
+            }
+            if h.double_clicked() {
+                resized = Some((c.c as u8, None));
+                resize_done = true;
+            }
+            if h.drag_stopped() {
+                resize_done = true;
+            }
             x += w;
         }
-        let (cmd, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
-        let mut clicked: Option<(usize, bool)> = None;
-        let mut menu: Option<(SongEntry, u8)> = None;
-        let mut edit: Option<(PathBuf, usize)> = None;
         let green = Color32::from_rgb(70, 190, 110);
         let red = Color32::from_rgb(230, 75, 75);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, row_h, view.len(), |ui, range| {
@@ -1256,6 +1285,16 @@ impl App {
                 }
             }
         });
+        });
+        if let Some((id, w)) = resized {
+            match w {
+                Some(w) => self.manager.col_w.insert(id, w),
+                None => self.manager.col_w.remove(&id),
+            };
+        }
+        if resize_done {
+            self.save_config();
+        }
         if let Some((path, i)) = edit {
             let targets: Vec<PathBuf> = if self.manager.picked.contains(&path) { self.manager.picked.iter().cloned().collect() } else { vec![path] };
             let vals: Vec<String> = values_of(self.manager.rows.iter().filter(|r| targets.contains(&r.e.txt)).map(|r| &r.e), i);
@@ -1725,6 +1764,20 @@ impl App {
             self.manager_playlist_save();
         }
     }
+}
+
+/// The widths of the columns as kept in the settings («3:120,7:40»).
+pub(crate) fn col_widths_to_text(w: &std::collections::HashMap<u8, f32>) -> String {
+    let mut v: Vec<_> = w.iter().collect();
+    v.sort_by_key(|x| *x.0);
+    v.iter().map(|(k, w)| format!("{k}:{}", w.round())).collect::<Vec<_>>().join(",")
+}
+
+pub(crate) fn col_widths_from_text(s: &str) -> std::collections::HashMap<u8, f32> {
+    s.split(',').filter_map(|p| {
+        let (k, w) = p.split_once(':')?;
+        Some((k.trim().parse().ok()?, w.trim().parse::<f32>().ok()?.clamp(22.0, 900.0)))
+    }).collect()
 }
 
 #[cfg(test)]

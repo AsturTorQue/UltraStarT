@@ -878,7 +878,7 @@ fn find_with_prefix(dir: &Path, prefix: &str, exts: &[&str]) -> Option<PathBuf> 
 
 /// Download audio and (optionally) video and cover as separate files into `dir`, named `base`,
 /// and convert them to the chosen formats.
-pub fn yt_download(url: &str, dir: &Path, base: &str, video: bool, cover: bool, opts: MediaOpts, log: &Log, progress: &Progress) -> Result<YtFiles, String> {
+pub fn yt_download(url: &str, dir: &Path, base: &str, (video, cover): (bool, bool), opts: MediaOpts, log: &Log, progress: &Progress) -> Result<YtFiles, String> {
     let _ = std::fs::create_dir_all(dir);
     let mut files = YtFiles::default();
     let tpl = |suffix: &str| dir.join(format!("{base}{suffix}.%(ext)s")).to_string_lossy().to_string();

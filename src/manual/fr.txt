@@ -53,6 +53,7 @@ Cliquez sur «🔍 Analyser l'audio». Le tempo (BPM), le début (GAP), la tonal
 - La fine ligne orange est la hauteur réellement chantée : les notes doivent être dessus.
 - Molette : défiler. Ctrl + molette : zoom. Alt + molette : monter ou descendre.
 - Clavier : ← → déplacent la note d'un temps ; ↑ ↓ changent la hauteur. Si vous cliquez sur le bord d'une note (il devient jaune), ← → changent ce bord : celui de droite, où elle finit, celui de gauche, où elle commence. Clic au centre : ← → la déplacent de nouveau. Maj+← → changent toujours où elle finit.
+- Où finit une note : là où la voix cesse de tenir la voyelle ; on le voit car la ligne orange de hauteur s'arrête ou saute à une autre hauteur, ou car l'onde en haut baisse. La consonne finale (« -s », « -n ») ne compte pas. Entre deux syllabes à la suite, laissez 1 ou 2 temps libres ; à la fin d'une phrase, coupez là où le son s'éteint, sans la respiration ni l'écho. En cas de doute, mieux vaut un peu court que long : qui chante une note plus longue que la voix perd des points.
 
 # Choisir la bonne note
 - Les notes douteuses ont un bord orange. Dans le panneau de droite, «Suivante »» passe à la suivante et la joue.
@@ -84,6 +85,7 @@ Cliquez sur «🔍 Analyser l'audio». Le tempo (BPM), le début (GAP), la tonal
 # Étape 3 : Paroles
 - Collez les paroles : une phrase par ligne.
 - «✂ Séparer les syllabes» les découpe. Vérifiez les tirets si besoin.
+- Deux mots chantés sur une seule note (synalèphe) : reliez-les par un tiret bas, « de_a » ou « tem-ps_a-près ». La note dit « de a », et c'est ainsi que le jeu l'affiche.
 - «Placer les paroles sur les notes» répartit les syllabes dans l'ordre.
 - Reconnaître les paroles (Whisper) : écrit les paroles à partir de la voix, avec le moment de chaque mot. Puis «Placer les paroles selon le temps».
 - Mode tapotement : pendant la lecture, maintenez la touche T pendant chaque syllabe.

@@ -35,11 +35,11 @@ impl App {
             self.anchor("steps", r);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                for i in 0..STEPS.len() {
+                for (i, step) in STEPS.iter().enumerate() {
                     let done = self.step_done(i);
                     let active = self.step == i;
                     let mark = if done { "✔" } else { "○" };
-                    let text = RichText::new(format!("{mark}  {}. {}", i + 1, t(STEPS[i]))).size(15.0).strong();
+                    let text = RichText::new(format!("{mark}  {}. {}", i + 1, t(step))).size(15.0).strong();
                     let text = if active {
                         text.color(egui::Color32::WHITE)
                     } else if done {

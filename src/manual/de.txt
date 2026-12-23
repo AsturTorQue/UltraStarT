@@ -53,6 +53,7 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 - Die dünne orange Linie ist der wirklich gesungene Ton: die Noten sollten darauf liegen.
 - Mausrad: blättern. Strg + Mausrad: Zoom. Alt + Mausrad: hoch oder runter.
 - Tastatur: ← → verschieben die Note um einen Schlag; ↑ ↓ ändern die Tonhöhe. Klickst du auf die Kante einer Note (sie wird gelb), ändern ← → diese Kante: rechts, wo sie endet, links, wo sie beginnt. Klick in die Mitte: ← → verschieben sie wieder. Umschalt+← → ändern immer, wo sie endet.
+- Wo eine Note endet: dort, wo die Stimme den Vokal nicht mehr hält; man sieht es, weil die orange Tonhöhenlinie abbricht oder auf eine andere Tonhöhe springt, oder weil die Welle oben abfällt. Der Endkonsonant („-s“, „-n“) zählt nicht. Zwischen zwei Silben hintereinander 1 oder 2 Schläge frei lassen; am Ende einer Phrase dort schneiden, wo der Klang verklingt, ohne Atem und Hall. Im Zweifel lieber etwas kurz als lang: Wer eine Note länger singt als die Stimme, verliert Punkte.
 
 # Die richtige Note finden
 - Zweifelhafte Noten haben einen orangen Rand. Rechts springt «Weiter »» zur nächsten und spielt sie ab.
@@ -84,6 +85,7 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 # Schritt 3: Text
 - Text einfügen: eine Zeile pro Phrase.
 - «✂ Silben trennen» teilt ihn auf. Prüfe die Bindestriche bei Bedarf.
+- Zwei Wörter auf einer Note (Synaloephe): mit einem Unterstrich verbinden, «und_ich» oder «sa-ge_es». Die Note sagt «und ich», und so zeigt es das Spiel.
 - «Text auf die Noten legen» verteilt die Silben der Reihe nach.
 - Text erkennen (Whisper): schreibt den Text aus der Stimme, mit dem Zeitpunkt jedes Wortes. Dann «Text nach Zeit platzieren».
 - Klopfmodus: Während das Lied läuft, halte die Taste T bei jeder Silbe gedrückt.

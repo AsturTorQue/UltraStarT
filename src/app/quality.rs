@@ -355,7 +355,7 @@ impl App {
             for (f, m) in track.midi.iter().enumerate() {
                 run = if m.is_nan() { 0 } else { run + 1 };
                 if run >= 15 {
-                    let t0 = (f + 1 - run) as f64 * analysis::HOP_S + analysis::FRAME_OFFSET_S;
+                    let t0 = analysis::frame_time(f + 1 - run);
                     self.history_commit();
                     self.song.gap = (t0 * 1000.0).round();
                     self.status = tf("La voz empieza a los {} s: GAP puesto ahí.", &[format!("{t0:.2}")]);

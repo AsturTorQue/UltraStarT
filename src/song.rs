@@ -74,6 +74,11 @@ impl Note {
             player: 0,
         }
     }
+    /// A «~» note: it holds the syllable of the note before (one syllable over several notes).
+    pub fn is_hold(&self) -> bool {
+        self.text.trim() == "~"
+    }
+
     pub fn end(&self) -> i32 {
         self.start + self.len
     }
@@ -376,10 +381,10 @@ impl Song {
                     "EDITION" => song.edition = v,
                     "CREATOR" => song.creator = v,
                     "BPM" => {
-                        song.bpm = parse_num(&v).ok_or(t("BPM no válido"))?;
+                        song.bpm = parse_num(&v).filter(|b| b.is_finite() && *b > 0.0 && *b < 100_000.0).ok_or(t("BPM no válido"))?;
                         bpm_found = true;
                     }
-                    "GAP" => song.gap = parse_num(&v).unwrap_or(0.0),
+                    "GAP" => song.gap = parse_num(&v).filter(|g| g.is_finite()).unwrap_or(0.0),
                     "PREVIEWSTART" => song.preview_start = parse_num(&v).unwrap_or(0.0),
                     "START" => song.start = parse_num(&v).unwrap_or(0.0).max(0.0),
                     "END" => song.end = parse_num(&v).unwrap_or(0.0).max(0.0),
@@ -420,9 +425,9 @@ impl Song {
                 }
                 if relative {
                     if nums.len() >= 2 {
-                        offset += nums[1];
+                        offset = offset.saturating_add(nums[1]).clamp(-100_000_000, 100_000_000);
                     } else if let Some(a) = nums.first() {
-                        offset += a;
+                        offset = offset.saturating_add(*a).clamp(-100_000_000, 100_000_000);
                     }
                 }
                 continue;
@@ -460,10 +465,13 @@ impl Song {
                     continue;
                 }
                 let start: i32 = nums[0].parse().map_err(|_| tf("Línea no válida: {}", &[(line).to_string()]))?;
-                let len: i32 = nums[1].parse().unwrap_or(1);
-                let pitch: i32 = nums[2].parse().unwrap_or(0);
+                // absurd numbers (a broken file) are kept in a range where the sums can't overflow
+                const BIG: i32 = 100_000_000;
+                let start = start.clamp(-BIG, BIG);
+                let len: i32 = nums[1].parse::<i32>().unwrap_or(1).clamp(0, BIG);
+                let pitch: i32 = nums[2].parse::<i32>().unwrap_or(0).clamp(-200, 200);
                 let txt = &rest[text_start..];
-                let mut n = Note::new(start + offset, len, pitch, txt);
+                let mut n = Note::new((start + offset).clamp(-BIG, BIG), len, pitch, txt);
                 n.kind = kind;
                 n.player = player;
                 song.notes.push(n);
@@ -621,12 +629,12 @@ fn split_english(word: &str) -> Vec<String> {
     // silent final e
     if nuclei.len() > 1 {
         let last = *nuclei.last().unwrap();
-        if last.0 == n - 1 && lower[n - 1] == 'e' && n >= 3 && !(lower[n - 2] == 'l' && !isv(n - 3)) {
-            nuclei.pop();
-        } else if n >= 3
+        // «-e» at the end (not «-le» after a consonant), or «-es» / «-ed» that don't add a syllable
+        let final_e = last.0 == n - 1 && lower[n - 1] == 'e' && n >= 3 && !(lower[n - 2] == 'l' && !isv(n - 3));
+        let final_es_ed = n >= 3
             && last.0 == n - 2
-            && ((lower[n - 2..] == ['e', 's'] && !"scxzgh".contains(lower[n - 3])) || (lower[n - 2..] == ['e', 'd'] && !"td".contains(lower[n - 3])))
-        {
+            && ((lower[n - 2..] == ['e', 's'] && !"scxzgh".contains(lower[n - 3])) || (lower[n - 2..] == ['e', 'd'] && !"td".contains(lower[n - 3])));
+        if final_e || final_es_ed {
             nuclei.pop();
         }
     }
@@ -707,7 +715,8 @@ pub fn hyphenate_text(text: &str, lang: SyllableLang) -> String {
                     if w.contains('-') {
                         w.to_string()
                     } else {
-                        split_word(w, lang).join("-")
+                        // «de_a»: words sung on one note (sinalefa) stay joined by «_»
+                        w.split('_').map(|p| split_word(p, lang).join("-")).collect::<Vec<_>>().join("_")
                     }
                 })
                 .collect::<Vec<_>>()
@@ -728,6 +737,12 @@ pub fn syllables_from_hyphenated(text: &str) -> Vec<Vec<String>> {
             let parts: Vec<&str> = w.split('-').filter(|p| !p.is_empty()).collect();
             let l = parts.len();
             for (k, p) in parts.iter().enumerate() {
+                // «de_a»: two words on one note (sinalefa); the note says «de a»
+                let p = p.replace('_', " ");
+                let p = p.trim();
+                if p.is_empty() {
+                    continue;
+                }
                 if k + 1 == l {
                     syl.push(format!("{} ", p));
                 } else {
@@ -810,6 +825,47 @@ pub fn glued_after_hold(song: &Song, player: u8) -> Vec<(usize, String, String)>
     out
 }
 
+fn is_phrase_line(l: &str) -> bool {
+    l.chars().any(|c| !c.is_whitespace() && c != '-')
+}
+
+/// The blank lines between phrases in the lyrics text (the verses): after which phrases (0, 1…)
+/// there is one. UltraStar's .txt has no place for them, so they're kept apart.
+pub fn stanza_breaks(text: &str) -> Vec<usize> {
+    let mut out = vec![];
+    let mut phrases = 0;
+    for l in text.lines() {
+        if is_phrase_line(l) {
+            phrases += 1;
+        } else if l.trim().is_empty() && phrases > 0 && out.last() != Some(&(phrases - 1)) {
+            out.push(phrases - 1);
+        }
+    }
+    // a blank line at the very end is not between verses
+    if out.last() == Some(&(phrases.max(1) - 1)) {
+        out.pop();
+    }
+    out
+}
+
+/// The text with a blank line after the phrases `breaks` says (and no other blank lines).
+pub fn with_stanza_breaks(text: &str, breaks: &[usize]) -> String {
+    let mut out = String::new();
+    let mut phrases = 0;
+    for l in text.lines() {
+        if !is_phrase_line(l) {
+            continue;
+        }
+        if phrases > 0 && breaks.contains(&(phrases - 1)) {
+            out.push('\n');
+        }
+        out.push_str(l);
+        out.push('\n');
+        phrases += 1;
+    }
+    out
+}
+
 /// Rebuild hyphenated lyrics from the notes' texts.
 pub fn lyrics_from_notes(song: &Song, player: u8) -> String {
     let mut out = String::new();
@@ -824,7 +880,8 @@ pub fn lyrics_from_notes(song: &Song, player: u8) -> String {
             if t.starts_with(' ') && !s.is_empty() && !s.ends_with(' ') {
                 s.push(' ');
             }
-            s.push_str(trimmed.trim_start());
+            // a space inside a note («de a», a sinalefa) is written «de_a» in the box
+            s.push_str(&trimmed.split_whitespace().collect::<Vec<_>>().join("_"));
             if t.ends_with(' ') {
                 s.push(' ');
             } else {
@@ -840,6 +897,28 @@ pub fn lyrics_from_notes(song: &Song, player: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sinalefa_is_written_with_an_underscore() {
+        let read = syllables_from_hyphenated("que_el tiem-po_a-trás");
+        assert_eq!(read, vec![vec!["que el ".to_string(), "tiem".into(), "po a".into(), "trás ".into()]]);
+        let mut song = Song::default();
+        for (k, t) in read[0].iter().enumerate() {
+            song.notes.push(Note::new(k as i32 * 4, 2, 0, t));
+        }
+        assert_eq!(lyrics_from_notes(&song, 0).trim(), "que_el tiem-po_a-trás");
+        assert_eq!(hyphenate_text("que_el tiempo_atrás", SyllableLang::Spanish), "que_el tiem-po_a-trás");
+    }
+
+    #[test]
+    fn blank_lines_between_verses_are_kept() {
+        let text = "La no-che\nnos cu-bri-rá\n\n\nNo mi-res\n \nCo-mo un\n\n";
+        let b = stanza_breaks(text);
+        assert_eq!(b, vec![1, 2]);
+        let plain = "La no-che\nnos cu-bri-rá\nNo mi-res\nCo-mo un\n";
+        assert_eq!(with_stanza_breaks(plain, &b), "La no-che\nnos cu-bri-rá\n\nNo mi-res\n\nCo-mo un\n");
+        assert_eq!(with_stanza_breaks(plain, &[]), plain);
+    }
 
     #[test]
     fn notation_follows_the_language_or_the_choice() {

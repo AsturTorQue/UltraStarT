@@ -6,6 +6,11 @@ use super::*;
 use egui::text::{CCursor, LayoutJob, TextFormat};
 use std::ops::Range;
 
+/// The lines with syllables of a lyrics text, with the spaces tidied (to compare two texts).
+pub(crate) fn lyric_lines(text: &str) -> Vec<String> {
+    song::with_stanza_breaks(text, &[]).lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect()
+}
+
 /// Where each phrase (line with syllables) and each of its syllables are in the lyrics text,
 /// in bytes; the same syllables `song::syllables_from_hyphenated` reads.
 pub(crate) fn lyric_spans(text: &str) -> Vec<(Range<usize>, Vec<Range<usize>>)> {
@@ -18,7 +23,7 @@ pub(crate) fn lyric_spans(text: &str) -> Vec<(Range<usize>, Vec<Range<usize>>)> 
         let push_word = |s: usize, e: usize, syl: &mut Vec<Range<usize>>| {
             let mut p = s;
             for part in text[s..e].split('-') {
-                if !part.is_empty() {
+                if part.chars().any(|c| c != '_') {
                     syl.push(p..p + part.len());
                 }
                 p += part.len() + 1;
@@ -68,7 +73,7 @@ impl App {
             // phrase by phrase, as the lyrics were placed; «~» notes have no syllable of their own
             // in the box (they hold the one before) unless the line writes them
             let l = &note_lines[pi];
-            let tilde = |x: &usize| self.song.notes[*x].text.trim() == "~";
+            let tilde = |x: &usize| self.song.notes[*x].is_hold();
             let has_tildes = lines[pi].iter().any(|s| s.trim() == "~");
             let k = if has_tildes {
                 Some(j)
@@ -121,6 +126,7 @@ impl App {
             job.wrap.max_width = wrap;
             ui.fonts(|f| f.layout_job(job))
         };
+        let lines_before = song::syllables_from_hyphenated(&self.lyrics).len();
         let out = egui::TextEdit::multiline(&mut self.lyrics)
             .desired_rows(8)
             .desired_width(f32::INFINITY)
@@ -129,12 +135,14 @@ impl App {
             .layouter(&mut layouter)
             .show(ui);
         // typing in a line: that phrase of the notes gets it at once
-        if out.response.changed() && out.response.has_focus() && self.lyrics_live {
+        // (not while a line is being split or joined: the lines don't match the phrases then)
+        let same_lines = song::syllables_from_hyphenated(&self.lyrics).len() == lines_before;
+        if out.response.changed() && out.response.has_focus() && self.lyrics_live && same_lines {
             if let Some(r) = out.cursor_range {
                 let ch = r.primary.ccursor.index;
                 let byte = self.lyrics.char_indices().nth(ch).map(|(b, _)| b).unwrap_or(self.lyrics.len());
                 if let Some(li) = lyric_spans(&self.lyrics).iter().position(|(l, _)| l.start <= byte && byte <= l.end) {
-                    self.apply_lyric_line(li);
+                    self.apply_lyric_line(li, true);
                 }
             }
         }
@@ -178,7 +186,7 @@ impl App {
         for n in self.song.notes.iter().filter(|n| n.player == self.active_player) {
             n.text.hash(&mut h);
             n.line_break_after.hash(&mut h);
-            any |= !n.text.trim().is_empty() && n.text.trim() != "~";
+            any |= !n.text.trim().is_empty() && !n.is_hold();
         }
         let sig = h.finish();
         let focus = std::mem::take(&mut self.lyrics_focus);
@@ -189,10 +197,79 @@ impl App {
         if !any || focus || !self.lyrics_follow {
             return;
         }
-        let new = song::lyrics_from_notes(&self.song, self.active_player);
-        if new.trim_end() != self.lyrics.trim_end() {
-            self.lyrics = new;
+        // the blank lines between verses stay where they were
+        let new = song::with_stanza_breaks(&song::lyrics_from_notes(&self.song, self.active_player), &song::stanza_breaks(&self.lyrics));
+        let (now, from_notes) = (lyric_lines(&self.lyrics), lyric_lines(&new));
+        if now == from_notes {
+            self.lyrics_synced = Some(from_notes);
+            return;
         }
+        // the box has changes of its own (lines split, joined or rewritten that aren't on the
+        // notes yet): rewriting it would lose them
+        if self.lyrics_synced.as_ref().is_some_and(|s| *s != now) {
+            return;
+        }
+        self.lyrics = new;
+        self.lyrics_synced = Some(from_notes);
+    }
+
+    /// Before saving: if the box says something the notes don't (lines changed while «aplicar al
+    /// momento» was off, lines added or joined…), the box wins: line by line when it has one line
+    /// per phrase, else all the syllables in order with each line as a phrase.
+    pub(super) fn put_box_into_notes(&mut self) {
+        let boxed = song::syllables_from_hyphenated(&self.lyrics);
+        if boxed.is_empty() || self.player_note_indices().is_empty() {
+            return;
+        }
+        // the box as the notes would write it (blank lines and spaces at the ends apart): untouched
+        if lyric_lines(&self.lyrics) == lyric_lines(&song::lyrics_from_notes(&self.song, self.active_player)) {
+            return;
+        }
+        self.push_undo();
+        if boxed.len() == self.song.lines(self.active_player).len() {
+            for li in 0..boxed.len() {
+                self.lyrics_live_line = Some(li);
+                self.apply_lyric_line(li, false);
+            }
+            self.lyrics_live_line = None;
+        } else if !self.assign_keeping_holds() {
+            // it can't be done without guessing: the notes stay as they were
+            let (lines, phrases) = self.lyric_lines_match();
+            self.status = tf("Ojo: la caja tiene {} líneas y las notas {} frases, y no cuadran sus sílabas: la letra de las notas no se ha cambiado. Revisa la caja y pulsa «Poner letra en las notas».", &[lines.to_string(), phrases.to_string()]);
+            return;
+        }
+        self.dirty = true;
+    }
+
+    /// The box's syllables on the notes in order, but the notes that hold the syllable before
+    /// («~», one syllable over several notes) stay holding it; each line of the box is a phrase.
+    /// Only when there are exactly as many syllables as notes with their own syllable and the box
+    /// doesn't write the «~» itself. Returns whether it did it.
+    pub(super) fn assign_keeping_holds(&mut self) -> bool {
+        let flat = self.tap_syllables();
+        if flat.iter().any(|x| x.0.trim() == "~") {
+            return false;
+        }
+        let idx = self.player_note_indices();
+        let slots: Vec<usize> = idx.iter().copied().filter(|&i| !self.song.notes[i].is_hold()).collect();
+        if slots.is_empty() || flat.len() != slots.len() {
+            return false;
+        }
+        for &i in &idx {
+            self.song.notes[i].line_break_after = false;
+        }
+        for (k, &i) in slots.iter().enumerate() {
+            self.song.notes[i].text = flat[k].0.clone();
+            // a line ends: the phrase ends after its last note, held ones included
+            if flat[k].1 && k + 1 < slots.len() {
+                let next = slots[k + 1];
+                if let Some(p) = idx.iter().position(|&x| x == next).and_then(|p| p.checked_sub(1)) {
+                    self.song.notes[idx[p]].line_break_after = true;
+                }
+            }
+        }
+        self.status = tf("Letra puesta: {} sílabas en sus notas; las notas «~» siguen alargando la sílaba de antes", &[flat.len().to_string()]);
+        true
     }
 
     /// Whether the lines of the box are the phrases of the notes (then a line edited goes to its phrase).
@@ -202,13 +279,19 @@ impl App {
 
     /// Put line `li` of the box on its phrase: one syllable per note, «~» on the notes left over,
     /// the syllables left over on the last note. Only when the box has as many lines as phrases.
-    fn apply_lyric_line(&mut self, li: usize) {
+    pub(super) fn apply_lyric_line(&mut self, li: usize, live: bool) {
         let lines = song::syllables_from_hyphenated(&self.lyrics);
         let note_lines = self.song.lines(self.active_player);
         if lines.len() != note_lines.len() {
             return;
         }
         let (Some(sl), Some(nl)) = (lines.get(li), note_lines.get(li)) else { return };
+        // while typing, more syllables than notes would glue the extra ones onto the last note
+        // («bienPuedes»): wait until they fit (or «Poner letra en las notas» places them all)
+        if live && sl.len() > nl.len() {
+            self.status = tf("La línea {} tiene {} sílabas y su frase {} notas: no se pone hasta que quepan (o pulsa «Poner letra en las notas»)", &[(li + 1).to_string(), sl.len().to_string(), nl.len().to_string()]);
+            return;
+        }
         // one undo step for all the typing in the same line
         if self.lyrics_live_line != Some(li) {
             self.push_undo();
@@ -216,7 +299,7 @@ impl App {
         }
         self.dirty = true;
         // the same number of syllables as notes with one: the «~» notes stay where they are
-        let slots: Vec<usize> = nl.iter().copied().filter(|&i| self.song.notes[i].text.trim() != "~").collect();
+        let slots: Vec<usize> = nl.iter().copied().filter(|&i| !self.song.notes[i].is_hold()).collect();
         if !sl.iter().any(|s| s.trim() == "~") && sl.len() == slots.len() && slots.len() < nl.len() {
             for (k, &ni) in slots.iter().enumerate() {
                 self.song.notes[ni].text = sl[k].clone();
@@ -228,7 +311,7 @@ impl App {
         }
         if sl.len() > nl.len() {
             if let Some(&last) = nl.last() {
-                let extra: String = sl[nl.len()..].concat();
+                let extra: String = sl[nl.len()..].iter().filter(|x| x.trim() != "~").map(|x| x.as_str()).collect();
                 self.song.notes[last].text.push_str(&extra);
             }
         }

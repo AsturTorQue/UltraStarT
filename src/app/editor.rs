@@ -202,9 +202,9 @@ impl App {
                     let p1 = ((((t1.max(0.0) * a.sr as f64) as usize) / a.peak_block).max(p0 + 1)).min(a.peaks.len());
                     let mut lo = 0.0f32;
                     let mut hi = 0.0f32;
-                    for p in p0..p1 {
-                        lo = lo.min(a.peaks[p].0);
-                        hi = hi.max(a.peaks[p].1);
+                    for &(pl, ph) in a.peaks.get(p0..p1).unwrap_or(&[]) {
+                        lo = lo.min(pl);
+                        hi = hi.max(ph);
                     }
                     shapes.push(egui::Shape::line_segment(
                         [Pos2::new(x, cy - hi * hh), Pos2::new(x, cy - lo * hh + 0.5)],
@@ -251,7 +251,7 @@ impl App {
                 if m.is_nan() {
                     prev = None;
                 } else {
-                    let t = f as f64 * analysis::HOP_S + analysis::FRAME_OFFSET_S;
+                    let t = analysis::frame_time(f);
                     let p = Pos2::new(bx(self.song.sec_to_beat(t)), my(m));
                     if let Some(q) = prev {
                         if (q.y - p.y).abs() < v.px_per_semi * 3.0 {
@@ -457,6 +457,29 @@ impl App {
             );
         }
 
+        // ---- notes on top of each other (of the same singer): a red band where they meet, and
+        // a note to go to them or fix them all
+        let overlaps = self.overlapping_pairs();
+        for &(a, b) in &overlaps {
+            let (na, nb) = (&self.song.notes[a], &self.song.notes[b]);
+            let (s0, s1) = (nb.start as f64, na.end().min(nb.end()) as f64);
+            if s1 < vis_b0 || s0 > vis_b1 {
+                continue;
+            }
+            let r = Rect::from_min_max(Pos2::new(bx(s0), roll.min.y), Pos2::new(bx(s1).max(bx(s0) + 3.0), roll.max.y));
+            rp.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(235, 50, 50, 45));
+            rp.rect_filled(Rect::from_min_max(r.min, Pos2::new(r.max.x, r.min.y + 5.0)), 0.0, Color32::from_rgb(235, 50, 50));
+        }
+        let mut go_overlap = false;
+        let mut fix_all = false;
+        if !overlaps.is_empty() {
+            let at = Pos2::new(x0 + 8.0, roll.min.y + 10.0);
+            let b1 = egui::Button::new(egui::RichText::new(tf("⚠ Notas montadas: {} · ir a la siguiente", &[overlaps.len().to_string()])).color(Color32::WHITE)).fill(Color32::from_rgb(190, 40, 40));
+            let r1 = ui.put(Rect::from_min_size(at, Vec2::new(250.0, 22.0)), b1).on_hover_text(t("Dos notas del mismo cantante suenan a la vez (zona roja). En el juego no tiene sentido: selecciona las dos y arrastra el borde entre ellas para repartir el tiempo, o arréglalas todas."));
+            go_overlap = r1.clicked();
+            fix_all = ui.put(Rect::from_min_size(Pos2::new(r1.rect.max.x + 6.0, at.y), Vec2::new(110.0, 22.0)), egui::Button::new(t("Arreglar todas"))).on_hover_text(t("La primera nota acaba donde empieza la siguiente (Ctrl+Z lo deshace)")).clicked();
+        }
+
         // ---- interaction
         let hover = resp.hover_pos();
         let hit = |p: Pos2| -> Option<(usize, DragMode)> {
@@ -481,6 +504,16 @@ impl App {
         };
         if let Some(h) = hover {
             if let Some((i, mode)) = hit(h) {
+                // a red note: why, and what to do
+                if silent.contains(&i) && self.drag.is_none() {
+                    if let Some(why) = self.silent_reason(i) {
+                        resp.clone().on_hover_ui_at_pointer(|ui| {
+                            ui.set_max_width(340.0);
+                            ui.label(RichText::new(t("🔴 Nota sin voz")).strong().color(Color32::from_rgb(235, 80, 80)));
+                            ui.label(why);
+                        });
+                    }
+                }
                 ui.ctx().set_cursor_icon(match mode {
                     DragMode::ResizeL | DragMode::ResizeR => egui::CursorIcon::ResizeHorizontal,
                     _ => egui::CursorIcon::Grab,
@@ -576,11 +609,11 @@ impl App {
             // where the button was pressed (the pointer has already moved a little by now)
             if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
                 let lyric_from = if alt_held { hit(p).map(|x| x.0) } else { None }.or_else(|| if hit(p).is_none() { label_hit(p) } else { None });
-                if let Some(i) = lyric_from.filter(|&i| !self.song.notes[i].text.trim().is_empty() && self.song.notes[i].text.trim() != "~") {
+                if let Some(i) = lyric_from.filter(|&i| !self.song.notes[i].text.trim().is_empty() && !self.song.notes[i].is_hold()) {
                     self.selected = [i].into_iter().collect();
-                    self.drag = Some(Drag { mode: DragMode::Lyric, origin: p, origin_beat: 0.0, origin_midi: 0.0, orig: vec![(i, self.song.notes[i].clone())] });
+                    self.drag = Some(Drag { mode: DragMode::Lyric, origin: p, origin_beat: 0.0, origin_midi: 0.0, orig: vec![(i, self.song.notes[i].clone())], limits: vec![] });
                 } else if p.y < wave.max.y {
-                    self.drag = Some(Drag { mode: DragMode::Seek, origin: p, origin_beat: 0.0, origin_midi: 0.0, orig: vec![] });
+                    self.drag = Some(Drag { mode: DragMode::Seek, origin: p, origin_beat: 0.0, origin_midi: 0.0, orig: vec![], limits: vec![] });
                 } else if let Some((i, mode)) = hit(p) {
                     if !self.selected.contains(&i) {
                         if !shift {
@@ -589,18 +622,19 @@ impl App {
                         self.selected.insert(i);
                     }
                     self.push_undo();
-                    let orig = self.sel_vec().into_iter().map(|k| (k, self.song.notes[k].clone())).collect();
+                    let orig: Vec<(usize, Note)> = self.sel_vec().into_iter().map(|k| (k, self.song.notes[k].clone())).collect();
+                    let limits = if matches!(mode, DragMode::ResizeL | DragMode::ResizeR) { orig.iter().map(|(k, _)| self.room_for(*k)).collect() } else { vec![] };
                     self.set_arrow_edge(match mode {
                         DragMode::ResizeR => Some(true),
                         DragMode::ResizeL => Some(false),
                         _ => None,
                     });
-                    self.drag = Some(Drag { mode, origin: p, origin_beat: xb(p.x), origin_midi: ym(p.y), orig });
+                    self.drag = Some(Drag { mode, origin: p, origin_beat: xb(p.x), origin_midi: ym(p.y), orig, limits });
                 } else {
                     if !shift {
                         self.selected.clear();
                     }
-                    self.drag = Some(Drag { mode: DragMode::Box, origin: p, origin_beat: xb(p.x), origin_midi: ym(p.y), orig: vec![] });
+                    self.drag = Some(Drag { mode: DragMode::Box, origin: p, origin_beat: xb(p.x), origin_midi: ym(p.y), orig: vec![], limits: vec![] });
                 }
             }
         }
@@ -630,19 +664,32 @@ impl App {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                     }
                 }
+                mode @ (DragMode::ResizeL | DragMode::ResizeR) if border_drag(&d.orig, mode, d.origin_beat).is_some() => {
+                    // two notes together, grabbed by the edge between them: one grows, the other shrinks
+                    let db = (xb(p.x) - d.origin_beat).round() as i32;
+                    if let Some(((a, oa), (b, ob))) = border_drag(&d.orig, mode, d.origin_beat) {
+                        let border = (oa.end().min(ob.start.max(oa.start + 1)) + db).clamp(oa.start + 1, ob.end() - 1);
+                        let (a, b, oa_start, ob_end) = (a, b, oa.start, ob.end());
+                        self.song.notes[a].len = border - oa_start;
+                        self.song.notes[b].start = border;
+                        self.song.notes[b].len = ob_end - border;
+                    }
+                }
                 mode => {
                     let db = (xb(p.x) - d.origin_beat).round() as i32;
                     let dp = (ym(p.y) - d.origin_midi).round() as i32;
-                    for (k, o) in &d.orig {
+                    for (j, (k, o)) in d.orig.iter().enumerate() {
+                        // making it longer stops at the note beside it
+                        let (lo, hi) = d.limits.get(j).copied().unwrap_or((i32::MIN, i32::MAX));
                         if let Some(n) = self.song.notes.get_mut(*k) {
                             match mode {
                                 DragMode::Move => {
                                     n.start = o.start + db;
                                     n.pitch = o.pitch + dp;
                                 }
-                                DragMode::ResizeR => n.len = (o.len + db).max(1),
+                                DragMode::ResizeR => n.len = (o.len + db).max(1).min(hi.saturating_sub(o.start)),
                                 DragMode::ResizeL => {
-                                    let ns = (o.start + db).min(o.end() - 1);
+                                    let ns = (o.start + db).min(o.end() - 1).max(lo);
                                     n.start = ns;
                                     n.len = o.end() - ns;
                                 }
@@ -652,6 +699,12 @@ impl App {
                     }
                 }
             }
+        }
+        if go_overlap {
+            self.go_to_next_overlap(&overlaps);
+        }
+        if fix_all {
+            self.fix_overlaps();
         }
         if resp.drag_stopped() {
             if let Some(d) = self.drag.take() {
@@ -968,4 +1021,26 @@ impl App {
             ui.label(RichText::new(text).strong().color(c)).on_hover_text(t("Comparación con la voz: «+2» = la voz canta 2 semitonos más agudo que la nota"));
         }
     }
+}
+
+/// A note and where it is in the song's list.
+pub(super) type NoteRef<'a> = (usize, &'a Note);
+
+/// Two notes of the same singer, together (touching, a beat apart or on top of each other), in
+/// order of time; else None.
+pub(super) fn note_pair<'a>(a: NoteRef<'a>, b: NoteRef<'a>) -> Option<(NoteRef<'a>, NoteRef<'a>)> {
+    let (a, b) = if a.1.start <= b.1.start { (a, b) } else { (b, a) };
+    (a.1.player == b.1.player && a.1.start < b.1.start && b.1.start <= a.1.end() + 1 && b.1.end() > a.1.end()).then_some((a, b))
+}
+
+/// The two selected notes when the edge being dragged is the one between them.
+fn border_drag(orig: &[(usize, Note)], mode: DragMode, origin_beat: f64) -> Option<(NoteRef<'_>, NoteRef<'_>)> {
+    let [(i, x), (j, y)] = orig else { return None };
+    let ((a, na), (b, nb)) = note_pair((*i, x), (*j, y))?;
+    // the edge grabbed: the inner one (end of the first, start of the second) or an outer one
+    let (inner, outer) = match mode {
+        DragMode::ResizeR => (na.end() as f64, nb.end() as f64),
+        _ => (nb.start as f64, na.start as f64),
+    };
+    ((origin_beat - inner).abs() <= (origin_beat - outer).abs()).then_some(((a, na), (b, nb)))
 }

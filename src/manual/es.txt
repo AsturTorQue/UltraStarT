@@ -56,6 +56,7 @@ Pulsa «🔍 Analizar audio». Se detectan el tempo (BPM), el comienzo (GAP), la
 - La línea naranja fina es el tono que canta la voz de verdad: las notas deberían quedar encima.
 - Rueda: desplazarse. Ctrl + rueda: zoom. Alt + rueda: subir o bajar.
 - Teclado: ← → mueven la nota un pulso; ↑ ↓ cambian el tono. Si haces clic en el borde de una nota (se marca en amarillo), ← → cambian ese borde: el derecho, dónde acaba, y el izquierdo, dónde empieza. Clic en el centro: ← → vuelven a moverla. Mayús+← → siempre cambian dónde acaba.
+- Dónde acaba una nota: donde la voz deja de sostener la vocal; se ve porque la línea naranja del tono se corta o salta a otro tono, o porque la onda de arriba baja. La consonante final («-s», «-n») no cuenta. Entre dos sílabas seguidas deja 1 o 2 pulsos libres; al final de una frase, corta donde el sonido se apaga, sin la respiración ni el eco. Si dudas, mejor un poco corta que larga: quien canta una nota más larga que la voz pierde puntos.
 - Clic en la franja de arriba (onda): mover el cursor de reproducción.
 
 # Elegir la nota correcta
@@ -89,6 +90,7 @@ Esta es la parte más importante. Hay muchas ayudas:
 # Paso 3: Letra
 - Pega la letra: una frase por línea.
 - «✂ Separar sílabas» la divide (can-ción). Revisa los guiones si hace falta.
+- Sinalefa (dos palabras cantadas en una sola nota): únelas con un guion bajo, «de_a» o «tiem-po_a-trás». En la nota queda «de a» y así se ve en el juego.
 - «Poner letra en las notas» reparte las sílabas por las notas, en orden.
 - Reconocer la letra (Whisper): escribe la letra sola a partir de la voz, con el momento de cada palabra. Luego «Colocar la letra por tiempos».
 - Modo pulsación: mientras suena la canción, mantén pulsada la tecla T durante cada sílaba y se van creando las notas.

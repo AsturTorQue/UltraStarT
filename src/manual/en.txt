@@ -56,6 +56,7 @@ Press «🔍 Analyze audio». Tempo (BPM), start (GAP), key and notes are detect
 - The thin orange line is the pitch the voice really sings: notes should sit on it.
 - Wheel: scroll. Ctrl + wheel: zoom. Alt + wheel: up or down.
 - Keyboard: ← → move the note one beat; ↑ ↓ change the pitch. If you click the edge of a note (it turns yellow), ← → change that edge: the right one, where it ends, and the left one, where it starts. Click the middle: ← → move it again. Shift+← → always change where it ends.
+- Where a note ends: where the voice stops holding the vowel; you see it because the orange pitch line stops or jumps to another pitch, or the wave at the top drops. The final consonant ("-s", "-n") doesn't count. Between two syllables in a row leave 1 or 2 free beats; at the end of a phrase, cut where the sound fades, without the breath or the echo. If in doubt, a bit short is better than long: whoever sings a note longer than the voice loses points.
 - Click the top strip (waveform): move the playback cursor.
 
 # Choosing the right note
@@ -89,6 +90,7 @@ This is the most important part. There are many helpers:
 # Step 3: Lyrics
 - Paste the lyrics: one phrase per line.
 - «✂ Split syllables» splits them (sing-ing). Check the hyphens if needed.
+- Two words sung on one note (a synalepha): join them with an underscore, «the_end» or «gon-na_eat». The note says «the end», and that's how the game shows it.
 - «Put lyrics on notes» spreads the syllables over the notes, in order.
 - Recognise lyrics (Whisper): writes the lyrics from the voice, with the time of each word. Then «Place lyrics by timing».
 - Tap mode: while the song plays, hold the T key during each syllable and notes are created.

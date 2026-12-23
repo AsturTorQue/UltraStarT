@@ -196,7 +196,7 @@ pub fn check(song: &Song) -> Vec<Issue> {
 
 /// Sung syllables per second in a phrase (freestyle and «~» don't count).
 pub fn phrase_rate(song: &Song, ph: &[usize]) -> f64 {
-    let sung: Vec<&Note> = ph.iter().map(|&i| &song.notes[i]).filter(|n| n.kind != NoteKind::Freestyle && n.text.trim() != "~").collect();
+    let sung: Vec<&Note> = ph.iter().map(|&i| &song.notes[i]).filter(|n| n.kind != NoteKind::Freestyle && !n.is_hold()).collect();
     if sung.len() < 4 {
         return 0.0;
     }
@@ -287,7 +287,7 @@ pub fn difficulty(song: &Song) -> Option<Difficulty> {
         return None;
     }
     let mut rates: Vec<f64> = phrases(song, &idx).iter().map(|ph| phrase_rate(song, ph)).filter(|r| *r > 0.0).collect();
-    rates.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    rates.sort_by(|a, b| a.total_cmp(b));
     let avg = if rates.is_empty() { 0.0 } else { rates.iter().sum::<f64>() / rates.len() as f64 };
     let fastest = rates.last().copied().unwrap_or(0.0);
     let lo = sung.iter().map(|n| n.pitch).min().unwrap_or(0);
@@ -350,7 +350,7 @@ pub fn auto_golden(song: &mut Song, share: f64) -> usize {
             continue;
         }
         let total: i32 = idx.iter().map(|&i| &song.notes[i]).filter(|n| n.kind == NoteKind::Normal).map(|n| n.len).sum();
-        let mut cand: Vec<usize> = idx.iter().cloned().filter(|&i| song.notes[i].kind == NoteKind::Normal && song.notes[i].text.trim() != "~").collect();
+        let mut cand: Vec<usize> = idx.iter().cloned().filter(|&i| song.notes[i].kind == NoteKind::Normal && !song.notes[i].is_hold()).collect();
         cand.sort_by_key(|&i| -song.notes[i].len);
         let mut got = 0;
         for i in cand {

@@ -188,7 +188,7 @@ impl App {
                         if ui.link(RichText::new(w).color(Color32::from_rgb(255, 110, 90))).on_hover_text(t("Ir a la nota")).clicked() {
                             go = notes.first().copied();
                         }
-                        let times = notes.iter().filter(|&&i| self.song.notes.get(i).map(|n| n.text.trim() != "~").unwrap_or(false)).count().max(1);
+                        let times = notes.iter().filter(|&&i| self.song.notes.get(i).map(|n| !n.is_hold()).unwrap_or(false)).count().max(1);
                         ui.label(RichText::new(format!("×{times}")).color(dim));
                         if ui.small_button(t("➕ Es correcta")).on_hover_text(t("La añade a tus palabras para no volver a marcarla")).clicked() {
                             add = Some(w.clone());

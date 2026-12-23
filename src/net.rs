@@ -102,7 +102,7 @@ pub fn parse_lrc(lrc: &str) -> Vec<(f64, String)> {
             out.push((t, rest.trim().to_string()));
         }
     }
-    out.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
     out
 }
 

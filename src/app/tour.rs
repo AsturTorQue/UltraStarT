@@ -65,6 +65,8 @@ fn tips() -> Vec<&'static str> {
         t("Una nota que debería ser dos: K la corta donde está la línea de reproducción; S la parte por la mitad."),
         t("Tono: P pone el que canta la voz; ↑/↓ un semitono; Mayús+↑/↓ una octava."),
         t("Tiempo: ←/→ mueve la nota un pulso; Mayús+←/→ la alarga o acorta; A la ajusta a donde canta la voz."),
+        t("Dónde acaba una nota: donde la voz deja de sostener la vocal (la línea naranja se corta o salta de tono, o la onda baja). La consonante final no cuenta."),
+        t("Mejor un pelín corta que larga: entre sílabas deja 1 o 2 pulsos libres, y al final de la frase corta donde el sonido se apaga, sin la respiración ni el eco."),
         t("Clic en el borde de una nota (se marca en amarillo): ←/→ cambian ese borde. Clic en el centro: ←/→ vuelven a moverla."),
         t("Ctrl+←/→ mueve esta nota y todas las de detrás (para acortar o alargar una pausa); con Mayús, de 4 en 4."),
         t("X activa la goma: borra las notas por las que pasas el ratón (otra vez X para quitarla)."),

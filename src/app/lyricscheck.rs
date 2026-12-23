@@ -160,7 +160,7 @@ pub(crate) fn compare(song: &Song, player: u8, heard: &[Word]) -> LyricsReport {
         }
     }
     let mut offs: Vec<f64> = words.iter().filter_map(|w| w.heard.as_ref().map(|h| h.1)).collect();
-    offs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    offs.sort_by(|a, b| a.total_cmp(b));
     let median_offset = if offs.is_empty() { 0.0 } else { offs[offs.len() / 2] };
     LyricsReport { words, median_offset }
 }

@@ -55,7 +55,7 @@ fn pitched(n: &Note) -> bool {
 }
 
 pub(super) fn voiced_part(track: &analysis::PitchTrack, t0: f64, t1: f64) -> f32 {
-    let f = |t: f64| (((t - analysis::FRAME_OFFSET_S) / analysis::HOP_S).round().max(0.0) as usize).min(track.midi.len());
+    let f = |t: f64| analysis::frame_at(t, track.midi.len());
     let (a, b) = (f(t0), f(t1));
     if a >= b {
         return 0.0;
@@ -65,7 +65,7 @@ pub(super) fn voiced_part(track: &analysis::PitchTrack, t0: f64, t1: f64) -> f32
 
 /// Loudness dip (dB) at `t` compared with the two sides: a new syllable usually has one.
 pub(super) fn dip_at(track: &analysis::PitchTrack, t: f64) -> f32 {
-    let f = |t: f64| (((t - analysis::FRAME_OFFSET_S) / analysis::HOP_S).round().max(0.0) as usize).min(track.db.len().saturating_sub(1));
+    let f = |t: f64| analysis::frame_at(t, track.db.len().saturating_sub(1));
     let mean = |a: usize, b: usize| {
         let v = &track.db[a.min(b)..b.max(a + 1).min(track.db.len())];
         v.iter().sum::<f32>() / v.len().max(1) as f32
@@ -144,7 +144,7 @@ pub(super) fn plan(song: &Song, track: Option<&analysis::PitchTrack>, player: u8
             // if the voice clearly sings it in that octave, it's a real leap of the melody
             let voice_agrees = track
                 .map(|tr| {
-                    let f = |t: f64| (((t - analysis::FRAME_OFFSET_S) / analysis::HOP_S).round().max(0.0) as usize).min(tr.midi.len());
+                    let f = |t: f64| analysis::frame_at(t, tr.midi.len());
                     let (a, b) = (f(sec(n.start)), f(sec(n.end())));
                     let near = tr.midi[a..b.max(a)].iter().filter(|m| (*m - (n.pitch + 60) as f32).abs() <= 1.5).count();
                     b > a && near as f32 >= 0.6 * (b - a) as f32

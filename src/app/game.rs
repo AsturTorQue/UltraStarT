@@ -116,6 +116,8 @@ pub(super) struct GameState {
     pub source: Option<PathBuf>,
     /// songs found in `source`
     pub source_list: Option<Vec<SongEntry>>,
+    /// folders being read on their own thread (None = the library), and where the list arrives
+    pub scans: Vec<(Option<PathBuf>, std::sync::mpsc::Receiver<Vec<SongEntry>>)>,
     /// UltraStar song folders found on this computer
     pub found_dirs: Option<Vec<PathBuf>>,
     pub playlist: Vec<SongEntry>,
@@ -323,15 +325,69 @@ impl App {
     pub(super) fn open_game(&mut self) {
         self.screen = Screen::Game;
         self.game.phase = Phase::Setup;
-        if self.library_list.is_none() {
-            self.library_list = Some(crate::project::scan_library(&self.library));
-        }
         if self.game.found_dirs.is_none() {
             self.game.found_dirs = Some(crate::project::detect_song_dirs());
         }
-        if self.game.source.is_some() && self.game.source_list.is_none() {
-            self.game.source_list = self.game.source.as_deref().map(crate::project::scan_library);
+        // the lists are read on their own thread: the screen shows at once
+        self.game_scans_needed();
+    }
+
+    /// Start reading a folder of songs on its own thread (None = the library), once.
+    fn game_scan(&mut self, target: Option<PathBuf>) {
+        if self.game.scans.iter().any(|(t, _)| *t == target) {
+            return;
         }
+        let dir = target.clone().unwrap_or_else(|| self.library.clone());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::project::scan_library(&dir));
+        });
+        self.game.scans.push((target, rx));
+    }
+
+    /// Read the lists the game screen needs and doesn't have.
+    fn game_scans_needed(&mut self) {
+        if self.library_list.is_none() {
+            self.game_scan(None);
+        }
+        if let (Some(src), None) = (self.game.source.clone(), &self.game.source_list) {
+            self.game_scan(Some(src));
+        }
+    }
+
+    /// Lists that have arrived from their thread.
+    fn game_scans_poll(&mut self, ctx: &egui::Context) {
+        if self.screen == Screen::Game {
+            self.game_scans_needed();
+        }
+        let mut i = 0;
+        while i < self.game.scans.len() {
+            match self.game.scans[i].1.try_recv() {
+                Ok(list) => {
+                    let (target, _) = self.game.scans.remove(i);
+                    match target {
+                        None => self.library_list = Some(list),
+                        Some(t) if self.game.source.as_ref() == Some(&t) => self.game.source_list = Some(list),
+                        Some(_) => {}
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    i += 1;
+                }
+                Err(_) => {
+                    self.game.scans.remove(i);
+                }
+            }
+        }
+        if !self.game.scans.is_empty() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+
+    /// The songs of the folder chosen are still being read.
+    pub(super) fn game_loading(&self) -> bool {
+        let target = self.game.source.clone();
+        self.game.scans.iter().any(|(t, _)| *t == target)
     }
 
     /// Choose the folder the songs come from (None = the app's own library).
@@ -339,10 +395,11 @@ impl App {
         if dir.as_ref() == Some(&self.library) {
             return self.game_set_source(None);
         }
-        self.game.source_list = dir.as_deref().map(crate::project::scan_library);
+        self.game.source_list = None;
         self.game.source = dir;
         self.game.filter.clear();
         self.save_config();
+        self.game_scans_needed();
     }
 
     /// The folders offered in the «Canciones de» list: the library, UltraStar's song folders
@@ -395,6 +452,7 @@ impl App {
 
     /// Called every frame: start the song when it's loaded, notice when it has finished.
     pub(super) fn game_tick(&mut self, ctx: &egui::Context) {
+        self.game_scans_poll(ctx);
         // the game's volume only applies on the game's screens; the editor sounds as it is
         crate::player::set_volume(if self.screen == Screen::Game { self.game.volume } else { 1.0 });
         if self.screen != Screen::Game {
@@ -610,6 +668,10 @@ impl App {
             }
             if let Some(d) = pick {
                 self.game_set_source(Some(d));
+            }
+            if self.game_loading() {
+                ui.spinner();
+                ui.label(RichText::new(t("Leyendo las canciones…")).color(self.th.dim));
             }
         });
     }

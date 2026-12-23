@@ -244,7 +244,7 @@ pub fn split_lead(vocal_ch: &[Vec<f32>], sr: u32, strength: f32, progress: &Prog
 
 fn median_of(v: &mut [f32]) -> f32 {
     let mid = v.len() / 2;
-    let (_, m, _) = v.select_nth_unstable_by(mid, |a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let (_, m, _) = v.select_nth_unstable_by(mid, |a, b| a.total_cmp(b));
     *m
 }
 

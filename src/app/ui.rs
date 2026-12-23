@@ -258,7 +258,7 @@ impl App {
                         ui.close_menu();
                         self.selected = (0..self.song.notes.len()).collect();
                     }
-                    if adv && ui.button(t("Corregir notas solapadas")).clicked() {
+                    if ui.button(t("Corregir notas solapadas")).clicked() {
                         ui.close_menu();
                         self.fix_overlaps();
                     }
@@ -306,7 +306,7 @@ impl App {
                         ui.close_menu();
                         self.push_undo();
                         let before = self.song.notes.len();
-                        self.song.notes.retain(|n| !(n.len <= 1 && n.text.trim() == "~"));
+                        self.song.notes.retain(|n| !(n.len <= 1 && n.is_hold()));
                         self.status = tf("Quitadas {} notas", &[(before - self.song.notes.len()).to_string()]);
                         self.selected.clear();
                     }
@@ -420,7 +420,21 @@ impl App {
             self.top_right_w = 0.0;
             return;
         }
-        if ui.button(RichText::new(t("💾 Guardar .txt")).strong()).clicked() {
+        // with changes not saved yet it lights up (and breathes softly), so it is seen at a glance
+        let unsaved = self.unsaved();
+        let save = if unsaved {
+            let time = ui.input(|i| i.time);
+            let glow = 0.75 + 0.25 * (time * 2.5).sin() as f32;
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
+            egui::Button::new(RichText::new(t("💾 Guardar .txt")).strong().color(Color32::WHITE))
+                .fill(self.th.accent.gamma_multiply(glow))
+                .stroke(egui::Stroke::new(1.5_f32, self.th.accent))
+        } else {
+            egui::Button::new(RichText::new(t("💾 Guardar .txt")).strong())
+        };
+        let r = ui.add(save);
+        let r = if unsaved { r.on_hover_text(t("Hay cambios sin guardar (Ctrl+S)")) } else { r.on_hover_text(t("No hay cambios sin guardar (Ctrl+S)")) };
+        if r.clicked() {
             self.save_txt(false);
         }
         if ui.button(t("📂 Abrir audio")).clicked() {
@@ -965,7 +979,25 @@ impl App {
     fn section_lyrics(&mut self, ui: &mut egui::Ui) {
         let dim = self.th.dim;
         Self::header("3", t("Letra"), true).show(ui, |ui| {
-            card(ui, t("📝 Texto de la letra"), Some(t("Una frase por línea. Sílabas separadas con guion (can-ción).")), dim, |ui| {
+            card(ui, t("📝 Texto de la letra"), None, dim, |ui| {
+                // how to write it: every sign the box understands, with an example
+                egui::CollapsingHeader::new(RichText::new(t("Cómo se escribe")).small().strong()).id_salt("lyrics_syntax").default_open(true).show(ui, |ui| {
+                    egui::Grid::new("lyrics_syntax_grid").num_columns(2).spacing([10.0, 2.0]).show(ui, |ui| {
+                        let rows: [(&str, &str); 6] = [
+                            ("La no-che", t("Cada línea es una frase: lo que sale junto en la pantalla del juego")),
+                            ("can-ción", t("El guion separa sílabas: cada sílaba va en una nota")),
+                            ("de_a", t("El guion bajo junta palabras en una sola nota (sinalefa); se canta «de a»")),
+                            ("vo-lar ~ ~", t("Cada ~ es una nota más para la sílaba de antes (un «laaa» con varios tonos)")),
+                            ("tiem-po_a ~", t("Se pueden mezclar: «tiem», «po a» y una nota más para «po a»")),
+                            (t("(línea vacía)"), t("Separa estrofas para leer mejor; el juego no la ve")),
+                        ];
+                        for (ex, what) in rows {
+                            ui.label(RichText::new(ex).monospace().small().color(self.th.accent));
+                            ui.label(RichText::new(what).small().color(dim));
+                            ui.end_row();
+                        }
+                    });
+                });
                 // a long text scrolls inside its own box instead of taking the whole panel
                 egui::Frame::new()
                     .fill(ui.visuals().extreme_bg_color)
@@ -1123,7 +1155,7 @@ impl App {
                     {
                         self.open_spelling();
                     }
-                    let has_text = self.song.notes.iter().any(|n| n.player == self.active_player && !n.text.trim().is_empty() && n.text.trim() != "~");
+                    let has_text = self.song.notes.iter().any(|n| n.player == self.active_player && !n.text.trim().is_empty() && !n.is_hold());
                     let tip = if self.whisper_words.is_empty() {
                         t("Primero transcribe con Whisper (o busca la letra sincronizada): así se sabe qué se oye y cuándo")
                     } else {
@@ -1405,6 +1437,15 @@ impl App {
                 } else {
                     ui.label(tf("{} notas seleccionadas", &[(sel.len()).to_string()]));
                 }
+                if sel.len() == 1 && self.silent_set().contains(&sel[0]) {
+                    if let Some(why) = self.silent_reason(sel[0]) {
+                        ui.add_space(4.0);
+                        egui::Frame::new().fill(Color32::from_rgba_unmultiplied(225, 35, 35, 40)).inner_margin(6.0).corner_radius(4.0).show(ui, |ui| {
+                            ui.label(RichText::new(t("🔴 Nota sin voz")).strong().color(Color32::from_rgb(235, 80, 80)));
+                            ui.label(RichText::new(why).small());
+                        });
+                    }
+                }
                 if !sel.is_empty() {
                     ui.add_space(4.0);
                     ui.horizontal_wrapped(|ui| {
@@ -1563,7 +1604,7 @@ impl App {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     for &i in line {
                         let n = &self.song.notes[i];
-                        let t = if n.text.trim() == "~" { String::new() } else { n.text.replace(' ', "\u{00a0}") };
+                        let t = if n.is_hold() { String::new() } else { n.text.replace(' ', "\u{00a0}") };
                         let color = if k > 0 {
                             Color32::from_gray(120)
                         } else if (n.start as f64) <= beat && beat < n.end() as f64 {
@@ -1593,7 +1634,9 @@ impl App {
             ui.label(t("Todas las IAs funcionan en tu ordenador y se instalan dentro de la carpeta de la aplicación, sin tocar el resto del sistema. Instala las que quieras: en cada paso solo se pueden elegir las que estén instaladas."));
             ui.add_space(4.0);
             let busy = self.busy();
-            let groups: [(&str, Vec<(&str, bool, &'static str, &str)>); 3] = [
+            // (name, installed, id, what it does)
+            type Tool<'a> = (&'a str, bool, &'static str, &'a str);
+            let groups: [(&str, Vec<Tool>); 3] = [
                 (t("Separar la voz de la música (paso 1)"), vec![
                     ("Demucs", self.has_demucs, "demucs", t("Separa la voz de la música. Equilibrado y probado. Unos 3 GB con PyTorch.")),
                     ("RoFormer", self.has_karaoke, "karaoke", t("Separador con IA (audio-separator): aísla la voz con los modelos RoFormer y separa la voz principal de los coros. Los modelos se descargan al usarlos.")),

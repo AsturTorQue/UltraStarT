@@ -76,10 +76,10 @@ impl App {
         }
     }
 
-    /// First moment the voice sings, from the analysis.
+    /// First moment the voice sings.
     fn first_voice_time(&self) -> Option<f64> {
-        let a = self.analysis.as_ref()?;
-        let tr = &a.track;
+        // from the analysis, or the voice heard for «¿Casa con la voz?» (an opened .txt has no analysis)
+        let tr = self.pitch_track()?;
         // a few voiced frames in a row, so a stray blip doesn't count
         let mut run = 0;
         for (i, m) in tr.midi.iter().enumerate() {
@@ -89,7 +89,7 @@ impl App {
             }
             run += 1;
             if run >= 8 {
-                return Some((i + 1 - run) as f64 * analysis::HOP_S + analysis::FRAME_OFFSET_S);
+                return Some(analysis::frame_time(i + 1 - run));
             }
         }
         None

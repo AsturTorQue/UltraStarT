@@ -53,6 +53,7 @@ Premi «🔍 Analizza audio». Vengono rilevati tempo (BPM), inizio (GAP), tonal
 - La sottile linea arancione è il tono realmente cantato: le note dovrebbero starci sopra.
 - Rotella: scorrere. Ctrl + rotella: zoom. Alt + rotella: su o giù.
 - Tastiera: ← → spostano la nota di un battito; ↑ ↓ cambiano il tono. Se fai clic sul bordo di una nota (diventa giallo), ← → cambiano quel bordo: il destro, dove finisce, il sinistro, dove inizia. Clic al centro: ← → tornano a spostarla. Maiusc+← → cambiano sempre dove finisce.
+- Dove finisce una nota: dove la voce smette di tenere la vocale; si vede perché la linea arancione del tono si interrompe o salta a un altro tono, o perché l'onda in alto cala. La consonante finale («-s», «-n») non conta. Tra due sillabe di seguito lascia 1 o 2 battiti liberi; alla fine di una frase, taglia dove il suono si spegne, senza il respiro né l'eco. Nel dubbio, meglio un po' corta che lunga: chi canta una nota più lunga della voce perde punti.
 
 # Scegliere la nota giusta
 - Le note dubbie hanno il bordo arancione. Nel pannello destro, «Avanti »» passa alla successiva e la suona.
@@ -84,6 +85,7 @@ Premi «🔍 Analizza audio». Vengono rilevati tempo (BPM), inizio (GAP), tonal
 # Passo 3: Testo
 - Incolla il testo: una frase per riga.
 - «✂ Separa sillabe» lo divide. Controlla i trattini se serve.
+- Sinalefe (due parole cantate su una sola nota): uniscile con un trattino basso, «che_io» o «tem-po_a-mi-co». La nota dice «che io», ed è così che la mostra il gioco.
 - «Metti il testo sulle note» distribuisce le sillabe in ordine.
 - Riconosci il testo (Whisper): scrive il testo dalla voce, con il momento di ogni parola. Poi «Posiziona il testo per tempi».
 - Modalità tocco: mentre suona la canzone, tieni premuto il tasto T durante ogni sillaba.

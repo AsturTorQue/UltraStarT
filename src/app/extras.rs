@@ -7,7 +7,7 @@ use std::path::Path;
 
 /// The text a note shows in the karaoke lyrics ("~" holds show nothing).
 fn lyric_text(n: &crate::song::Note) -> String {
-    if n.text.trim() == "~" {
+    if n.is_hold() {
         String::new()
     } else {
         n.text.replace(' ', "\u{00a0}")
@@ -153,9 +153,9 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(t("Desfase"));
                 ui.add(egui::DragValue::new(&mut mi.offset_ms).speed(5.0).suffix(" ms"));
-                if let Some(a) = &self.analysis {
+                if let Some(tr) = self.pitch_track() {
                     // the first sung moment in the audio vs. the first MIDI note
-                    let first_voice = a.track.midi.iter().position(|m| !m.is_nan()).map(|i| i as f64 * analysis::HOP_S + analysis::FRAME_OFFSET_S);
+                    let first_voice = tr.midi.iter().position(|m| !m.is_nan()).map(analysis::frame_time);
                     let mel = mi.midi.melody(mi.track);
                     if let (Some(v), Some(n)) = (first_voice, mel.first()) {
                         if ui.button(t("Alinear con la voz del audio")).clicked() {
@@ -273,7 +273,7 @@ impl App {
             .iter()
             .map(|&i| {
                 let n = &self.song.notes[i];
-                let mut text = if n.text.trim() == "~" { String::new() } else { n.text.clone() };
+                let mut text = if n.is_hold() { String::new() } else { n.text.clone() };
                 if n.line_break_after {
                     text.push('\n');
                 }
@@ -856,7 +856,7 @@ impl App {
             sung: bool,
             golden: bool,
         }
-        let is_hold = |i: usize| self.song.notes[i].text.trim() == "~";
+        let is_hold = |i: usize| self.song.notes[i].is_hold();
         let mut items: Vec<Item> = vec![];
         for (k, &i) in line.iter().enumerate() {
             // «~» continues the syllable before it: it is drawn together with that syllable
@@ -1166,6 +1166,12 @@ pub(super) const TOUR: [(&str, &str, &str); 16] = [
     ("", "¡Listo!", "Ya sabes lo básico. Crea tu primer proyecto y, si te atascas, pulsa F1 para abrir el manual."),
 ];
 
+/// `c` moved towards white by `f` (0 = as it is, 1 = white).
+fn lighten(c: Color32, f: f32) -> Color32 {
+    let m = |v: u8| (v as f32 + (255.0 - v as f32) * f).round() as u8;
+    Color32::from_rgb(m(c.r()), m(c.g()), m(c.b()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1186,10 +1192,4 @@ mod tests {
         assert!(just_after.1 > 1.0 && just_after.1 < late.1, "{just_after:?}");
         assert_eq!(syllable_zoom(&song, &n, 20.0), (1.0, 1.0));
     }
-}
-
-/// `c` moved towards white by `f` (0 = as it is, 1 = white).
-fn lighten(c: Color32, f: f32) -> Color32 {
-    let m = |v: u8| (v as f32 + (255.0 - v as f32) * f).round() as u8;
-    Color32::from_rgb(m(c.r()), m(c.g()), m(c.b()))
 }

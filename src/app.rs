@@ -48,6 +48,8 @@ mod tour;
 mod notetools;
 mod csvimport;
 mod lyricsbox;
+#[cfg(test)]
+mod stress;
 mod vinfo;
 mod party;
 pub(crate) use extras::MidiImport;
@@ -202,6 +204,9 @@ struct Drag {
     origin_beat: f64,
     origin_midi: f32,
     orig: Vec<(usize, Note)>,
+    /// for each note in `orig`: how far its start and its end can go without running over the
+    /// notes of the same singer around it (when making it longer)
+    limits: Vec<(i32, i32)>,
 }
 
 pub struct App {
@@ -365,6 +370,9 @@ pub struct App {
     lyrics_follow: bool,
     /// what the notes' syllables were last time (to notice a change)
     lyrics_sig: Option<u64>,
+    /// the lyrics as the notes said them last time the box and the notes agreed (to know if the
+    /// box has changes of its own that rewriting it from the notes would lose)
+    lyrics_synced: Option<Vec<String>>,
     /// the lyrics box had the keyboard last frame
     lyrics_focus: bool,
     /// the stretch pinned for listening (start beat, end beat, singer)
@@ -419,6 +427,8 @@ pub struct App {
     frames: u32,
     shot_sent: bool,
     dirty: bool,
+    /// the song and lyrics as last opened or saved (to know if there is anything new to save)
+    saved_as: Option<(Song, String)>,
     show_help: bool,
     bpm_edit: f64,
     inspector_undo_for: Option<usize>,
@@ -626,6 +636,7 @@ impl App {
             arrow_edge: None,
             lyrics_follow: true,
             lyrics_sig: None,
+            lyrics_synced: None,
             lyrics_focus: false,
             listen_span: None,
             brush: false,
@@ -671,6 +682,7 @@ impl App {
             frames: 0,
             shot_sent: false,
             dirty: false,
+            saved_as: None,
             show_help: false,
             bpm_edit: 300.0,
             inspector_undo_for: None,
@@ -690,7 +702,11 @@ impl App {
             cleanup: Default::default(),
             transcribe: Default::default(),
             converter: Default::default(),
-            manager: manager::ManagerState { pl_chosen: config.get("carpeta_listas").filter(|s| !s.is_empty()).map(PathBuf::from), ..Default::default() },
+            manager: manager::ManagerState {
+                pl_chosen: config.get("carpeta_listas").filter(|s| !s.is_empty()).map(PathBuf::from),
+                col_w: manager::col_widths_from_text(config.get("anchos_gestor").unwrap_or_default()),
+                ..Default::default()
+            },
             karaoke: false,
             config,
         };
@@ -1179,7 +1195,7 @@ impl App {
                 let info = tools::yt_info(&url)?;
                 let base = crate::project::base_name(&info.artist, &info.title);
                 let dir = crate::project::new_project_dir(&library, &base);
-                let files = tools::yt_download(&url, &dir, &base, video, cover, opts, &log, p)?;
+                let files = tools::yt_download(&url, &dir, &base, (video, cover), opts, &log, p)?;
                 Ok((dir, info, files))
             })();
             JobMsg::YtDone(r)
@@ -1331,6 +1347,7 @@ impl App {
         self.config.set("juego_duelo", if self.game.duel { "1" } else { "0" });
         self.config.set("volumen_juego", format!("{:.2}", self.game.volume));
         self.config.set("juego_kiosko", if self.game.kiosk { "1" } else { "0" });
+        self.config.set("anchos_gestor", manager::col_widths_to_text(&self.manager.col_w));
         self.config.set("carpeta_juego", self.game.source.as_ref().map(|p| p.display().to_string()).unwrap_or_default());
         self.game.kv.to_config(&mut self.config);
         self.game.party.to_config(&mut self.config);
@@ -1431,6 +1448,12 @@ impl App {
 
     /// Called just before an action changes the song: whatever changed before becomes its own
     /// undo step, so the action that follows can be undone separately (see history.rs).
+    /// There are changes not saved yet: something was changed and the song or its lyrics are not
+    /// what was last opened or saved (moving a note and putting it back is not a change).
+    pub(super) fn unsaved(&self) -> bool {
+        self.dirty && self.saved_as.as_ref().is_none_or(|(s, l)| *s != self.song || l.trim_end() != self.lyrics.trim_end())
+    }
+
     fn push_undo(&mut self) {
         self.history_commit();
         self.dirty = true;
@@ -1459,7 +1482,10 @@ impl App {
         let flat = self.tap_syllables();
         let note_lines = self.song.lines(self.active_player);
         let mut msg;
-        if note_lines.len() == lines.len() && note_lines.iter().zip(&lines).all(|(a, b)| a.len() >= b.len()) {
+        if self.assign_keeping_holds() {
+            // the syllables fit the notes that have one: the «~» notes keep holding theirs
+            msg = self.status.clone();
+        } else if note_lines.len() == lines.len() && note_lines.iter().zip(&lines).all(|(a, b)| a.len() >= b.len()) {
             for (nl, sl) in note_lines.iter().zip(&lines) {
                 for (k, &ni) in nl.iter().enumerate() {
                     self.song.notes[ni].text = sl.get(k).cloned().unwrap_or_else(|| "~".into());
@@ -1655,7 +1681,9 @@ impl App {
                 self.song = s;
                 self.reset_history();
                 self.bpm_edit = self.song.bpm;
-                self.lyrics = song::lyrics_from_notes(&self.song, 0);
+                self.active_player = 0;
+                self.lyrics = song::with_stanza_breaks(&song::lyrics_from_notes(&self.song, 0), &fixes::load_stanzas(&p, 0));
+                self.lyrics_synced = None;
                 self.txt_path = Some(p.clone());
                 self.project_dir = p.parent().map(|d| d.to_path_buf());
                 // the words Whisper heard, if they were kept with the song
@@ -1671,6 +1699,7 @@ impl App {
                 self.selected.clear();
                 self.fit_pending = true;
                 self.dirty = false;
+                self.saved_as = Some((self.song.clone(), self.lyrics.clone()));
                 self.player.stop();
                 self.status = tf("Canción abierta: {} notas", &[(self.song.notes.len()).to_string()]);
                 match enc {
@@ -1717,6 +1746,8 @@ impl App {
     }
 
     fn save_txt(&mut self, save_as: bool) {
+        // what is written in the lyrics box and not yet on the notes goes on them first
+        self.put_box_into_notes();
         if !self.check_before_save(save_as) {
             return;
         }
@@ -1745,9 +1776,11 @@ impl App {
                 self.status = tf("Guardado: {}", &[(path.display()).to_string()]);
                 fixes::save_words(&path, &self.whisper_words);
                 fixes::save_reviewed(&path, &self.reviewed);
+                fixes::save_stanzas(&path, self.active_player, &song::stanza_breaks(&self.lyrics));
                 self.add_recent(path.clone());
                 self.txt_path = Some(path);
                 self.dirty = false;
+                self.saved_as = Some((self.song.clone(), self.lyrics.clone()));
                 self.library_list = None;
             }
             Err(e) => self.status = tf("No se pudo guardar: {}", &[(e).to_string()]),
@@ -1875,10 +1908,40 @@ impl App {
         if self.selected.is_empty() {
             return;
         }
-        self.push_undo();
-        for i in self.sel_vec() {
-            self.song.notes[i].len = (self.song.notes[i].len + d).max(1);
+        if self.move_border(d) {
+            return;
         }
+        self.push_undo();
+        let mut stopped = false;
+        for i in self.sel_vec() {
+            let (_, hi) = self.room_for(i);
+            let n = &mut self.song.notes[i];
+            let len = (n.len + d).max(1);
+            n.len = len.min(hi.saturating_sub(n.start)).max(n.len.min(len));
+            stopped |= n.len != len;
+        }
+        if stopped {
+            self.status = t("No se alarga más: tocaría la nota siguiente (selecciona las dos para mover el borde entre ellas)").into();
+        }
+    }
+
+    /// Where note `i` can start and end at most without running over the notes of its singer
+    /// before and after it that are not selected (if it already does, it can stay as it is).
+    pub(super) fn room_for(&self, i: usize) -> (i32, i32) {
+        let n = &self.song.notes[i];
+        let mut lo = i32::MIN;
+        let mut hi = i32::MAX;
+        for (k, m) in self.song.notes.iter().enumerate() {
+            if k == i || m.player != n.player || self.selected.contains(&k) {
+                continue;
+            }
+            if m.start < n.start || (m.start == n.start && k < i) {
+                lo = lo.max(m.end());
+            } else {
+                hi = hi.min(m.start);
+            }
+        }
+        (lo.min(n.start), hi.max(n.end()))
     }
 
     /// Move where the selected notes start, keeping where they end (← makes them longer).
@@ -1887,18 +1950,82 @@ impl App {
             return;
         }
         let edge = self.arrow_edge_now();
+        if self.move_border(d) {
+            return;
+        }
         self.push_undo();
+        let mut stopped = false;
         for i in self.sel_vec() {
+            let (lo, _) = self.room_for(i);
             let n = &mut self.song.notes[i];
             let end = n.end();
-            n.start = (n.start + d).min(end - 1);
+            let want = (n.start + d).min(end - 1);
+            let ns = if want < n.start { want.max(lo) } else { want };
+            stopped |= ns != want;
+            n.start = ns;
             n.len = end - n.start;
+        }
+        if stopped {
+            self.status = t("No se alarga más: tocaría la nota anterior (selecciona las dos para mover el borde entre ellas)").into();
         }
         self.resort_keep_selection();
         // the selection may have other numbers after sorting: keep the edge on it
         if let Some(side) = edge {
             self.set_arrow_edge(Some(side));
         }
+    }
+
+    /// With two notes together selected, the ← → keys that change their length move the edge
+    /// between them instead: one grows and the other shrinks (and if they were on top of each
+    /// other, they end up just touching). Returns whether it did.
+    fn move_border(&mut self, d: i32) -> bool {
+        let sel = self.sel_vec();
+        let [i, j] = sel[..] else { return false };
+        let Some(((a, na), (b, nb))) = editor::note_pair((i, &self.song.notes[i]), (j, &self.song.notes[j])) else { return false };
+        let border = na.end().min(nb.start.max(na.start + 1)) + d;
+        if border <= na.start || border >= nb.end() {
+            return true;
+        }
+        let (a_start, b_end) = (na.start, nb.end());
+        self.push_undo();
+        self.song.notes[a].len = border - a_start;
+        self.song.notes[b].start = border;
+        self.song.notes[b].len = b_end - border;
+        let (ta, tb) = (self.song.notes[a].text.trim().to_string(), self.song.notes[b].text.trim().to_string());
+        self.status = if d > 0 {
+            tf("«{}» crece y «{}» mengua", &[ta, tb])
+        } else {
+            tf("«{}» crece y «{}» mengua", &[tb, ta])
+        };
+        true
+    }
+
+    /// Notes of the singer being edited that sound at the same time as the one before them.
+    pub(super) fn overlapping_pairs(&self) -> Vec<(usize, usize)> {
+        let mut out = vec![];
+        let mut longest: Option<usize> = None;
+        for i in self.player_note_indices() {
+            if let Some(a) = longest {
+                if self.song.notes[i].start < self.song.notes[a].end() {
+                    out.push((a, i));
+                }
+                if self.song.notes[i].end() > self.song.notes[a].end() {
+                    longest = Some(i);
+                }
+            } else {
+                longest = Some(i);
+            }
+        }
+        out
+    }
+
+    /// Select the next notes on top of each other (after what is on screen) and show them.
+    pub(super) fn go_to_next_overlap(&mut self, pairs: &[(usize, usize)]) {
+        let from = self.view.scroll_beat + 13.0;
+        let Some(&(a, b)) = pairs.iter().find(|p| self.song.notes[p.1].start as f64 > from).or(pairs.first()) else { return };
+        self.selected = [a, b].into_iter().collect();
+        self.view.scroll_beat = self.song.notes[b].start as f64 - 12.0;
+        self.status = t("Notas montadas: arrastra el borde entre ellas (o usa ← → con el borde marcado) para repartir el tiempo").into();
     }
 
     /// Which edge the ← → keys change for the selected notes (None: they move them).

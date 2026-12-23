@@ -12,6 +12,16 @@ pub const HOP_S: f64 = HOP as f64 / ANALYSIS_SR as f64;
 /// time of the centre of frame 0
 pub const FRAME_OFFSET_S: f64 = 512.0 / ANALYSIS_SR as f64;
 
+/// The pitch-track frame that sounds at `t` seconds (rounded), never past `len`.
+pub fn frame_at(t: f64, len: usize) -> usize {
+    (((t - FRAME_OFFSET_S) / HOP_S).round().max(0.0) as usize).min(len)
+}
+
+/// The moment (seconds) of pitch-track frame `f`.
+pub fn frame_time(f: usize) -> f64 {
+    f as f64 * HOP_S + FRAME_OFFSET_S
+}
+
 /// The text gets #BPM = tempo × 4: a finer grid, so notes sit closer to the voice.
 pub const DEFAULT_BPM_MULTIPLIER: f64 = 4.0;
 
@@ -291,7 +301,7 @@ pub fn track_pitch(x: &[f32], s: &AnalysisSettings, progress: &Progress, p0: f32
             continue;
         }
         let mut v: Vec<f32> = (i.saturating_sub(2)..(i + 3).min(frames)).map(|k| raw[k]).filter(|x| !x.is_nan()).collect();
-        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v.sort_by(|a, b| a.total_cmp(b));
         let med = v[v.len() / 2];
         let mut val = raw[i];
         if (val - med).abs() > 9.0 {
@@ -311,8 +321,8 @@ pub fn track_pitch(x: &[f32], s: &AnalysisSettings, progress: &Progress, p0: f32
             i += 1;
         }
         if i - s0 < 3 {
-            for k in s0..i {
-                midi[k] = f32::NAN;
+            for m in &mut midi[s0..i] {
+                *m = f32::NAN;
             }
         }
     }
@@ -557,14 +567,14 @@ pub fn filter_false_notes(track: &PitchTrack, segs: Vec<Segment>, strictness: f3
     if voiced_db.len() < 10 {
         return segs;
     }
-    voiced_db.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    voiced_db.sort_by(|a, b| a.total_cmp(b));
     let loud = voiced_db[voiced_db.len() * 9 / 10];
     let quiet_limit = loud - (34.0 - 24.0 * st);
     let wobble_limit = 0.8 + (1.0 - st) * 1.8;
     let voiced_min = 0.35 + 0.4 * st;
     let lone_len = 0.08 + 0.17 * st as f64;
     let lone_gap = 0.7 - 0.3 * st as f64;
-    let frame = |t: f64| (((t - FRAME_OFFSET_S) / HOP_S).round().max(0.0) as usize).min(m.len());
+    let frame = |t: f64| frame_at(t, m.len());
     let keep: Vec<bool> = segs
         .iter()
         .enumerate()
@@ -616,7 +626,7 @@ fn is_energy_dip(db: &[f32], k: usize) -> bool {
 
 fn mk_seg(m: &[f32], a: usize, b: usize, hard: bool) -> Segment {
     Segment {
-        hard, t0: a as f64 * HOP_S + FRAME_OFFSET_S, t1: b as f64 * HOP_S + FRAME_OFFSET_S, midi: median(&m[a..b.max(a + 1)]) }
+        hard, t0: frame_time(a), t1: frame_time(b), midi: median(&m[a..b.max(a + 1)]) }
 }
 
 fn median(v: &[f32]) -> f32 {
@@ -624,7 +634,7 @@ fn median(v: &[f32]) -> f32 {
     if x.is_empty() {
         return f32::NAN;
     }
-    x.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    x.sort_by(|a, b| a.total_cmp(b));
     x[x.len() / 2]
 }
 
@@ -809,8 +819,7 @@ fn match_score(track: &PitchTrack, notes: &[(f64, f64, f32)], shift: f64) -> f64
         }
         let a = a.max(0.0) as usize;
         let b = (b as usize).min(track.midi.len());
-        for f in a..b {
-            let v = track.midi[f];
+        for &v in track.midi.get(a..b).unwrap_or(&[]) {
             if v.is_nan() {
                 continue;
             }
@@ -918,7 +927,7 @@ mod tests {
             db[i] = -12.0;
         }
         let track = PitchTrack { midi: midi.clone(), conf: vec![1.0; n], db };
-        let seg = |a: usize, b: usize, m: f32| Segment { t0: a as f64 * HOP_S + FRAME_OFFSET_S, t1: b as f64 * HOP_S + FRAME_OFFSET_S, midi: m, hard: true };
+        let seg = |a: usize, b: usize, m: f32| Segment { t0: frame_time(a), t1: frame_time(b), midi: m, hard: true };
         let segs = vec![seg(50, 150, 60.0), seg(160, 220, 62.0), seg(240, 300, 64.0), seg(450, 457, 67.0)];
         assert_eq!(filter_false_notes(&track, segs.clone(), 0.0).len(), 4);
         let kept = filter_false_notes(&track, segs.clone(), 0.5);

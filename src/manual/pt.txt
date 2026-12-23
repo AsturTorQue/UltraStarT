@@ -55,6 +55,7 @@ Clique em «🔍 Analisar áudio». São detetados o tempo (BPM), o início (GAP
 - A linha laranja fina é o tom que a voz canta realmente: as notas devem ficar por cima.
 - Roda: deslocar. Ctrl + roda: zoom. Alt + roda: subir ou descer.
 - Teclado: ← → movem a nota um tempo; ↑ ↓ mudam o tom. Se clicar na borda de uma nota (fica amarela), ← → mudam essa borda: a direita, onde acaba, e a esquerda, onde começa. Clique no centro: ← → voltam a movê-la. Shift+← → mudam sempre onde acaba.
+- Onde acaba uma nota: onde a voz deixa de sustentar a vogal; vê-se porque a linha laranja do tom se corta ou salta para outro tom, ou porque a onda de cima baixa. A consoante final («-s», «-n») não conta. Entre duas sílabas seguidas deixe 1 ou 2 pulsos livres; no fim de uma frase, corte onde o som se apaga, sem a respiração nem o eco. Na dúvida, melhor um pouco curta do que longa: quem canta uma nota mais longa que a voz perde pontos.
 
 # Escolher a nota certa
 - As notas duvidosas têm borda laranja. No painel direito, «Seguinte »» salta para a próxima e toca-a.
@@ -86,6 +87,7 @@ Clique em «🔍 Analisar áudio». São detetados o tempo (BPM), o início (GAP
 # Passo 3: Letra
 - Cole a letra: uma frase por linha.
 - «✂ Separar sílabas» divide-a. Reveja os hífenes se for preciso.
+- Sinalefa (duas palavras cantadas numa só nota): una-as com um sublinhado, «de_a» ou «tem-po_a-trás». Na nota fica «de a» e é assim que se vê no jogo.
 - «Pôr a letra nas notas» distribui as sílabas pelas notas, por ordem.
 - Reconhecer a letra (Whisper): escreve a letra a partir da voz, com o momento de cada palavra. Depois «Colocar a letra por tempos».
 - Modo toque: enquanto a música toca, mantenha a tecla T premida durante cada sílaba.

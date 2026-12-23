@@ -28,7 +28,7 @@ const SILENT: f32 = 0.15;
 ///   tone isn't clear; with the whole mix the loudness says nothing (the instruments), so the
 ///   tone has to be missing almost completely.
 pub(super) fn silent_notes(song: &Song, track: &analysis::PitchTrack, voice_only: bool) -> Vec<usize> {
-    let frame = |t: f64| (((t - analysis::FRAME_OFFSET_S) / analysis::HOP_S).round().max(0.0) as usize).min(track.db.len());
+    let frame = |t: f64| analysis::frame_at(t, track.db.len());
     // how loud the voice usually is when it sings
     let mut sung: Vec<f32> = track.midi.iter().zip(&track.db).filter(|(m, _)| !m.is_nan()).map(|x| *x.1).collect();
     sung.sort_by(|a, b| a.total_cmp(b));
@@ -39,7 +39,7 @@ pub(super) fn silent_notes(song: &Song, track: &analysis::PitchTrack, voice_only
     (0..song.notes.len())
         .filter(|&i| {
             let n = &song.notes[i];
-            if !matches!(n.kind, NoteKind::Normal | NoteKind::Golden) || n.text.trim() == "~" || last_words.contains(&i) {
+            if !matches!(n.kind, NoteKind::Normal | NoteKind::Golden) || n.is_hold() || last_words.contains(&i) {
                 return false;
             }
             let (t0, t1) = (song.beat_to_sec(n.start as f64), song.beat_to_sec(n.end() as f64));
@@ -58,6 +58,42 @@ pub(super) fn silent_notes(song: &Song, track: &analysis::PitchTrack, voice_only
             true
         })
         .collect()
+}
+
+/// Why note `i` is red (the voice doesn't sing it) and what to do, looking at the voice around it.
+pub(super) fn silent_reason_of(song: &Song, tr: &analysis::PitchTrack, i: usize) -> Option<String> {
+    let n = song.notes.get(i)?;
+    let (t0, t1) = (song.beat_to_sec(n.start as f64), song.beat_to_sec(n.end() as f64));
+    let len = (t1 - t0).max(0.05);
+    let voiced = super::cleanup::voiced_part(tr, t0, t1);
+    // is the voice singing a moment before or after? (then the note is just out of place)
+    let near = |a: f64, b: f64| super::cleanup::voiced_part(tr, a.max(0.0), b.max(0.0));
+    // the smallest move (up to 0.6 s) that covers the most voice
+    let mut best: Option<(f64, f32)> = None;
+    for k in 1..=12 {
+        let d = k as f64 * 0.05;
+        for shift in [-d, d] {
+            let v = near(t0 + shift, t1 + shift);
+            if v >= 0.5 && v > voiced + 0.3 && best.is_none_or(|b| v > b.1 + 0.05) {
+                best = Some((shift, v));
+            }
+        }
+    }
+    let around = near(t0 - 1.0, t0) .max(near(t1, t1 + 1.0));
+    let mut out = if voiced > 0.05 {
+        tf("La voz apenas se oye en esta nota ({}% del tiempo, y floja): puede ser un eco, un coro de fondo o una respiración.", &[format!("{:.0}", voiced * 100.0)])
+    } else {
+        t("En esta nota no se oye cantar a la voz.").to_string()
+    };
+    out.push('\n');
+    out.push_str(&match best {
+        Some((d, _)) if d < 0.0 => tf("La voz canta {} ms antes: probablemente la nota está retrasada. Muévela a la izquierda o pulsa A (Ajustar a la voz).", &[format!("{:.0}", -d * 1000.0)]),
+        Some((d, _)) => tf("La voz canta {} ms después: probablemente la nota está adelantada. Muévela a la derecha o pulsa A (Ajustar a la voz).", &[format!("{:.0}", d * 1000.0)]),
+        None if around < 0.1 => t("Tampoco canta justo antes ni después: si es una nota de más, Mayús+Supr la borra y pasa su sílaba a la siguiente.").to_string(),
+        None if len < 0.25 => t("Es muy corta y la voz canta cerca: puede ser una consonante o un adorno. Únela a la de al lado (M) o bórrala con Mayús+Supr.").to_string(),
+        None => t("Puede ser un susurro, un grito o una parte hablada que la detección no capta: escúchala con E y, si está bien, déjala.").to_string(),
+    });
+    Some(out)
 }
 
 /// The phrases of each singer, as note indices in order.
@@ -420,6 +456,11 @@ impl App {
         self.pitch_track().map(|tr| silent_notes(&self.song, tr, self.vocal.is_some()).into_iter().collect()).unwrap_or_default()
     }
 
+    /// Why note `i` is red (the voice doesn't sing it) and what to do, looking at the voice around it.
+    pub(super) fn silent_reason(&self, i: usize) -> Option<String> {
+        silent_reason_of(&self.song, self.pitch_track()?, i)
+    }
+
     /// Move (or swap) a syllable dragged from note `from` onto note `to`.
     pub(super) fn drop_syllable(&mut self, from: usize, to: usize) {
         if from == to || from >= self.song.notes.len() || to >= self.song.notes.len() || self.song.notes[from].player != self.song.notes[to].player {
@@ -496,6 +537,27 @@ mod tests {
     }
     fn texts(v: &[Note]) -> Vec<String> {
         v.iter().map(|n| n.text.clone()).collect()
+    }
+
+    #[test]
+    fn a_red_note_says_where_the_voice_really_is() {
+        // the voice sings from 1.0 s to 2.0 s; one beat = 0.1 s, so beat 10 = 1.0 s
+        let frames = 400;
+        let midi: Vec<f32> = (0..frames)
+            .map(|f| {
+                let t = analysis::frame_time(f);
+                if (1.0..2.0).contains(&t) { 60.0 } else { f32::NAN }
+            })
+            .collect();
+        let tr = analysis::PitchTrack { conf: vec![1.0; frames], db: vec![-20.0; frames], midi };
+        let mut song = Song { bpm: 150.0, gap: 0.0, ..Default::default() };
+        song.notes = vec![Note::new(8, 2, 0, "la "), Note::new(30, 5, 0, "sol ")];
+        // just before the voice: it sings a bit later
+        let early = silent_reason_of(&song, &tr, 0).unwrap();
+        assert!(early.contains(&tf("La voz canta {} ms después: probablemente la nota está adelantada. Muévela a la derecha o pulsa A (Ajustar a la voz).", &["200".into()])), "{early}");
+        // far from any voice
+        let lost = silent_reason_of(&song, &tr, 1).unwrap();
+        assert!(lost.contains(t("Tampoco canta justo antes ni después: si es una nota de más, Mayús+Supr la borra y pasa su sílaba a la siguiente.")), "{lost}");
     }
 
     #[test]

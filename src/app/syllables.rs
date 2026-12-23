@@ -38,12 +38,34 @@ pub(crate) fn shift_texts(texts: &mut [String], k: usize, dir: i32) -> bool {
             return false;
         }
         texts[k - 1] = join(&old[k - 1], &old[k]);
-        for j in k..n - 1 {
-            texts[j] = old[j + 1].clone();
-        }
+        texts[k..n - 1].clone_from_slice(&old[k + 1..n]);
         texts[n - 1] = "~".into();
     }
     true
+}
+
+/// Where the phrase ends go when the texts from `k` move one place (see [`shift_texts`]): the end
+/// of the last note stays; the others after the moved point move with their syllables. Going
+/// earlier over a «~» (`over_hold`), the end just before `k` goes with it too.
+pub(crate) fn shift_breaks(br: &[bool], k: usize, dir: i32, over_hold: bool) -> Vec<bool> {
+    let n = br.len();
+    let mut out = vec![false; n];
+    for (j, &b) in br.iter().enumerate() {
+        if !b {
+            continue;
+        }
+        let to = if j + 1 == n {
+            j
+        } else if dir > 0 && j + 1 >= k {
+            (j + 1).min(n - 1)
+        } else if dir < 0 && (j >= k || (over_hold && j + 1 == k)) && j > 0 {
+            j - 1
+        } else {
+            j
+        };
+        out[to] = true;
+    }
+    out
 }
 
 impl App {
@@ -79,8 +101,13 @@ impl App {
             return;
         }
         self.push_undo();
-        for (&i, tx) in order.iter().zip(texts) {
+        // the phrase ends go with the syllables, so the lines of the lyrics stay the same (a «~»
+        // put in front of a phrase holds the syllable before: it belongs to the phrase before)
+        let over_hold = k > 0 && order.get(k - 1).is_some_and(|&i| matches!(self.song.notes[i].text.trim(), "" | "~"));
+        let breaks = shift_breaks(&order.iter().map(|&i| self.song.notes[i].line_break_after).collect::<Vec<_>>(), k, dir, over_hold);
+        for ((&i, tx), br) in order.iter().zip(texts).zip(breaks) {
             self.song.notes[i].text = tx;
+            self.song.notes[i].line_break_after = br;
         }
         // follow the syllable that moved
         let next = if dir > 0 { order.get(k + 1) } else { order.get(k.wrapping_sub(1)) };
@@ -130,6 +157,18 @@ mod tests {
         assert!(shift_texts(&mut x, 2, -1));
         assert_eq!(x, v(&["Ho", "la ", "que tal", "~"]));
     }
+    #[test]
+    fn the_phrase_ends_go_with_the_syllables() {
+        // «vo-lar | Co-mo un»: pushing «Co» one note later, «lar» is held one note more
+        let mut x = v(&["vo", "lar ", "Co", "mo ", "un ", "án"]);
+        let br = [false, true, false, false, false, false];
+        assert!(shift_texts(&mut x, 2, 1));
+        assert_eq!(x, v(&["vo", "lar ", "~", "Co", "mo ", "un án"]));
+        assert_eq!(shift_breaks(&br, 2, 1, false), vec![false, false, true, false, false, false]);
+        // and back, over the «~»
+        assert_eq!(shift_breaks(&shift_breaks(&br, 2, 1, false), 3, -1, true), br.to_vec());
+    }
+
     #[test]
     fn nothing_is_lost_at_the_ends() {
         let mut x = v(&["a", "b"]);

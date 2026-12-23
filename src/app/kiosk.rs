@@ -1719,7 +1719,7 @@ impl SongInfo {
                 singing += song.beat_to_sec(song.notes[b].end() as f64) - song.beat_to_sec(song.notes[a].start as f64);
             }
         }
-        let syllables = song.notes.iter().filter(|n| n.text.trim() != "~" && !n.text.trim().is_empty()).count();
+        let syllables = song.notes.iter().filter(|n| !n.is_hold() && !n.text.trim().is_empty()).count();
         let (lo, hi) = (sung.iter().map(|n| n.pitch).min().unwrap_or(0), sung.iter().map(|n| n.pitch).max().unwrap_or(0));
         let name = |s: &str, k: u32| if s.trim().is_empty() { tf("Cantante {}", &[k.to_string()]) } else { s.trim().to_string() };
         Some(SongInfo {
