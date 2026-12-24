@@ -1482,8 +1482,8 @@ impl App {
         let flat = self.tap_syllables();
         let note_lines = self.song.lines(self.active_player);
         let mut msg;
-        if self.assign_keeping_holds() {
-            // the syllables fit the notes that have one: the «~» notes keep holding theirs
+        if self.assign_box_exact() || self.assign_keeping_holds() {
+            // in order: one place per note, or the «~» notes keep holding their syllable
             msg = self.status.clone();
         } else if note_lines.len() == lines.len() && note_lines.iter().zip(&lines).all(|(a, b)| a.len() >= b.len()) {
             for (nl, sl) in note_lines.iter().zip(&lines) {

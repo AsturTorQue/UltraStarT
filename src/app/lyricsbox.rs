@@ -226,13 +226,17 @@ impl App {
             return;
         }
         self.push_undo();
-        if boxed.len() == self.song.lines(self.active_player).len() {
+        // in order over the whole song (the phrases follow the lines of the box): one place
+        // per note, or one per note with its own syllable keeping the «~»; line by line only
+        // when every line fits its phrase as it is
+        if self.assign_box_exact() || self.assign_keeping_holds() {
+        } else if self.lines_fit_phrases() {
             for li in 0..boxed.len() {
                 self.lyrics_live_line = Some(li);
                 self.apply_lyric_line(li, false);
             }
             self.lyrics_live_line = None;
-        } else if !self.assign_keeping_holds() {
+        } else {
             // it can't be done without guessing: the notes stay as they were
             let (lines, phrases) = self.lyric_lines_match();
             self.status = tf("Ojo: la caja tiene {} líneas y las notas {} frases, y no cuadran sus sílabas: la letra de las notas no se ha cambiado. Revisa la caja y pulsa «Poner letra en las notas».", &[lines.to_string(), phrases.to_string()]);
@@ -241,14 +245,53 @@ impl App {
         self.dirty = true;
     }
 
+    /// The box has one place (syllable or «~») for every note: each goes on its note, in order,
+    /// and each line of the box is a phrase. Returns whether it did it.
+    pub(super) fn assign_box_exact(&mut self) -> bool {
+        let flat = self.tap_syllables();
+        let idx = self.player_note_indices();
+        if idx.is_empty() || flat.len() != idx.len() || !flat.iter().any(|x| x.0.trim() == "~") {
+            return false;
+        }
+        for (k, &i) in idx.iter().enumerate() {
+            let n = &mut self.song.notes[i];
+            n.text = if flat[k].0.trim() == "~" { "~".into() } else { flat[k].0.clone() };
+            n.line_break_after = flat[k].1 && k + 1 < idx.len();
+        }
+        self.status = tf("Letra puesta: {} sílabas y «~» en sus notas, una por nota", &[flat.len().to_string()]);
+        true
+    }
+
+    /// Every line of the box fits its phrase as it is: as many places as notes, or (without «~»
+    /// written) as many syllables as notes with their own syllable.
+    fn lines_fit_phrases(&self) -> bool {
+        let lines = song::syllables_from_hyphenated(&self.lyrics);
+        let note_lines = self.song.lines(self.active_player);
+        lines.len() == note_lines.len()
+            && lines.iter().zip(&note_lines).all(|(sl, nl)| {
+                let slots = nl.iter().filter(|&&i| !self.song.notes[i].is_hold()).count();
+                sl.len() == nl.len() || (!sl.iter().any(|x| x.trim() == "~") && sl.len() == slots)
+            })
+    }
+
     /// The box's syllables on the notes in order, but the notes that hold the syllable before
     /// («~», one syllable over several notes) stay holding it; each line of the box is a phrase.
-    /// Only when there are exactly as many syllables as notes with their own syllable and the box
-    /// doesn't write the «~» itself. Returns whether it did it.
+    /// Only when there are exactly as many syllables as notes with their own syllable (a «~»
+    /// written in the box is taken as one of those held notes). Returns whether it did it.
     pub(super) fn assign_keeping_holds(&mut self) -> bool {
-        let flat = self.tap_syllables();
-        if flat.iter().any(|x| x.0.trim() == "~") {
-            return false;
+        // the «~» written in the box are the held notes already there: leave them out, the end
+        // of a line that ends with them goes to the syllable before
+        let mut flat: Vec<(String, bool)> = vec![];
+        for (syl, end) in self.tap_syllables() {
+            if syl.trim() == "~" {
+                if end {
+                    if let Some(last) = flat.last_mut() {
+                        last.1 = true;
+                    }
+                }
+            } else {
+                flat.push((syl, end));
+            }
         }
         let idx = self.player_note_indices();
         let slots: Vec<usize> = idx.iter().copied().filter(|&i| !self.song.notes[i].is_hold()).collect();
