@@ -117,6 +117,10 @@ impl App {
                         ui.close_menu();
                         self.go_home();
                     }
+                    if ui.button(t("👤 Exportar o importar el perfil…")).on_hover_text(t("Tus ajustes, estadísticas y proyectos recientes en un solo archivo, para hacer una copia o pasarlos a otro ordenador")).clicked() {
+                        ui.close_menu();
+                        self.open_profile();
+                    }
                     if self.project_dir.is_some() && ui.button(t("Abrir la carpeta del proyecto")).clicked() {
                         ui.close_menu();
                         if let Some(d) = &self.project_dir {
@@ -278,6 +282,10 @@ impl App {
                     if ui.button(t("🔎 Revisión rápida (J)")).on_hover_text(t("Recorre uno a uno todos los sitios sospechosos y arréglalos con una tecla")).clicked() {
                         ui.close_menu();
                         self.tour_go(1);
+                    }
+                    if ui.button(t("🎯 Revisión final")).on_hover_text(t("Con la canción terminada: escúchala frase a frase y comprueba que las notas casan con la voz")).clicked() {
+                        ui.close_menu();
+                        self.open_final_check();
                     }
                     if adv && ui.button(t("🎤 Puntuación de prueba")).clicked() {
                         ui.close_menu();
@@ -730,6 +738,13 @@ impl App {
             card(ui, t("🎵 Comprobar y arreglar los tonos"), Some(t("Para una canción que ya tiene notas.")), dim, |ui| {
                 let can_pitch = self.audio.is_some() && !self.song.notes.is_empty() && !self.busy();
                 ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(can_pitch, egui::Button::new(RichText::new(t("🎯 Revisión final")).strong()))
+                        .on_hover_text(t("Con la canción terminada: escúchala frase a frase y comprueba que las notas casan con la voz"))
+                        .clicked()
+                    {
+                        self.open_final_check();
+                    }
                     if ui
                         .add_enabled(can_pitch, egui::Button::new(t("🎵 Recalcular solo los tonos")))
                         .on_hover_text(t("Mantiene la letra y los tiempos y pone a cada nota el tono que canta la voz (en la octava más cercana a la que tenía)"))

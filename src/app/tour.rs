@@ -258,6 +258,9 @@ impl App {
         if ui.button(t("🔎 Revisión rápida (J)")).on_hover_text(t("Recorre uno a uno todos los sitios sospechosos y arréglalos con una tecla")).clicked() {
             self.tour_go(1);
         }
+        if ui.button(t("🎯 Revisión final")).on_hover_text(t("Con la canción terminada: escúchala frase a frase y comprueba que las notas casan con la voz")).clicked() {
+            self.open_final_check();
+        }
     }
 
     pub(super) fn tour_window(&mut self, ctx: &egui::Context) {

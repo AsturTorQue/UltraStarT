@@ -45,6 +45,8 @@ mod undo;
 mod collection;
 mod phraselyrics;
 mod tour;
+mod finalcheck;
+mod profile;
 mod notetools;
 mod csvimport;
 mod lyricsbox;
@@ -169,6 +171,8 @@ enum JobMsg {
     LibScan(Vec<quality::LibRow>),
     Lrc(Result<Vec<crate::net::LrcResult>, String>),
     Dict(Result<(String, Arc<crate::spell::Dictionary>), String>),
+    /// profile exported or imported (true)
+    Profile(Result<String, String>, bool),
 }
 
 struct Job {
@@ -352,6 +356,8 @@ pub struct App {
     mark_silent: bool,
     /// the «Revisión rápida» window
     tour_open: bool,
+    final_check: finalcheck::FinalCheck,
+    profile: profile::ProfileState,
     /// the notes copied with Ctrl+C (also in the system clipboard as text)
     note_clip: Vec<Note>,
     find: notetools::FindState,
@@ -627,6 +633,8 @@ impl App {
             phrase_text: None,
             mark_silent: true,
             tour_open: false,
+            final_check: Default::default(),
+            profile: Default::default(),
             note_clip: vec![],
             find: Default::default(),
             lyrics_here_last: None,
@@ -994,6 +1002,7 @@ impl App {
             JobMsg::LibScan(rows) => self.lib_scan_done(rows),
             JobMsg::Lrc(r) => self.lrc_done(r),
             JobMsg::Dict(r) => self.dict_done(r),
+            JobMsg::Profile(r, imported) => self.profile_done(r, imported),
             JobMsg::Whisper(Err(e)) => {
                 self.status = tf("Error: {}", std::slice::from_ref(&(e)));
                 self.show_log = true;
@@ -1008,6 +1017,7 @@ impl App {
     fn load_demo(&mut self) {
         let demo = audio::make_demo();
         self.reviewed.clear();
+        self.final_check = Default::default();
         self.song = Song::default();
         self.reset_history();
         self.song.title = "Asturias, patria querida".into();
@@ -1690,6 +1700,7 @@ impl App {
                 self.whisper_words = fixes::load_words(&p);
                 self.words_before_fit = None;
                 self.reviewed = fixes::load_reviewed(&p);
+                self.final_check = Default::default();
                 if !self.in_game() {
                     self.add_recent(p.clone());
                 }
@@ -2576,6 +2587,12 @@ impl eframe::App for App {
             self.cleanup_window(ctx);
         }
         self.tour_window(ctx);
+        if self.final_check.show {
+            self.final_check_window(ctx);
+        }
+        if self.profile.show {
+            self.profile_window(ctx);
+        }
         if self.screen == Screen::Editor {
             self.find_window(ctx);
         }

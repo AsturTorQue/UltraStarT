@@ -181,6 +181,12 @@ impl App {
                 save = true;
             }
 
+            ui.separator();
+            section(ui, t("Perfil"));
+            if ui.button(t("👤 Exportar o importar el perfil…")).on_hover_text(t("Tus ajustes, estadísticas y proyectos recientes en un solo archivo, para hacer una copia o pasarlos a otro ordenador")).clicked() {
+                self.open_profile();
+            }
+
             ui.add_space(8.0);
             ui.label(RichText::new(t("Los cambios se guardan solos. El micrófono se elige con «⏷» junto a «Cantar», y el sonido de los tonos en «Mezcla».")).small().color(self.th.dim));
             if save {

@@ -91,6 +91,8 @@ mod tests {
         let srcs = [
             include_str!("app.rs"),
             include_str!("app/ui.rs"),
+            include_str!("app/finalcheck.rs"),
+            include_str!("app/profile.rs"),
             include_str!("app/editor.rs"),
             include_str!("app/home.rs"),
             include_str!("app/listen.rs"),

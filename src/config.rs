@@ -33,6 +33,14 @@ pub fn data_dir() -> PathBuf {
     base.join("ultrastar-creador")
 }
 
+static WRITES_LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// While a profile is being imported (and until the program starts again) the settings
+/// are not written, so the imported ones are not overwritten.
+pub fn lock_writes(on: bool) {
+    WRITES_LOCKED.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
 #[derive(Default)]
 pub struct Config {
     pub values: HashMap<String, String>,
@@ -60,6 +68,9 @@ impl Config {
         self.values.insert(k.to_string(), v.to_string());
     }
     pub fn save(&self) {
+        if WRITES_LOCKED.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
         let dir = config_dir();
         let _ = std::fs::create_dir_all(&dir);
         let mut keys: Vec<&String> = self.values.keys().collect();

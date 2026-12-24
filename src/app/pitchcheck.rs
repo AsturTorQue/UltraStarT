@@ -15,6 +15,8 @@ pub(super) enum PitchThen {
     Plot,
     /// «Ajustar a la voz» on the selected notes
     Fit,
+    /// open the «Revisión final»
+    Final,
 }
 
 /// How a note compares with the voice (octave ignored, like UltraStar does).
@@ -150,7 +152,7 @@ pub(super) fn trusted_runs(song: &Song, track: &analysis::PitchTrack, idx: &[usi
     out
 }
 
-fn pitched(k: NoteKind) -> bool {
+pub(super) fn pitched(k: NoteKind) -> bool {
     matches!(k, NoteKind::Normal | NoteKind::Golden)
 }
 
@@ -427,7 +429,7 @@ pub(super) fn pitch_picture(song: &Song, track: &analysis::PitchTrack, player: u
 // ------------------------------------------------------------------ App side
 
 impl App {
-    fn pitch_src_key(&self) -> usize {
+    pub(super) fn pitch_src_key(&self) -> usize {
         self.vocal.as_ref().or(self.audio.as_ref()).map(|a| Arc::as_ptr(a) as usize).unwrap_or(0)
     }
 
@@ -481,6 +483,7 @@ impl App {
             PitchThen::Score => self.score_state.show = true,
             PitchThen::Plot => self.save_pitch_picture(),
             PitchThen::Fit => self.fit_selected_to_voice(),
+            PitchThen::Final => self.open_final_check(),
         }
     }
 
