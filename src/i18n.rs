@@ -93,6 +93,8 @@ mod tests {
             include_str!("app/ui.rs"),
             include_str!("app/finalcheck.rs"),
             include_str!("app/profile.rs"),
+            include_str!("app/stems.rs"),
+            include_str!("app/setup.rs"),
             include_str!("app/editor.rs"),
             include_str!("app/home.rs"),
             include_str!("app/listen.rs"),

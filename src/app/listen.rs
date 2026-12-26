@@ -698,6 +698,8 @@ impl App {
     pub(super) fn mix_bar(&mut self, ui: &mut egui::Ui) {
         let mut changed = false;
         let mut slider = |ui: &mut egui::Ui, v: &mut f32, label: &str, tip: &str| {
+            // the name and its slider stay on the same row when the bar wraps
+            super::ui::keep_together(ui, ui.spacing().slider_width + 90.0);
             ui.label(label).on_hover_text(tip);
             let r = ui.add(egui::Slider::new(v, 0.0..=1.0).show_value(false)).on_hover_text(tip);
             if r.drag_stopped() || (r.changed() && !r.dragged()) {

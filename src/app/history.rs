@@ -165,7 +165,7 @@ impl App {
     pub(super) fn history_window(&mut self, ctx: &egui::Context) {
         let mut open = self.history.show;
         let mut go: Option<(bool, usize)> = None; // (undo?, how many)
-        egui::Window::new(t("📜 Historial de cambios")).open(&mut open).default_width(320.0).resizable(true).show(ctx, |ui| {
+        Win::new(t("📜 Historial de cambios")).open(&mut open).default_width(320.0).resizable(true).show(ctx, |ui| {
             ui.label(RichText::new(t("Haz clic en un paso para volver a cómo estaba la canción en ese momento. Puedes ir y volver sin perder nada.")).small().color(self.th.dim));
             ui.separator();
             egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {

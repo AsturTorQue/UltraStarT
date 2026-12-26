@@ -571,7 +571,7 @@ impl App {
         let bg = if old_style.is_some() { Color32::from_rgb(13, 11, 22) } else { self.th.bg };
         egui::CentralPanel::default().frame(egui::Frame::new().fill(bg).inner_margin(24.0)).show(ctx, |ui| {
             ui.horizontal(|ui| {
-                let room = if self.game.phase == Phase::Setup && !self.game.kiosk { 500.0 } else { 0.0 };
+                let room = if self.game.phase == Phase::Setup && !self.game.kiosk { 290.0 } else { 0.0 };
                 ui.vertical(|ui| {
                     ui.set_max_width(ui.available_width() - room);
                     ui.label(RichText::new(t("🎮 Modo Juego")).size(28.0).strong().color(self.th.accent));
@@ -579,7 +579,10 @@ impl App {
                 });
                 // the kiosk, big and pink so nobody misses it
                 if self.game.phase == Phase::Setup && !self.game.kiosk {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // the button with its line under it, so it never runs over the title
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                      // centred in a block of its own: the text stays in the middle of the button
+                      ui.allocate_ui_with_layout(Vec2::new(270.0, 0.0), egui::Layout::top_down(egui::Align::Center), |ui| {
                         let b = egui::Button::new(RichText::new(t("🖼 Modo kiosko")).size(24.0).strong().color(Color32::WHITE))
                             .fill(KIOSK_PINK)
                             .stroke(egui::Stroke::new(2.0_f32, Color32::from_rgb(255, 170, 205)))
@@ -588,7 +591,8 @@ impl App {
                         if ui.add(b).on_hover_text(t("Pantalla completa con las canciones en una rejilla de portadas, como una máquina de karaoke")).clicked() {
                             self.set_kiosk(ui.ctx(), true);
                         }
-                        ui.label(RichText::new(t("Pantalla completa con portadas, ideal para fiestas")).color(self.th.dim));
+                        ui.add(egui::Label::new(RichText::new(t("Pantalla completa con portadas, ideal para fiestas")).small().color(self.th.dim)).truncate());
+                      });
                     });
                 }
             });
@@ -618,7 +622,7 @@ impl App {
         }
         if self.game.show_look && self.game.phase == Phase::Setup {
             let mut open = true;
-            egui::Window::new(t("🎨 Aspecto de la pantalla"))
+            Win::new(t("🎨 Aspecto de la pantalla"))
                 .open(&mut open)
                 .default_width(620.0)
                 .collapsible(false)
@@ -945,8 +949,13 @@ impl App {
         let dim = self.th.dim;
         let list = self.game_songs();
         let h = (ui.available_height() - 90.0).max(220.0);
+        // a clear gap between the two columns, so the boxes don't touch
+        let gap = ui.spacing().item_spacing.x;
+        ui.spacing_mut().item_spacing.x = 18.0;
         ui.columns(2, |cols| {
             let [left, right] = cols else { return };
+            left.spacing_mut().item_spacing.x = gap;
+            right.spacing_mut().item_spacing.x = gap;
             // --- the songs to choose from
             {
                 let ui = left;
@@ -971,7 +980,9 @@ impl App {
                     }
                     // every song, however many: only the rows on screen are drawn
                     let row_h = ui.spacing().interact_size.y.max(ui.text_style_height(&egui::TextStyle::Body)) + 2.0;
-                    egui::ScrollArea::vertical().id_salt("game_lib").max_height(h - 110.0).auto_shrink([false, true]).show_rows(ui, row_h, shown.len(), |ui, rows| {
+                    // the list starts under a line, never under the buttons
+                    ui.separator();
+                    egui::ScrollArea::vertical().id_salt("game_lib").max_height((ui.available_height() - 24.0).min(h - 110.0).max(110.0)).auto_shrink([false, true]).show_rows(ui, row_h, shown.len(), |ui, rows| {
                         for e in &shown[rows] {
                             let added = self.game.playlist.iter().any(|x| x.txt == e.txt);
                             ui.horizontal(|ui| {
@@ -1001,8 +1012,8 @@ impl App {
                 });
             }
             // --- the playlist, the players and the rules
-            {
-                let ui = right;
+            // on a short window this column scrolls instead of being cut off at the bottom
+            egui::ScrollArea::vertical().id_salt("game_right").auto_shrink([false, false]).show(right, |ui| {
                 super::ui::card(ui, &tf("🎤 Lista para cantar ({})", &[self.game.playlist.len().to_string()]), None, dim, |ui| {
                     self.game_playlist_ui(ui, (h * 0.45).max(120.0));
                 });
@@ -1035,8 +1046,9 @@ impl App {
                     self.game_listen();
                 }
                 ui.label(RichText::new(t("Durante la canción: Espacio pausa, Esc termina la canción y enseña la puntuación.")).small().color(dim));
-            }
+            });
         });
+        ui.spacing_mut().item_spacing.x = gap;
     }
 
     fn game_results(&mut self, ui: &mut egui::Ui) {

@@ -2,7 +2,7 @@
 UltraStarT macht aus einem Lied (Audio oder Video) ein Karaoke-Lied für UltraStar, Vocaluxe, Performous und ähnliche Programme.
 Ein UltraStar-Lied ist ein Ordner mit einer Textdatei (.txt), die angibt, welche Note wann und mit welcher Silbe gesungen wird – dazu Audio, Cover und auf Wunsch das Video.
 Musikkenntnisse sind nicht nötig: Die App hört die Stimme, findet Noten und Rhythmus, erkennt den Text und zeigt dir, was du prüfen solltest.
-UltraStarT ist ein unabhängiges, freies und kostenloses Projekt (MIT-Lizenz): Es steht in keiner Verbindung zu UltraStar Deluxe, Vocaluxe oder Performous. Beachte das Urheberrecht der Musik, Texte und Videos, die du verwendest. Mehr unter Ansicht → Über UltraStarT.
+UltraStarT ist ein unabhängiges, freies und kostenloses Projekt (MIT-Lizenz): Es steht in keiner Verbindung zu UltraStar Deluxe, UltraStar WorldParty, Vocaluxe oder Performous. Beachte das Urheberrecht der Musik, Texte und Videos, die du verwendest. Mehr unter Hilfe → Über UltraStarT.
 Unter «⚙ Einstellungen» (oben, oder Strg+,) wählst du Sprache, Farben, Größe der Oberfläche (auch Strg + und Strg −) und den Modus: «Einfach» zeigt nur das Nötigste, «Erweitert» alle Werkzeuge. Änderungen werden automatisch gespeichert.
 Auch wenn es zum Erstellen und Bearbeiten gedacht ist, ist UltraStarT auch ein Karaoke-Spiel: bis zu 6 Spieler singen mit ihrem Mikrofon und kämpfen um die Punktzahl.
 Die KI hilft enorm, ist aber weit davon entfernt, unfehlbar zu sein: Teste jeden Song, indem du ihn singst, und korrigiere ihn, bevor du ihn auf einer Plattform zum Teilen von Songs hochlädst.
@@ -12,6 +12,42 @@ Die KI hilft enorm, ist aber weit davon entfernt, unfehlbar zu sein: Teste jeden
 - 2. Lass «Beim Erstellen eines Projekts automatisch vorbereiten» angehakt. Die App isoliert die Stimme, entfernt Chöre und findet Noten und Text selbst. Sonst klicke in Schritt 1 auf «✨ Starten».
 - 3. Prüfe die orange markierten Noten mit «Weiter »» im rechten Bereich und klicke auf «💾 .txt speichern».
 Dann kopiere den Projektordner in den Liederordner von UltraStar – und los geht's!
+
+# Empfohlene Arbeitsweisen
+Das sind die Wege mit den besten Ergebnissen. Wähle den, der zu deinem Vorhaben passt.
+## Zuerst: das Programm einrichten
+- Hilfe → «⬇ Programm einrichten» (öffnet sich beim ersten Start von selbst). Installiere immer ffmpeg; zum Erstellen von Songs auch Demucs + Whisper und RMVPE; zum Herunterladen von YouTube yt-dlp.
+- Wähle in Schritt 2 unter «Wie die Noten erkannt werden» RMVPE als «Tonhöhenerkennung»: bei Gitarren und Schlagzeug ist es viel genauer als die eingebaute.
+## Einen neuen Song erstellen (am zuverlässigsten)
+- 1. Start → «Neu aus einer Datei» oder «Neu von YouTube», mit «Alles automatisch».
+- 2. Schritt 1: Stimme mit KI isolieren (RoFormer liefert die sauberste Stimme). Bei Backgroundgesang «👥 Hauptstimme und Backgroundgesang trennen» drücken.
+- 3. Schritt 2: analysieren. Kommt das Tempo doppelt oder halb heraus, korrigiere es, bevor du weitermachst.
+- 4. Schritt 3: den echten Text einfügen (oder «🌐 Synchronisierten Text suchen»); Whisper nur, wenn du ihn nicht hast. In Silben trennen, Verschleifungen mit «_» verbinden und «~» nutzen, um eine Silbe über mehrere Noten zu ziehen.
+- 5. Bearbeiten → «🔎 Schnellprüfung» (Taste J): jede verdächtige Stelle mit H reparieren oder mit U als gut markieren.
+- 6. Bearbeiten → «🎯 Endkontrolle»: Satz für Satz anhören; wo «↔ Satz verschieben» erscheint, nutze es.
+- 7. Speichern (Strg+S): die Prüfung meldet, was fehlt. Probiere den Song im Spielmodus aus, bevor du ihn teilst.
+## Eine vorhandene .txt reparieren
+- 1. Start → «Vorhandenen Song öffnen». «🎤 Stimme anhören» drücken, um die Noten einzufärben (grün passt, rot nicht).
+- 2. Ist alles zu früh oder zu spät: Bearbeiten → «🎤 Noten und Stimme» → «🎯 GAP mit der Stimme einstellen».
+- 3. Stimmt das Timing, aber nicht die Tonhöhen: Schritt 2 → «🎵 Nur die Tonhöhen neu berechnen».
+- 4. Mit «🔎 Schnellprüfung» und «🎯 Endkontrolle» durchgehen und speichern.
+## Das Audio durch eine andere Version ersetzen (Original, Cover, Remaster)
+- 1. Datei → «🔁 Audio ersetzen…». Ist es dieselbe Aufnahme, «✔ Noten verschieben» drücken.
+- 2. Ist es eine andere Version, «🎤 Noten an die Stimme anpassen» drücken: es sucht GAP und BPM, bei denen deine Noten zum Gesang passen (und die Tonart, falls sie sich ändert).
+- 3. «🎯 Endkontrolle» für Sätze nutzen, die noch abweichen; Teile, die die andere Version nicht hat, von Hand setzen.
+- 4. Das Video in «⛶ Vorschau» mit «Videoverzögerung» einstellen.
+## Nur singen
+- Auf dem Startbildschirm «🎮 Spielmodus» drücken. Mit installiertem ffmpeg siehst du auch die Hintergrundvideos.
+## Weitere nützliche Werkzeuge
+- Werkzeuge → «🎸 Instrumente trennen»: holt Stimme, Schlagzeug, Bass, Gitarre… aus jedem Song als Dateien.
+- Werkzeuge → «📚 Songverwaltung»: deine ganze Sammlung in einer Tabelle, mit dem, was jedem Song fehlt.
+- Datei → «👤 Profil exportieren oder importieren»: eine Sicherung deiner Einstellungen, Statistiken und letzten Projekte, oder um sie auf einen anderen Computer zu bringen.
+- Datei → «✖ Song schließen»: nimmt ihn aus dem Editor, ohne seine Dateien zu löschen (bei ungespeicherten Änderungen wird vorher gefragt).
+## Gute Gewohnheiten
+- Oft speichern (Strg+S); Strg+Z macht jede Änderung rückgängig.
+- Erst das Timing korrigieren (GAP, BPM, Beginn jedes Satzes), dann die Tonhöhen: eine richtige Tonhöhe an der falschen Stelle bringt keine Punkte.
+- Mit Kopfhörern und «In Stereo trennen» (unter «🔊 Mix») hören: der Song auf einem Ohr, die Töne auf dem anderen.
+- Lieber eine Note etwas zu kurz als zu lang, mit 1 oder 2 freien Beats zwischen den Silben.
 
 # Projekte und Bibliothek
 Jedes Lied hat einen eigenen Ordner in der Bibliothek (standardmäßig «UltraStar Creador» in deinem Benutzerordner). Dort liegen .txt, Audio, isolierte Stimme, Cover und Video.
@@ -49,6 +85,7 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 ## Den Editor benutzen
 - Klick auf eine Note: auswählen. Ziehen: verschieben (Zeit und Ton). Rand ziehen: verlängern oder kürzen.
 - Doppelklick auf eine Lücke: Note erstellen. In leerem Bereich ziehen: mehrere auswählen. Strg+Klick (oder Umschalt+Klick) auf eine Note: zur Auswahl hinzufügen oder daraus entfernen.
+- Eine Note mit gedrückter Umschalttaste ziehen verschiebt sie gerade (nur in der Zeit oder nur in der Tonhöhe) mit einer Hilfslinie.
 - Rechtsklick: Menü mit Notentyp, teilen, verbinden, löschen…
 - Die dünne orange Linie ist der wirklich gesungene Ton: die Noten sollten darauf liegen.
 - Mausrad: blättern. Strg + Mausrad: Zoom. Alt + Mausrad: hoch oder runter.
@@ -164,14 +201,14 @@ Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
 - ✖ Radierpinsel (Taste X, unten): Maustaste gedrückt halten und über überflüssige Noten fahren, um sie auf einmal zu löschen.
 - Vibrato verbinden: verbindet kurze aufeinanderfolgende Noten gleicher Tonhöhe, die beim Vibrato entstehen, zu einer (mit mehreren ausgewählten Noten oder für das ganze Lied im Menü Bearbeiten).
 - 🔍 Zeile für Zeile prüfen (rechte Leiste): jede Zeile anhören und „Annehmen und weiter“ oder „Zeile neu erstellen“ mit anderer Empfindlichkeit drücken; die Silben bleiben erhalten.
-- Whisper-Wörter: Die von Whisper erkannten Wörter erscheinen über der Wellenform, damit man sieht, ob eine Silbe verschoben ist (im Menü Ansicht abschaltbar).
+- Whisper-Wörter: Die von Whisper erkannten Wörter erscheinen über der Wellenform, damit man sieht, ob eine Silbe verschoben ist (in den Einstellungen abschaltbar).
 - Zeile +8va / Zeile −8va: hebt oder senkt die ganze Zeile der ausgewählten Note um eine Oktave.
 
 ## Text aus dem Internet, Dateien ablegen, Video und neue Versionen
 - 🌐 Synchronisierten Text suchen (Schritt 3): sucht in LRCLIB, einer öffentlichen Textdatenbank. Hat der Text Zeiten, legt sich jede Zeile von selbst auf die Noten, die in diesem Moment gesungen werden. „An den Stimmeinsatz anpassen“ korrigiert Audio, das früher oder später beginnt; „Verschieben“ verschiebt alle Zeiten von Hand. Gesucht wird nach Künstler und Titel (sonst wird nichts gesendet).
 - Lege eine Audio- oder Videodatei auf das Fenster, um ein Projekt anzulegen, eine .txt, um ein Lied zu öffnen, oder eine MIDI, um sie zu importieren.
 - Die Vollbild-Vorschau zeigt das Video des Liedes (braucht ffmpeg). Unten stellst du den Video-Versatz (#VIDEOGAP) beim Zuschauen ein, oder mit den Tasten , und . (±0,05 s).
-- Beim Start prüft die App auf GitHub, ob es eine neuere Version gibt, und zeigt es auf dem Startbildschirm. Abschaltbar im Menü Ansicht.
+- Beim Start prüft die App auf GitHub, ob es eine neuere Version gibt, und zeigt es auf dem Startbildschirm. Abschaltbar im Menü Hilfe.
 
 ## Bibliothek, Rechtschreibung, Schwierigkeit und automatische Korrekturen
 - Bibliothek (Startseite): nach Genre, Sprache, Edition, Jahr, Liedern mit fehlenden Dateien oder alter Kodierung filtern. Mehrere anhaken und „🏷 Daten ändern…“ drücken, um Genre, Sprache, Edition, Jahr oder Autor auf einmal zu ändern (eine .txt.bak-Kopie bleibt erhalten).

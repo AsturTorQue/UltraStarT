@@ -8,7 +8,7 @@ use egui::RichText;
 impl App {
     pub(super) fn prefs_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_prefs;
-        egui::Window::new(t("⚙ Preferencias")).open(&mut open).default_width(460.0).vscroll(true).show(ctx, |ui| {
+        Win::new(t("⚙ Preferencias")).open(&mut open).default_width(460.0).vscroll(true).show(ctx, |ui| {
             let mut save = false;
             let accent = self.th.accent;
             let section = move |ui: &mut egui::Ui, title: &str| {
@@ -124,6 +124,16 @@ impl App {
                         save = true;
                     }
                 });
+                ui.end_row();
+
+                ui.label(t("Ventanas"));
+                if ui
+                    .checkbox(&mut self.windows_apart, t("Abrir las herramientas en ventanas aparte"))
+                    .on_hover_text(t("Cada herramienta (Preferencias, Separar instrumentos, Revisión final…) se abre en una ventana propia que puedes mover fuera de la principal y hacer tan grande como quieras. Sin marcar, flotan dentro de la ventana principal."))
+                    .changed()
+                {
+                    save = true;
+                }
                 ui.end_row();
             });
 

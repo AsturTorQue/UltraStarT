@@ -272,7 +272,7 @@ impl App {
         let mut open = true;
         let (mut go, mut fix, mut ok, mut listen) = (0, false, false, None);
         let dim = self.th.dim;
-        egui::Window::new(t("🔎 Revisión rápida"))
+        Win::new(t("🔎 Revisión rápida"))
             .id(egui::Id::new("tour_window"))
             .open(&mut open)
             .collapsible(true)

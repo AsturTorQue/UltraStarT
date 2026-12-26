@@ -71,7 +71,7 @@ impl Verdict {
 }
 
 /// Every phrase of `player`, compared with the voice.
-pub(super) fn phrase_checks(song: &Song, track: &analysis::PitchTrack, player: u8) -> Vec<PhraseCheck> {
+pub(crate) fn phrase_checks(song: &Song, track: &analysis::PitchTrack, player: u8) -> Vec<PhraseCheck> {
     let mut idx: Vec<usize> = (0..song.notes.len()).filter(|&i| song.notes[i].player == player).collect();
     idx.sort_by_key(|&i| song.notes[i].start);
     let mut groups: Vec<Vec<usize>> = vec![];
@@ -121,6 +121,53 @@ pub(super) fn phrase_checks(song: &Song, track: &analysis::PitchTrack, player: u
             }
         })
         .collect()
+}
+
+/// Part of the points of these notes that sit on the voice (±1 semitone, any octave),
+/// with the notes moved `shift` beats.
+fn fit_at(song: &Song, track: &analysis::PitchTrack, notes: &[usize], shift: i32) -> f32 {
+    let (mut hit, mut tot) = (0, 0);
+    for &i in notes {
+        let n = &song.notes[i];
+        if !pc::pitched(n.kind) {
+            continue;
+        }
+        let target = (n.pitch + 60) as f32;
+        for f in [0.2, 0.4, 0.6, 0.8] {
+            tot += 1;
+            let t = song.beat_to_sec((n.start + shift) as f64 + n.len as f64 * f);
+            if let Some(v) = pc::voice_between(track, t - 0.005, t + 0.005, 0.01) {
+                if (pc::fold_near(v, target) - target).abs() <= 1.0 {
+                    hit += 1;
+                }
+            }
+        }
+    }
+    if tot == 0 { 0.0 } else { hit as f32 / tot as f32 }
+}
+
+/// Where a whole phrase fits the voice clearly better (up to 2.5 s away, without going over
+/// the phrases around it): (beats to move, fit now, fit there).
+pub(crate) fn phrase_best_shift(song: &Song, track: &analysis::PitchTrack, notes: &[usize]) -> Option<(i32, f32, f32)> {
+    let (&first, &last) = (notes.first()?, notes.last()?);
+    let (a, b) = (song.notes[first].start, notes.iter().map(|&i| song.notes[i].end()).max()?);
+    let player = song.notes[first].player;
+    let others = (0..song.notes.len()).filter(|i| !notes.contains(i) && song.notes[*i].player == player);
+    let prev_end = others.clone().map(|i| &song.notes[i]).filter(|n| n.start < a).map(|n| n.end()).max();
+    let next_start = others.map(|i| &song.notes[i]).filter(|n| n.start >= song.notes[last].start).map(|n| n.start).min();
+    let reach = (2.5 / song.beat_secs()).round() as i32;
+    let lo = prev_end.map(|e| (e - a).max(-reach)).unwrap_or(-reach).min(0);
+    let hi = next_start.map(|s| (s - b).min(reach)).unwrap_or(reach).max(0);
+    let now = fit_at(song, track, notes, 0);
+    let mut best = (0i32, now);
+    for d in lo..=hi {
+        let f = fit_at(song, track, notes, d);
+        // the same fit closer to where it is wins
+        if f > best.1 + 0.001 || ((f - best.1).abs() <= 0.001 && d.abs() < best.0.abs()) {
+            best = (d, f);
+        }
+    }
+    (best.0 != 0 && best.1 >= 0.3 && best.1 >= now + 0.15).then_some((best.0, now, best.1))
 }
 
 impl App {
@@ -208,8 +255,10 @@ impl App {
         let dim = self.th.dim;
         let mut open = true;
         let (mut go, mut jump, mut focus, mut listen, mut tick, mut repitch, mut reset) = (None::<i32>, None::<usize>, None::<usize>, None::<Listen>, false, false, false);
+        let mut shift_by = 0;
+        let shift = cur.and_then(|c| phrase_best_shift(&self.song, &track, &all[c].notes));
         let only_before = self.final_check.only_bad;
-        egui::Window::new(t("🎯 Revisión final"))
+        Win::new(t("🎯 Revisión final"))
             .id(egui::Id::new("final_check"))
             .open(&mut open)
             .default_width(440.0)
@@ -286,6 +335,20 @@ impl App {
                                 go = Some(1);
                             }
                         });
+                        if let Some((d, now, there)) = shift {
+                            let secs = d as f64 * self.song.beat_secs();
+                            ui.label(
+                                RichText::new(tf("La voz canta esta frase {} s {}: allí casa el {} % (aquí el {} %).", &[format!("{:.2}", secs.abs()), if d > 0 { t("más tarde").to_string() } else { t("antes").to_string() }, format!("{:.0}", there * 100.0), format!("{:.0}", now * 100.0)]))
+                                    .color(pc::MATCH_NEAR),
+                            );
+                            if ui
+                                .button(RichText::new(tf("↔ Mover la frase {} s", &[format!("{secs:+.2}")])).strong())
+                                .on_hover_text(t("Mueve todas las notas de la frase a donde casan con la voz, sin pisar las frases de al lado. Se puede deshacer con Ctrl+Z."))
+                                .clicked()
+                            {
+                                shift_by = d;
+                            }
+                        }
                         ui.horizontal_wrapped(|ui| {
                             if p.off + p.near > 0
                                 && ui
@@ -349,6 +412,17 @@ impl App {
             }
             self.audition_selected(l);
         }
+        if shift_by != 0 {
+            if let Some(c) = cur {
+                self.push_undo();
+                for &i in &all[c].notes {
+                    self.song.notes[i].start += shift_by;
+                }
+                self.dirty = true;
+                self.final_check.cur = Some(all[c].start + shift_by);
+                self.status = tf("Frase movida {} s", &[format!("{:+.2}", shift_by as f64 * self.song.beat_secs())]);
+            }
+        }
         if repitch {
             if let Some(c) = cur {
                 self.selected = all[c].notes.iter().cloned().collect();
@@ -404,5 +478,40 @@ mod tests {
         assert_eq!(all[1].off, 1);
         assert_eq!(all[1].verdict(), Verdict::Bad);
         assert_eq!(all[2].verdict(), Verdict::NoVoice);
+    }
+
+    #[test]
+    fn a_phrase_sung_later_can_be_moved_to_the_voice() {
+        let mut song = Song::default();
+        song.bpm = 240.0; // a beat = 1/16 s
+        song.gap = 0.0;
+        let mut a = Note::new(0, 8, 0, "la");
+        a.line_break_after = true;
+        let b = Note::new(40, 8, 4, "lo");
+        let mut c = Note::new(50, 8, 7, "lu");
+        c.line_break_after = true;
+        let d = Note::new(120, 8, 0, "le");
+        song.notes = vec![a, b, c, d];
+        // the second phrase is sung 10 beats later than written
+        let n = (10.0 / analysis::HOP_S) as usize;
+        let mut midi = vec![f32::NAN; n];
+        for (f, m) in midi.iter_mut().enumerate() {
+            let s = analysis::frame_time(f) * 16.0;
+            if s < 8.0 || (120.0..128.0).contains(&s) {
+                *m = 60.0;
+            } else if (50.0..58.0).contains(&s) {
+                *m = 64.0;
+            } else if (60.0..68.0).contains(&s) {
+                *m = 67.0;
+            }
+        }
+        let tr = analysis::PitchTrack { conf: vec![1.0; n], db: vec![-10.0; n], midi };
+        assert_eq!(phrase_best_shift(&song, &tr, &[0]), None);
+        let (k, now, there) = phrase_best_shift(&song, &tr, &[1, 2]).unwrap();
+        assert!((9..=10).contains(&k), "{k}");
+        assert!(now < 0.1 && there > 0.9);
+        // it can't go over the next phrase
+        song.notes[3].start = 64;
+        assert!(phrase_best_shift(&song, &tr, &[1, 2]).is_none_or(|x| x.0 <= 6));
     }
 }

@@ -676,8 +676,34 @@ impl App {
                     }
                 }
                 mode => {
-                    let db = (xb(p.x) - d.origin_beat).round() as i32;
-                    let dp = (ym(p.y) - d.origin_midi).round() as i32;
+                    let mut db = (xb(p.x) - d.origin_beat).round() as i32;
+                    let mut dp = (ym(p.y) - d.origin_midi).round() as i32;
+                    if matches!(mode, DragMode::Move) {
+                        // Shift held while moving: straight along the stronger direction, with a guide line
+                        let dv = p - d.origin;
+                        let tip = |painter: &egui::Painter, text: &str, c: Color32| {
+                            let g = painter.layout_no_wrap(text.to_string(), FontId::proportional(12.0), Color32::BLACK);
+                            let r = Rect::from_min_size(p + Vec2::new(14.0, 12.0), g.size() + Vec2::new(10.0, 6.0));
+                            painter.rect_filled(r, 4.0, c);
+                            painter.galley(r.min + Vec2::new(5.0, 3.0), g, Color32::BLACK);
+                        };
+                        if ui.input(|i| i.modifiers.shift) {
+                            let guide = Stroke::new(1.5_f32, th.accent);
+                            if dv.x.abs() >= dv.y.abs() {
+                                dp = 0;
+                                let pts = [Pos2::new(x0, d.origin.y), Pos2::new(full.max.x, d.origin.y)];
+                                painter.extend(egui::Shape::dashed_line(&pts, guide, 8.0, 5.0));
+                                tip(&painter, t("🔒 Solo en el tiempo (sin cambiar el tono)"), th.accent);
+                            } else {
+                                db = 0;
+                                let pts = [Pos2::new(d.origin.x, roll.min.y), Pos2::new(d.origin.x, full.max.y)];
+                                painter.extend(egui::Shape::dashed_line(&pts, guide, 8.0, 5.0));
+                                tip(&painter, t("🔒 Solo el tono (sin moverlas en el tiempo)"), th.accent);
+                            }
+                        } else if dv.length() > 6.0 {
+                            tip(&painter, t("Mantén Mayús para moverlas en línea recta"), Color32::from_gray(210));
+                        }
+                    }
                     for (j, (k, o)) in d.orig.iter().enumerate() {
                         // making it longer stops at the note beside it
                         let (lo, hi) = d.limits.get(j).copied().unwrap_or((i32::MIN, i32::MAX));

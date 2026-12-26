@@ -17,6 +17,8 @@ pub(super) enum PitchThen {
     Fit,
     /// open the «Revisión final»
     Final,
+    /// «Encajar las notas con la voz»
+    Align,
 }
 
 /// How a note compares with the voice (octave ignored, like UltraStar does).
@@ -484,6 +486,7 @@ impl App {
             PitchThen::Plot => self.save_pitch_picture(),
             PitchThen::Fit => self.fit_selected_to_voice(),
             PitchThen::Final => self.open_final_check(),
+            PitchThen::Align => self.align_notes_to_voice(),
         }
     }
 
@@ -688,7 +691,7 @@ impl App {
                 }
             }
         }
-        egui::Window::new(t("🎤 Puntuación de prueba")).open(&mut open).default_width(460.0).default_height(460.0).show(ctx, |ui| {
+        Win::new(t("🎤 Puntuación de prueba")).open(&mut open).default_width(460.0).default_height(460.0).show(ctx, |ui| {
             ui.label(RichText::new(t("Lo que sacaría alguien que cantase exactamente como la voz de la canción, contado como en UltraStar.")).color(dim));
             ui.horizontal(|ui| {
                 ui.label(t("Dificultad"));

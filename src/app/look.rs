@@ -71,27 +71,27 @@ pub(super) const SUNG_COLORS: [(&str, Color32); 5] = [
 impl Default for Look {
     fn default() -> Self {
         Look {
-            dim: 0.6,
+            dim: 0.0,
             notes: 0.55,
-            lyrics: 1.0,
+            lyrics: 1.12,
             lane_low: 0.0,
             next_line: true,
             voice: true,
             header: true,
             keys: true,
             video: true,
-            lyric_y: 0.0,
+            lyric_y: 0.65,
             backdrop: 1,
             sung: 0,
             bounce: false,
             glow: false,
             fade: true,
             upper: false,
-            split: false,
-            box_bg: 1,
+            split: true,
+            box_bg: 0,
             box_border: false,
-            box_w: 0.84,
-            box_h: 1.0,
+            box_w: 0.95,
+            box_h: 1.17,
             note_size: 1.0,
             guides: false,
             countdown: true,
@@ -300,6 +300,7 @@ impl App {
         ui.horizontal(|ui| {
             if ui.small_button(t("↩ Valores de siempre")).clicked() {
                 self.look = Look::default();
+                self.lyric_zoom = true;
             }
             ui.label(RichText::new(t("También se usa en la vista previa del editor.")).small().color(dim));
         });

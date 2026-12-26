@@ -117,7 +117,7 @@ impl App {
         let Some(mut mi) = self.midi_import.take() else { return };
         let mut open = true;
         let mut apply = false;
-        egui::Window::new(t("🎹 Importar MIDI")).open(&mut open).default_width(560.0).show(ctx, |ui| {
+        Win::new(t("🎹 Importar MIDI")).open(&mut open).default_width(560.0).show(ctx, |ui| {
             ui.label(RichText::new(mi.path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()).strong());
             ui.label(RichText::new(t("Elige la pista con la melodía que se canta. Después podrás editar las notas como siempre.")).color(self.th.dim));
             egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {

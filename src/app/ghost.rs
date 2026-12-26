@@ -249,7 +249,7 @@ impl App {
         let mut open = g.show_window;
         let mut action = 0u8;
         let dim = self.th.dim;
-        egui::Window::new(t("👻 Fantasma"))
+        Win::new(t("👻 Fantasma"))
             .open(&mut open)
             .default_width(320.0)
             .resizable(false)

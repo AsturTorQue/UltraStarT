@@ -165,7 +165,7 @@ impl App {
         let mut refresh = false;
         let mut use_lyrics = false;
         let mut copy = false;
-        egui::Window::new(t("📝 Transcribir audio a texto")).open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| {
+        Win::new(t("📝 Transcribir audio a texto")).open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| {
             ui.label(RichText::new(t("Saca la letra o lo que se dice en cualquier audio o vídeo, sin crear una canción. Primero aísla la voz (si tienes Demucs) y luego la reconoce con Whisper.")).color(dim));
             ui.add_space(4.0);
             egui::Grid::new("tr_grid").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {

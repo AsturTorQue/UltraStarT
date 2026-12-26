@@ -240,7 +240,7 @@ impl App {
         let dim = self.th.dim;
         let files: Vec<PathBuf> = txts.iter().flat_map(|p| files_to_delete(p, &self.library)).collect();
         let title = if txts.len() == 1 { t("Quitar canción") } else { t("Quitar canciones") };
-        egui::Window::new(title).open(&mut open).collapsible(false).default_width(480.0).show(ctx, |ui| {
+        Win::new(title).open(&mut open).collapsible(false).default_width(480.0).show(ctx, |ui| {
             for p in txts.iter().take(8) {
                 ui.label(RichText::new(format!("🎵 {}", p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default())).strong());
             }
@@ -313,7 +313,7 @@ impl App {
         let mut apply = false;
         let n = self.libview.picked.len();
         let dim = self.th.dim;
-        egui::Window::new(t("🏷 Cambiar datos de varias canciones")).open(&mut open).default_width(420.0).show(ctx, |ui| {
+        Win::new(t("🏷 Cambiar datos de varias canciones")).open(&mut open).default_width(420.0).show(ctx, |ui| {
             ui.label(tf("Se cambiarán {} canciones. Deja en blanco lo que no quieras tocar.", &[n.to_string()]));
             ui.add_space(4.0);
             let lv = &mut self.libview;

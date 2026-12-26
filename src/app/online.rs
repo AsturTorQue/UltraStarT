@@ -198,7 +198,7 @@ impl App {
         let mut open = true;
         let mut pick = None;
         let mut search = false;
-        egui::Window::new(t("🌐 Letra sincronizada de internet"))
+        Win::new(t("🌐 Letra sincronizada de internet"))
             .open(&mut open)
             .default_width(620.0)
             .default_height(460.0)

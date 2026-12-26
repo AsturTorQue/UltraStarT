@@ -426,8 +426,17 @@ impl App {
             });
             ui.end_row();
         });
-        let hint = if self.yt_video { self.media.vcodec.hint() } else { self.media.acodec.hint() };
-        ui.label(RichText::new(hint).color(self.th.dim));
+        // what each chosen format means for UltraStar and for this program
+        if self.yt_video {
+            ui.label(RichText::new(format!("🎬 {}", self.media.vcodec.hint())).color(self.th.dim));
+            if self.media.container != tools::Container::Auto {
+                ui.label(RichText::new(format!("📦 {}", self.media.container.hint())).color(self.th.dim));
+            }
+        }
+        ui.label(RichText::new(format!("🎵 {}", self.media.acodec.hint())).color(self.th.dim));
+        if self.yt_video {
+            ui.label(RichText::new(t("En este programa, los vídeos (vista previa y Modo Juego) siempre se ven con ffmpeg, sea cual sea el formato.")).small().color(self.th.dim));
+        }
         if !self.has_ffmpeg {
             ui.label(RichText::new(t("Para convertir a estos formatos hace falta ffmpeg (unos 80 MB).")).color(crate::theme::warn()));
             if ui.add_enabled(!busy, egui::Button::new(t("Instalar ffmpeg"))).clicked() {

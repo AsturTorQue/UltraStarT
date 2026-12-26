@@ -22,6 +22,8 @@ pub(crate) struct SyncFound {
 pub(crate) struct ReplaceState {
     pub found: Option<SyncFound>,
     pub file: String,
+    /// «Encajar las notas con la voz» done
+    pub aligned: Option<AlignFound>,
 }
 
 /// 10 ms frames: how much the sound rises (onsets), normalised. Comparing these works even when
@@ -207,7 +209,7 @@ impl App {
                 self.player.stop();
                 self.dirty = true;
                 self.status = tf("Audio cambiado por «{}»", std::slice::from_ref(&name));
-                self.replace = Some(ReplaceState { found, file: name });
+                self.replace = Some(ReplaceState { found, file: name, aligned: None });
             }
             Err(e) => {
                 self.status = tf("Error: {}", &[e]);
@@ -234,11 +236,56 @@ impl App {
         let Some(st) = &self.replace else { return };
         let found = st.found.clone();
         let file = st.file.clone();
-        let mut close = false;
+        let aligned = st.aligned.clone();
+        let (mut close, mut align, mut transpose) = (false, false, 0);
         let mut open = true;
-        egui::Window::new(t("🔁 Audio reemplazado")).open(&mut open).collapsible(false).default_width(460.0).show(ctx, |ui| {
-            ui.label(tf("Ahora el proyecto usa «{}». Las notas, la letra y el BPM se conservan.", &[file]));
-            ui.add_space(4.0);
+        let busy = self.busy();
+        let title = if file.is_empty() { t("🎤 Encajar las notas con la voz") } else { t("🔁 Audio reemplazado") };
+        Win::new(title).id(egui::Id::new("replace_window")).open(&mut open).collapsible(false).default_width(460.0).show(ctx, |ui| {
+            if let Some(a) = &aligned {
+                let applied = (a.gap - self.song.gap).abs() < 1.0 && (a.bpm - self.song.bpm).abs() < 0.01;
+                if applied && a.after > a.before + 0.05 {
+                    ui.label(RichText::new(t("✔ Notas encajadas con la voz")).strong().color(pitchcheck::MATCH_GOOD));
+                    ui.label(tf("GAP {} ms · BPM {}", &[format!("{}", self.song.gap), format!("{}", self.song.bpm)]));
+                } else {
+                    ui.colored_label(crate::theme::warn(), t("No he encontrado un sitio donde las notas casen claramente mejor con la voz: no he cambiado nada."));
+                }
+                ui.label(tf("Casan con la voz: {} % antes, {} % ahora", &[format!("{:.0}", a.before * 100.0), format!("{:.0}", a.after.max(a.before) * 100.0)]));
+                if applied && a.after < 0.5 {
+                    ui.label(RichText::new(t("Es poco: puede que esta versión tenga partes distintas o cambios de ritmo. Escúchala y revisa con «🎯 Revisión final».")).small().color(crate::theme::warn()));
+                }
+                if applied && a.transpose != 0 {
+                    let what = if a.transpose > 0 {
+                        tf("La voz canta {} semitono(s) más aguda que las notas (otra tonalidad).", &[a.transpose.to_string()])
+                    } else {
+                        tf("La voz canta {} semitono(s) más grave que las notas (otra tonalidad).", &[(-a.transpose).to_string()])
+                    };
+                    ui.label(what);
+                    if ui.button(tf("🎵 Mover todas las notas {} semitonos", &[format!("{:+}", a.transpose)])).clicked() {
+                        transpose = a.transpose;
+                    }
+                }
+                ui.label(RichText::new(t("Todo se puede deshacer con Ctrl+Z.")).small().color(self.th.dim));
+                ui.horizontal(|ui| {
+                    if ui.button(t("🎯 Revisión final")).clicked() {
+                        self.open_final_check();
+                        close = true;
+                    }
+                    if ui.button(t("Cerrar")).clicked() {
+                        close = true;
+                    }
+                });
+                return;
+            }
+            if !file.is_empty() {
+                ui.label(tf("Ahora el proyecto usa «{}». Las notas, la letra y el BPM se conservan.", &[file]));
+                ui.add_space(4.0);
+            }
+            let align_button = |ui: &mut egui::Ui| {
+                ui.add_enabled(!busy, egui::Button::new(RichText::new(t("🎤 Encajar las notas con la voz")).strong()))
+                    .on_hover_text(t("Escucha la voz del audio y busca el GAP y el BPM con los que tus notas casan con lo que canta. Sirve aunque sea otra versión (un cover, otra velocidad u otra tonalidad)."))
+                    .clicked()
+            };
             match &found {
                 Some(f) => {
                     let when = if f.offset.abs() < 0.03 {
@@ -252,7 +299,10 @@ impl App {
                     let sure = if f.confidence > 0.6 { t("alta") } else if f.confidence > 0.25 { t("media") } else { t("baja (escucha y comprueba)") };
                     ui.label(RichText::new(tf("Seguridad: {}", &[sure.to_string()])).small().color(self.th.dim));
                     if f.drift {
-                        ui.colored_label(crate::theme::warn(), t("Ojo: el principio y el final no se desplazan igual. Parece otra versión (otra velocidad o con partes distintas): las notas se irán descuadrando y es mejor volver a analizar."));
+                        ui.colored_label(crate::theme::warn(), t("Ojo: el principio y el final no se desplazan igual. Parece otra versión (otra velocidad o con partes distintas): prueba «🎤 Encajar las notas con la voz»."));
+                        if align_button(ui) {
+                            align = true;
+                        }
                     }
                     ui.add_space(6.0);
                     if f.offset.abs() >= 0.03
@@ -264,7 +314,13 @@ impl App {
                 }
                 None => {
                     ui.colored_label(crate::theme::warn(), t("No he podido encontrar en qué momento casa con el audio anterior (quizá es otra versión, o un audio muy distinto)."));
-                    ui.label(t("Puedes mover las notas a mano con el GAP, o volver a analizar."));
+                    ui.label(t("Si es otra versión de la misma canción (un cover o el original), prueba a encajar tus notas con la voz del audio nuevo:"));
+                    if align_button(ui) {
+                        align = true;
+                    }
+                    if self.vocal.is_none() && self.pitch_ai_engine().is_none() {
+                        ui.label(RichText::new(t("Con mucha música (guitarras, batería…) va mucho mejor si antes aíslas la voz o usas la detección de tono con IA (paso 2, «Cómo se detectan las notas»).")).small().color(self.th.dim));
+                    }
                     ui.add_space(6.0);
                 }
             }
@@ -283,9 +339,176 @@ impl App {
             });
             ui.label(RichText::new(t("La voz aislada era del audio anterior: si la usas, vuelve a «Aislar voz».")).small().color(self.th.dim));
         });
+        if align {
+            self.align_notes_to_voice();
+        }
+        if transpose != 0 {
+            self.push_undo();
+            for n in self.song.notes.iter_mut() {
+                n.pitch += transpose;
+            }
+            self.dirty = true;
+            if let Some(st) = &mut self.replace {
+                if let Some(a) = &mut st.aligned {
+                    a.transpose = 0;
+                }
+            }
+            self.status = tf("Todas las notas movidas {} semitonos", &[format!("{transpose:+}")]);
+        }
         if close || !open {
             self.replace = None;
         }
+    }
+}
+
+// ------------------------------------------------------------------ fit the notes to the voice
+
+/// Where the notes fit the voice of an audio: another GAP and BPM (another start and speed)
+/// and, if the voice sings in another key, how many semitones.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct AlignFound {
+    pub gap: f64,
+    pub bpm: f64,
+    /// part of the notes that sit on the voice (any octave, ±1 semitone), before and after
+    pub before: f32,
+    pub after: f32,
+    /// semitones the voice sings above the notes (−6…+5)
+    pub transpose: i32,
+}
+
+/// A few points of every sung note: (beat, MIDI of the note).
+fn note_points(song: &Song) -> Vec<(f64, f32)> {
+    let mut v = vec![];
+    for n in &song.notes {
+        if !matches!(n.kind, NoteKind::Normal | NoteKind::Golden) || n.len <= 0 {
+            continue;
+        }
+        for f in [0.2, 0.4, 0.6, 0.8] {
+            v.push((n.start as f64 + n.len as f64 * f, (n.pitch + 60) as f32));
+        }
+    }
+    v
+}
+
+/// How well the points fit the voice with the song starting at `gap` s and `spb` s per beat:
+/// (part that fits, semitones the voice is above the notes). The key is free: it's worked out.
+fn fit_score(points: &[(f64, f32)], midi: &[f32], gap: f64, spb: f64) -> (f32, i32) {
+    let mut hist = [0u32; 12];
+    for &(b, m) in points {
+        let f = ((gap + b * spb - analysis::FRAME_OFFSET_S) / analysis::HOP_S).round();
+        if f < 0.0 || f as usize >= midi.len() {
+            continue;
+        }
+        let v = midi[f as usize];
+        if v.is_nan() {
+            continue;
+        }
+        hist[((v - m).round() as i32).rem_euclid(12) as usize] += 1;
+    }
+    let near = |d: usize| hist[(d + 11) % 12] + hist[d] + hist[(d + 1) % 12];
+    // best key: the exact semitone counts double, the neighbours once
+    let d = (0..12).max_by_key(|&d| 2 * hist[d] + near(d)).unwrap_or(0);
+    let fit = near(d) as f32 / points.len().max(1) as f32;
+    (fit, if d >= 6 { d as i32 - 12 } else { d as i32 })
+}
+
+/// Look for the start (±40 s) and speed (±12 %) where the notes of the song fit the voice best.
+pub(crate) fn align_to_voice(song: &Song, track: &analysis::PitchTrack, p: Option<&Progress>) -> Option<AlignFound> {
+    let points = note_points(song);
+    if points.len() < 40 || track.midi.is_empty() {
+        return None;
+    }
+    let midi = &track.midi;
+    let (gap0, spb0) = (song.gap / 1000.0, song.beat_secs());
+    let before = fit_score(&points, midi, gap0, spb0).0;
+    // the points are many: a quarter of them (one per note) is enough for the first, rough search
+    let rough: Vec<(f64, f32)> = points.iter().step_by(4).cloned().collect();
+    let mut best = (f32::MIN, gap0, spb0);
+    let scales: Vec<f64> = (0..=60).map(|k| 0.88 + k as f64 * 0.004).collect();
+    for (si, &s) in scales.iter().enumerate() {
+        if let Some(p) = p {
+            p.set(0.1 + 0.7 * si as f32 / scales.len() as f32);
+        }
+        let spb = spb0 * s;
+        let mut g = gap0 - 40.0;
+        while g <= gap0 + 40.0 {
+            let (f, _) = fit_score(&rough, midi, g, spb);
+            if f > best.0 {
+                best = (f, g, spb);
+            }
+            g += 0.05;
+        }
+    }
+    // finer around the best one, with all the points
+    let (_, g1, spb1) = best;
+    let mut fine = (f32::MIN, g1, spb1);
+    for ks in -12..=12 {
+        let spb = spb1 * (1.0 + ks as f64 * 0.0004);
+        for kg in -30..=30 {
+            let g = g1 + kg as f64 * 0.005;
+            let (f, _) = fit_score(&points, midi, g, spb);
+            if f > fine.0 {
+                fine = (f, g, spb);
+            }
+        }
+    }
+    // and finer still (over a whole song, a speed off by 0.04 % is already a tenth of a second)
+    let (_, g2, spb2) = fine;
+    for ks in -8..=8 {
+        let spb = spb2 * (1.0 + ks as f64 * 0.0001);
+        for kg in -10..=10 {
+            let g = g2 + kg as f64 * 0.002;
+            let (f, _) = fit_score(&points, midi, g, spb);
+            if f > fine.0 {
+                fine = (f, g, spb);
+            }
+        }
+    }
+    let bpm = ((15.0 / fine.2) * 100.0).round() / 100.0;
+    let gap = (fine.1 * 1000.0).round();
+    let (after, transpose) = fit_score(&points, midi, gap / 1000.0, 15.0 / bpm);
+    Some(AlignFound { gap, bpm, before, after, transpose })
+}
+
+impl App {
+    /// «🎤 Encajar las notas con la voz»: listen to the voice of the current audio and move the
+    /// GAP and the BPM so the notes sit on what it sings.
+    pub(super) fn align_notes_to_voice(&mut self) {
+        if self.song.notes.len() < 10 {
+            self.status = t("No hay notas").into();
+            return;
+        }
+        let Some(track) = self.pitch_track().cloned() else {
+            self.listen_voice(pitchcheck::PitchThen::Align, true);
+            return;
+        };
+        let song = self.song.clone();
+        self.spawn_job(t("Buscando dónde casan las notas con la voz"), move |p| JobMsg::Aligned(align_to_voice(&song, &track, Some(p))));
+    }
+
+    pub(super) fn align_done(&mut self, r: Option<AlignFound>) {
+        let Some(a) = r else {
+            self.status = t("No hay suficientes notas o voz para encajarlas").into();
+            return;
+        };
+        let changed = (a.gap - self.song.gap).abs() >= 1.0 || (a.bpm - self.song.bpm).abs() >= 0.01;
+        if a.after >= 0.3 && a.after > a.before + 0.05 && changed {
+            self.push_undo();
+            let (g0, k0) = (self.song.gap / 1000.0, self.song.beat_secs());
+            self.song.gap = a.gap;
+            self.song.bpm = a.bpm;
+            self.bpm_edit = a.bpm;
+            let (g1, k1) = (self.song.gap / 1000.0, self.song.beat_secs());
+            let map = |t: f64| g1 + (t - g0) / k0 * k1;
+            for w in self.whisper_words.iter_mut() {
+                w.start = map(w.start);
+                w.end = map(w.end);
+            }
+            self.dirty = true;
+        }
+        self.status = tf("Casan con la voz: {} % antes, {} % ahora", &[format!("{:.0}", a.before * 100.0), format!("{:.0}", a.after.max(a.before) * 100.0)]);
+        let st = self.replace.get_or_insert_with(|| ReplaceState { found: None, file: String::new(), aligned: None });
+        st.aligned = Some(a);
     }
 }
 
@@ -327,5 +550,38 @@ mod tests {
         other.mono.truncate(n);
         let o = find_sync(&old, &AudioData::from_channels(22050, vec![other.mono.clone()], None));
         assert!(o.map(|f| (f.offset - 3.4).abs() > 0.5).unwrap_or(true));
+    }
+
+    #[test]
+    fn notes_of_a_cover_fit_the_voice_of_the_original() {
+        // a melody of 120 notes, made up with an irregular pattern
+        let mut song = Song::default();
+        song.bpm = 300.0; // 0.05 s a beat
+        song.gap = 5000.0;
+        let mut b = 0;
+        for k in 0..120i32 {
+            let len = 3 + (k * 7 % 5);
+            song.notes.push(Note::new(b, len, [0, 2, 4, 5, 7, 9, 4, 2, 11, 7][(k % 10) as usize] + (k * 5 % 3), "la "));
+            b += len + 1 + (k * 3 % 4);
+        }
+        // the original: starts 7.3 s later, 4 % slower and 2 semitones higher
+        let (gap, spb) = (12.3, 0.05 * 1.04);
+        let secs = gap + b as f64 * spb + 5.0;
+        let n = (secs / analysis::HOP_S) as usize;
+        let mut midi = vec![f32::NAN; n];
+        for nt in &song.notes {
+            let a = analysis::frame_at(gap + nt.start as f64 * spb, n);
+            let e = analysis::frame_at(gap + nt.end() as f64 * spb, n);
+            for m in midi.iter_mut().take(e).skip(a) {
+                *m = (nt.pitch + 60 + 2) as f32 + 12.0;
+            }
+        }
+        let track = analysis::PitchTrack { conf: vec![1.0; n], db: vec![-10.0; n], midi };
+        let a = align_to_voice(&song, &track, None).unwrap();
+        assert!(a.before < 0.5, "{a:?}");
+        assert!(a.after > 0.9, "{a:?}");
+        assert!((a.gap - 12300.0).abs() < 30.0, "{a:?}");
+        assert!((15.0 / a.bpm - spb).abs() < 0.0002, "{a:?}");
+        assert_eq!(a.transpose, 2);
     }
 }

@@ -583,7 +583,7 @@ impl App {
         let mut open = true;
         let (mut exp, mut pick, mut go, mut cancel, mut restart, mut undo) = (false, false, false, false, false, false);
         let backup = backup_path();
-        egui::Window::new(t("👤 Perfil"))
+        Win::new(t("👤 Perfil"))
             .id(egui::Id::new("profile_window"))
             .open(&mut open)
             .default_width(460.0)

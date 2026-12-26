@@ -5,7 +5,7 @@
 [English](README.md) · **Español**
 
 > **Programa independiente y no oficial**, compatible con el formato de canciones de UltraStar. No
-> pertenece al proyecto UltraStar ni a UltraStar Deluxe, ni a sus autores, ni está respaldado por
+> pertenece al proyecto UltraStar ni a UltraStar Deluxe ni a UltraStar WorldParty, ni a sus autores, ni está respaldado por
 > ellos (más en [Avisos](#avisos)).
 
 **UltraStarT** convierte cualquier canción en un archivo de karaoke **UltraStar** (`.txt`). Saca
@@ -295,8 +295,8 @@ el corrector tienen sus propias licencias y no forman parte de este programa.
 
 ## Avisos
 
-- **Proyecto independiente.** UltraStarT no está relacionado con UltraStar Deluxe, Vocaluxe,
-  Performous ni sus autores, ni lo respaldan. El nombre «UltraStar» solo indica con qué programas de
+- **Proyecto independiente.** UltraStarT no está relacionado con UltraStar Deluxe, UltraStar
+  WorldParty, Vocaluxe, Performous ni sus autores, ni lo respaldan. El nombre «UltraStar» solo indica con qué programas de
   karaoke son compatibles las canciones que crea. «UltraStar» y los demás nombres pertenecen a
   sus dueños.
 - **Código propio.** Todo el código de UltraStarT, también el Modo Juego y el modo kiosko, está

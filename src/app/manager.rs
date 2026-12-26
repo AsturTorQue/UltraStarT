@@ -969,7 +969,7 @@ impl App {
         }
         let mut open = self.manager.show;
         let screen = ctx.screen_rect();
-        egui::Window::new(t("📚 Gestor de canciones"))
+        Win::new(t("📚 Gestor de canciones"))
             .id(egui::Id::new("manager_window"))
             .open(&mut open)
             .default_size([(screen.width() - 40.0).clamp(900.0, 1500.0), (screen.height() - 90.0).clamp(500.0, 820.0)])
@@ -1528,7 +1528,7 @@ impl App {
         let Some((dir, title, when, n)) = self.manager.undo_ask.clone() else { return };
         let mut open = true;
         let (mut go, mut cancel) = (false, false);
-        egui::Window::new(t("↩ Deshacer el último lote")).id(egui::Id::new("manager_undo")).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
+        Win::new(t("↩ Deshacer el último lote")).id(egui::Id::new("manager_undo")).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
             ui.label(tf("Se va a deshacer «{}» ({}): {} canciones vuelven a como estaban, con sus nombres de carpeta y de archivo de antes.", &[title.clone(), when.clone(), n.to_string()]));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
@@ -1553,7 +1553,7 @@ impl App {
         let (mut go, mut cancel) = (false, false);
         let options = values_of(self.manager.rows.iter().map(|r| &r.e), q.field);
         let label = field_label(q.field);
-        egui::Window::new(tf("✏ Cambiar «{}»", &[label.to_string()])).id(egui::Id::new("manager_quick")).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
+        Win::new(tf("✏ Cambiar «{}»", &[label.to_string()])).id(egui::Id::new("manager_quick")).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
             if q.targets.len() == 1 {
                 if let Some(r) = self.manager.rows.iter().find(|r| r.e.txt == q.targets[0]) {
                     ui.label(RichText::new(format!("{} — {}", r.e.artist, r.e.title)).strong());
@@ -1600,7 +1600,7 @@ impl App {
         let mut open = true;
         let mut go = false;
         let mut cancel = false;
-        egui::Window::new(title.clone()).id(egui::Id::new("manager_pending")).open(&mut open).collapsible(false).default_width(640.0).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
+        Win::new(title.clone()).id(egui::Id::new("manager_pending")).open(&mut open).collapsible(false).default_width(640.0).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
             if changes.is_empty() {
                 ui.label(t("No hay nada que cambiar en las canciones marcadas."));
             } else {

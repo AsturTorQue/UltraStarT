@@ -31,6 +31,9 @@ pub(crate) struct Safety {
     pub ask_close: bool,
     pub allow_close: bool,
     pub close_after_save: bool,
+    /// «Cerrar la canción» waiting for an answer (stay in the editor?)
+    pub ask_close_song: Option<bool>,
+    pub close_song_after_save: Option<bool>,
     /// (from, to) seconds of the phrase being repeated
     pub loop_range: Option<(f64, f64)>,
 }
@@ -224,6 +227,106 @@ impl App {
         }
         if cancel {
             self.safety.ask_close = false;
+        }
+    }
+
+    // ------------------------------------------------------------------ close the song
+
+    /// «✖ Cerrar la canción» / «Nueva canción vacía»: asks first if there are unsaved changes.
+    /// `stay`: stay in the editor with an empty song (instead of going to the start screen).
+    pub(super) fn ask_close_song(&mut self, stay: bool) {
+        if self.unsaved() {
+            self.safety.ask_close_song = Some(stay);
+        } else {
+            self.close_song(stay);
+        }
+    }
+
+    /// Take the song out of the editor (its files are not touched).
+    pub(super) fn close_song(&mut self, stay: bool) {
+        self.player.stop();
+        self.song = Song::default();
+        self.reset_history();
+        self.bpm_edit = self.song.bpm;
+        self.lyrics.clear();
+        self.lyrics_synced = None;
+        self.audio = None;
+        self.vocal = None;
+        self.voice_full = None;
+        self.backing = None;
+        self.instrumental = None;
+        self.analysis = None;
+        self.voice_pitch = None;
+        self.txt_path = None;
+        self.project_dir = None;
+        self.whisper_words.clear();
+        self.words_before_fit = None;
+        self.reviewed.clear();
+        self.final_check = Default::default();
+        self.replace = None;
+        self.ghost = None;
+        self.cover_src = None;
+        self.background_src = None;
+        self.video_src = None;
+        self.selected.clear();
+        self.audition = None;
+        self.listen_span = None;
+        self.active_player = 0;
+        self.dirty = false;
+        self.saved_as = None;
+        self.clear_recovery();
+        self.step = 0;
+        if stay {
+            self.screen = Screen::Editor;
+            self.status = t("Canción vacía: abre un audio o crea notas con doble clic").into();
+        } else {
+            self.screen = Screen::Home;
+            self.status = t("Canción cerrada").into();
+        }
+    }
+
+    /// The question «¿Guardar antes de cerrar?».
+    pub(super) fn close_song_modal(&mut self, ctx: &egui::Context) {
+        // saved from the question: now close
+        if let Some(stay) = self.safety.close_song_after_save {
+            if !self.dirty {
+                self.safety.close_song_after_save = None;
+                self.close_song(stay);
+            } else if !self.checks.show {
+                // the save was cancelled
+                self.safety.close_song_after_save = None;
+            }
+        }
+        let Some(stay) = self.safety.ask_close_song else { return };
+        let (mut save, mut discard, mut cancel) = (false, false, false);
+        egui::Modal::new(egui::Id::new("ask_close_song")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.label(RichText::new(t("¿Guardar los cambios antes de cerrar la canción?")).size(17.0).strong());
+            ui.label(RichText::new(t("Si la cierras sin guardar, se pierden los cambios desde la última vez que guardaste.")).color(self.th.dim));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.button(RichText::new(t("💾 Guardar y cerrar")).strong()).clicked() {
+                    save = true;
+                }
+                if ui.button(t("Cerrar sin guardar")).clicked() {
+                    discard = true;
+                }
+                if ui.button(t("Cancelar")).clicked() {
+                    cancel = true;
+                }
+            });
+        });
+        if save {
+            self.safety.ask_close_song = None;
+            self.safety.close_song_after_save = Some(stay);
+            self.save_txt(false);
+        }
+        if discard {
+            self.safety.ask_close_song = None;
+            self.close_song(stay);
+        }
+        if cancel {
+            self.safety.ask_close_song = None;
         }
     }
 

@@ -519,7 +519,7 @@ impl App {
         let hits: Vec<usize> = chapters.iter().map(|c| if searching { c.lines.iter().filter(|l| !find_all(&strip_marks(l).chars().map(fold).collect::<Vec<_>>(), &query).is_empty()).count() } else { 0 }).collect();
         let total: usize = hits.iter().sum();
         let colors = ManualColors { text: self.th.text, dim: self.th.dim, accent: self.th.accent };
-        egui::Window::new(t("📖 Manual de uso"))
+        Win::new(t("📖 Manual de uso"))
             .open(&mut open)
             .default_size([900.0, 660.0])
             .resizable(true)
@@ -645,7 +645,7 @@ impl App {
             });
         }
         let text = self.debug_text.lock().ok().and_then(|s| s.clone());
-        egui::Window::new(t("🐞 Informe para depurar")).open(&mut open).default_width(660.0).show(ctx, |ui| {
+        Win::new(t("🐞 Informe para depurar")).open(&mut open).default_width(660.0).show(ctx, |ui| {
             ui.label(t("Si algo falla, copia este informe y pégalo al avisar del problema (en GitHub, en «Issues»), junto a qué estabas haciendo."));
             ui.label(RichText::new(t("Lleva las rutas de tus carpetas y el nombre de tus micrófonos: revísalo antes de publicarlo.")).small().color(self.th.dim));
             ui.add_space(4.0);

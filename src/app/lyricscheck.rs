@@ -187,7 +187,7 @@ impl App {
         let mut go = None;
         let mut again = false;
         let dim = self.th.dim;
-        egui::Window::new(t("🔎 ¿Casa la letra con lo que se oye?")).open(&mut open).default_width(500.0).default_height(460.0).show(ctx, |ui| {
+        Win::new(t("🔎 ¿Casa la letra con lo que se oye?")).open(&mut open).default_width(500.0).default_height(460.0).show(ctx, |ui| {
             let st = &mut self.lyrics_check;
             let total = st.report.words.len();
             if total == 0 {

@@ -168,7 +168,7 @@ impl App {
         let mut go = None;
         let mut add = None;
         let dim = self.th.dim;
-        egui::Window::new(t("🔤 Revisar ortografía")).open(&mut open).default_width(380.0).default_height(420.0).show(ctx, |ui| {
+        Win::new(t("🔤 Revisar ortografía")).open(&mut open).default_width(380.0).default_height(420.0).show(ctx, |ui| {
             let lang = crate::i18n::LANGS.iter().find(|l| l.0 == self.spell_code()).map(|l| l.1).unwrap_or("?");
             ui.label(RichText::new(tf("Idioma de la canción: {}", &[lang.to_string()])).color(dim));
             if self.spell.dict.is_none() {

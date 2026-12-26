@@ -2,7 +2,7 @@
 UltraStarT trasforma una canzone (un audio o un video) in una canzone karaoke per UltraStar, Vocaluxe, Performous e programmi simili.
 Una canzone UltraStar è una cartella con un file di testo (.txt) che dice quale nota si canta, quando e con quale sillaba, insieme all'audio, alla copertina e, se vuoi, al video.
 Non serve sapere di musica: l'app ascolta la voce, trova le note e il ritmo, riconosce il testo e ti segnala cosa conviene controllare.
-UltraStarT è un progetto indipendente, libero e gratuito (licenza MIT): non è collegato a UltraStar Deluxe, Vocaluxe o Performous. Rispetta i diritti d'autore di musica, testi e video che usi. Altre informazioni in Visualizza → Informazioni su UltraStarT.
+UltraStarT è un progetto indipendente, libero e gratuito (licenza MIT): non è collegato a UltraStar Deluxe, UltraStar WorldParty, Vocaluxe o Performous. Rispetta i diritti d'autore di musica, testi e video che usi. Altre informazioni in Aiuto → Informazioni su UltraStarT.
 In «⚙ Preferenze» (in alto, o Ctrl+,) scegli lingua, colori, dimensione dell'interfaccia (anche Ctrl + e Ctrl −) e modalità: «Semplice» lascia solo l'essenziale e «Avanzato» mostra tutti gli strumenti. Le modifiche si salvano da sole.
 Anche se il suo scopo è creare e modificare, UltraStarT è anche un gioco di karaoke: fino a 6 giocatori cantano con il loro microfono e si sfidano per il punteggio.
 L'IA aiuta moltissimo, ma è ben lontana dall'essere infallibile: prova ogni canzone cantandola e sistemala prima di caricarla su qualsiasi sito per condividere canzoni.
@@ -12,6 +12,42 @@ L'IA aiuta moltissimo, ma è ben lontana dall'essere infallibile: prova ogni can
 - 2. Lascia spuntato «Quando crei un progetto, preparalo automaticamente». L'app isola la voce, toglie i cori e trova note e testo da sola. Altrimenti premi «✨ Inizia» nel passo 1.
 - 3. Controlla le note segnate in arancione con il pulsante «Avanti »» del pannello destro e premi «💾 Salva .txt».
 Poi copia la cartella del progetto nella cartella delle canzoni di UltraStar e canta!
+
+# Modi di lavorare consigliati
+Questi sono i modi che danno i risultati migliori. Scegli quello più simile a ciò che vuoi fare.
+## Prima di tutto: prepara il programma
+- Aiuto → «⬇ Prepara il programma» (si apre da solo la prima volta). Installa sempre ffmpeg; per creare canzoni anche Demucs + Whisper e RMVPE; per scaricare da YouTube, yt-dlp.
+- Nel passo 2, in «Come si rilevano le note», scegli RMVPE come «Rilevamento del tono»: con chitarre e batteria è molto più preciso di quello integrato.
+## Creare una canzone nuova (il modo più affidabile)
+- 1. Inizio → «Nuovo da un file» o «Nuovo da YouTube», con «Tutto automatico».
+- 2. Passo 1: isola la voce con l'IA (RoFormer dà la voce più pulita). Se ci sono cori, premi «👥 Separa voce principale e cori».
+- 3. Passo 2: analizza. Se il tempo esce doppio o dimezzato, correggilo prima di andare avanti.
+- 4. Passo 3: incolla il testo vero (o «🌐 Cerca testo sincronizzato»); usa Whisper solo se non ce l'hai. Dividilo in sillabe, unisci le sinalefi con «_» e usa «~» per allungare una sillaba su più note.
+- 5. Modifica → «🔎 Revisione rapida» (tasto J): ogni punto sospetto si corregge con H o si accetta con U.
+- 6. Modifica → «🎯 Revisione finale»: ascolta frase per frase; dove compare «↔ Sposta la frase», usalo.
+- 7. Salva (Ctrl+S): il controllo avvisa di ciò che manca. Provala cantando nella Modalità Gioco prima di condividerla.
+## Sistemare un .txt che hai già
+- 1. Inizio → «Apri canzone esistente». Premi «🎤 Ascolta la voce» per colorare le note (verde coincide, rosso no).
+- 2. Se tutto è in anticipo o in ritardo: Modifica → «🎤 Note e voce» → «🎯 Regola il GAP con la voce».
+- 3. Se i tempi vanno bene ma i toni no: passo 2 → «🎵 Ricalcola solo i toni».
+- 4. Ripassa con «🔎 Revisione rapida» e «🎯 Revisione finale», e salva.
+## Cambiare l'audio con un'altra versione (originale, cover, rimasterizzata)
+- 1. File → «🔁 Sostituisci l'audio…». Se è la stessa registrazione, premi «✔ Sposta le note».
+- 2. Se è un'altra versione, premi «🎤 Allinea le note alla voce»: cerca il GAP e il BPM con cui le tue note coincidono con ciò che si canta (e la tonalità, se cambia).
+- 3. Usa la «🎯 Revisione finale» per le frasi ancora spostate; le parti che l'altra versione non ha, mettile a mano.
+- 4. Regola il video in «⛶ Anteprima» con «Ritardo del video».
+## Solo cantare
+- Premi «🎮 Modalità Gioco» nella schermata iniziale. Con ffmpeg installato si vedono anche i video di sfondo.
+## Altri strumenti utili
+- Strumenti → «🎸 Separa strumenti»: estrae voce, batteria, basso, chitarra… da qualsiasi canzone come file.
+- Strumenti → «📚 Gestore delle canzoni»: tutta la tua raccolta in una tabella, con ciò che manca a ognuna.
+- File → «👤 Esporta o importa il profilo»: una copia delle tue impostazioni, statistiche e progetti recenti, o per passarli a un altro computer.
+- File → «✖ Chiudi la canzone»: la toglie dall'editor senza cancellare i suoi file (se ci sono modifiche non salvate, chiede prima).
+## Buone abitudini
+- Salva spesso (Ctrl+S); Ctrl+Z annulla qualsiasi modifica.
+- Correggi prima i tempi (GAP, BPM, dove comincia ogni frase) e poi i toni: un tono giusto nel posto sbagliato non fa punti.
+- Ascolta in cuffia con «Separa in stereo» (in «🔊 Mix»): la canzone in un orecchio e i toni nell'altro.
+- Meglio una nota un po' corta che lunga, con 1 o 2 battiti liberi tra le sillabe.
 
 # Progetti e libreria
 Ogni canzone ha la sua cartella dentro la libreria (di default «UltraStar Creador» nella tua cartella personale). Lì si salvano il .txt, l'audio, la voce isolata, la copertina e il video.
@@ -49,6 +85,7 @@ Premi «🔍 Analizza audio». Vengono rilevati tempo (BPM), inizio (GAP), tonal
 ## Usare l'editor
 - Clic su una nota: selezionarla. Trascinare: spostarla (tempo e tono). Trascinare il bordo: allungarla o accorciarla.
 - Doppio clic su uno spazio vuoto: creare una nota. Trascinare nel vuoto: selezionarne diverse. Ctrl+clic (o Maiusc+clic) su una nota: aggiungerla o toglierla dalla selezione.
+- Trascinare una nota tenendo premuto Maiusc la sposta in linea retta (solo nel tempo o solo di tono) con una linea guida.
 - Clic destro: menu con tipo di nota, dividi, unisci, elimina…
 - La sottile linea arancione è il tono realmente cantato: le note dovrebbero starci sopra.
 - Rotella: scorrere. Ctrl + rotella: zoom. Alt + rotella: su o giù.

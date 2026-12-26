@@ -47,6 +47,8 @@ mod phraselyrics;
 mod tour;
 mod finalcheck;
 mod profile;
+mod stems;
+mod setup;
 mod notetools;
 mod csvimport;
 mod lyricsbox;
@@ -60,6 +62,8 @@ mod listen;
 pub(crate) use assist::AutoRun;
 pub(crate) use listen::{Audition, Listen, Timbre};
 mod ui;
+mod win;
+pub(crate) use win::Win;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Screen {
@@ -173,6 +177,10 @@ enum JobMsg {
     Dict(Result<(String, Arc<crate::spell::Dictionary>), String>),
     /// profile exported or imported (true)
     Profile(Result<String, String>, bool),
+    /// «Encajar las notas con la voz»
+    Aligned(Option<replace::AlignFound>),
+    /// «Separar instrumentos» finished
+    Stems(stems::StemsResult),
 }
 
 struct Job {
@@ -358,6 +366,9 @@ pub struct App {
     tour_open: bool,
     final_check: finalcheck::FinalCheck,
     profile: profile::ProfileState,
+    stems: stems::StemsState,
+    /// «Preparar el programa» (new installations)
+    show_setup: bool,
     /// the notes copied with Ctrl+C (also in the system clipboard as text)
     note_clip: Vec<Note>,
     find: notetools::FindState,
@@ -392,6 +403,8 @@ pub struct App {
     look: look::Look,
     /// size of the whole interface (1.0 = normal); Ctrl + / Ctrl − / Ctrl 0 change it too
     ui_zoom: f32,
+    /// tool windows open as windows of their own
+    windows_apart: bool,
     ui_zoom_applied: bool,
     /// width of the buttons at the right end of the top bar (measured every frame)
     top_right_w: f32,
@@ -635,6 +648,8 @@ impl App {
             tour_open: false,
             final_check: Default::default(),
             profile: Default::default(),
+            stems: Default::default(),
+            show_setup: Self::setup_wanted(&config) && screenshot.is_none(),
             note_clip: vec![],
             find: Default::default(),
             lyrics_here_last: None,
@@ -652,6 +667,7 @@ impl App {
             lyric_zoom: config.get("letra_zoom") != Some("0"),
             look: look::Look::from_config(config.get("aspecto_canto")),
             ui_zoom: config.get_f32("tamano_interfaz", 1.0).clamp(0.6, 2.5),
+            windows_apart: config.get("ventanas_aparte") != Some("0"),
             ui_zoom_applied: false,
             top_right_w: 420.0,
             keep_grid: config.get("mantener_bpm") != Some("0"),
@@ -1003,6 +1019,8 @@ impl App {
             JobMsg::Lrc(r) => self.lrc_done(r),
             JobMsg::Dict(r) => self.dict_done(r),
             JobMsg::Profile(r, imported) => self.profile_done(r, imported),
+            JobMsg::Aligned(r) => self.align_done(r),
+            JobMsg::Stems(r) => self.stems_done(r),
             JobMsg::Whisper(Err(e)) => {
                 self.status = tf("Error: {}", std::slice::from_ref(&(e)));
                 self.show_log = true;
@@ -1342,6 +1360,7 @@ impl App {
         self.config.set("letra_zoom", if self.lyric_zoom { "1" } else { "0" });
         self.config.set("tamano_letra_mapa", self.map_text_size);
         self.config.set("tamano_interfaz", format!("{:.2}", self.ui_zoom));
+        self.config.set("ventanas_aparte", if self.windows_apart { "1" } else { "0" });
         self.config.set("mantener_bpm", if self.keep_grid { "1" } else { "0" });
         self.config.set("colores_afinacion", if self.pitch_colors { "1" } else { "0" });
         self.config.set("yt_cookies_navegador", self.yt_auth.browser.as_str());
@@ -2456,6 +2475,8 @@ impl eframe::App for App {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ui_zoom_tick(ctx);
+        // in the full-screen kiosk (and for the screenshots) the windows stay inside
+        win::set_apart(self.windows_apart && self.screenshot.is_none() && !(self.screen == Screen::Game && self.game.kiosk));
         self.poll_job();
         // the debug log follows what the status line says (tasks, errors, saves…)
         if crate::debug::enabled() && self.status != self.logged_status {
@@ -2544,7 +2565,9 @@ impl eframe::App for App {
         if self.midi_import.is_some() {
             self.midi_window(ctx);
         }
-        if self.tour.is_some() {
+        if self.show_setup {
+            self.setup_window(ctx);
+        } else if self.tour.is_some() {
             self.tour_overlay(ctx);
         }
         if self.checks.show {
@@ -2593,6 +2616,9 @@ impl eframe::App for App {
         if self.profile.show {
             self.profile_window(ctx);
         }
+        if self.stems.show {
+            self.stems_window(ctx);
+        }
         if self.screen == Screen::Editor {
             self.find_window(ctx);
         }
@@ -2602,6 +2628,7 @@ impl eframe::App for App {
             self.spell_tick();
         }
         self.close_guard(ctx);
+        self.close_song_modal(ctx);
         self.history_tick(ctx);
         self.autosave_tick();
         self.loop_tick();

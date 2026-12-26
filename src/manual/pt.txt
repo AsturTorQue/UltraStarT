@@ -2,7 +2,7 @@
 O UltraStarT transforma uma música (um áudio ou um vídeo) numa música de karaoke para UltraStar, Vocaluxe, Performous e programas semelhantes.
 Uma música de UltraStar é uma pasta com um ficheiro de texto (.txt) que diz que nota se canta, quando e com que sílaba, junto ao áudio, à capa e, se quiser, ao vídeo.
 Não é preciso saber música: a app ouve a voz, encontra as notas e o ritmo, reconhece a letra e avisa do que convém rever.
-O UltraStarT é um projeto independente, livre e gratuito (licença MIT): não está ligado ao UltraStar Deluxe, Vocaluxe nem Performous. Respeita os direitos de autor da música, letras e vídeos que usares. Mais informação em Ver → Sobre o UltraStarT.
+O UltraStarT é um projeto independente, livre e gratuito (licença MIT): não está ligado ao UltraStar Deluxe, UltraStar WorldParty, Vocaluxe nem Performous. Respeita os direitos de autor da música, letras e vídeos que usares. Mais informação em Ajuda → Sobre o UltraStarT.
 Em «⚙ Preferências» (em cima, ou Ctrl+,) escolhes o idioma, as cores, o tamanho da interface (também com Ctrl + e Ctrl −) e o modo: «Simples» deixa só o essencial e «Avançado» mostra todas as ferramentas. As alterações guardam-se sozinhas.
 Embora o objetivo seja criar e editar, o UltraStarT é também um jogo de karaoke: até 6 jogadores cantam com o seu microfone e competem pela pontuação.
 A IA ajuda muitíssimo, mas está muito longe de ser infalível: experimenta cada canção cantando-a e ajusta-a antes de a publicar em qualquer site de partilha de canções.
@@ -12,6 +12,42 @@ A IA ajuda muitíssimo, mas está muito longe de ser infalível: experimenta cad
 - 2. Deixe marcada a opção «Ao criar um projeto, prepará-lo automaticamente». A app isola a voz, remove os coros e encontra as notas e a letra sozinha. Caso contrário, clique em «✨ Começar» no passo 1.
 - 3. Reveja as notas marcadas a laranja com o botão «Seguinte »» do painel direito e clique em «💾 Guardar .txt».
 Depois copie a pasta do projeto para a pasta de músicas do UltraStar e cante!
+
+# Formas recomendadas de trabalhar
+Estas são as maneiras que dão melhor resultado. Escolhe a que se parece com o que queres fazer.
+## Antes de tudo: prepara o programa
+- Ajuda → «⬇ Preparar o programa» (abre sozinho da primeira vez). Instala sempre o ffmpeg; para criar músicas, também Demucs + Whisper e RMVPE; para descarregar do YouTube, o yt-dlp.
+- No passo 2, em «Como se detetam as notas», escolhe RMVPE em «Deteção de tom»: com guitarras e bateria acerta muito mais do que a integrada.
+## Criar uma música nova (o mais fiável)
+- 1. Início → «Novo a partir de um ficheiro» ou «Novo a partir do YouTube», com «Tudo automático».
+- 2. Passo 1: isola a voz com IA (o RoFormer dá a voz mais limpa). Se houver coros, carrega em «👥 Separar voz principal e coros».
+- 3. Passo 2: analisa. Se o tempo sair ao dobro ou a metade, corrige-o antes de continuar.
+- 4. Passo 3: cola a letra verdadeira (ou «🌐 Procurar letra sincronizada»); usa o Whisper só se não a tiveres. Separa-a em sílabas, junta as sinalefas com «_» e usa «~» para alongar uma sílaba em várias notas.
+- 5. Editar → «🔎 Revisão rápida» (tecla J): cada sítio suspeito corrige-se com H ou dá-se por bom com U.
+- 6. Editar → «🎯 Revisão final»: ouve frase a frase; onde aparecer «↔ Mover a frase», usa-o.
+- 7. Guarda (Ctrl+S): a verificação avisa do que faltar. Experimenta-a a cantar no Modo Jogo antes de a partilhar.
+## Corrigir um .txt que já tens
+- 1. Início → «Abrir música existente». Carrega em «🎤 Ouvir a voz» para colorir as notas (verde coincide, vermelho não).
+- 2. Se tudo vai adiantado ou atrasado: Editar → «🎤 Notas e voz» → «🎯 Ajustar o GAP com a voz».
+- 3. Se os tempos estão bem mas os tons não: passo 2 → «🎵 Recalcular só os tons».
+- 4. Revê com «🔎 Revisão rápida» e «🎯 Revisão final», e guarda.
+## Trocar o áudio por outra versão (original, cover, remasterização)
+- 1. Arquivo → «🔁 Substituir o áudio…». Se for a mesma gravação, carrega em «✔ Mover as notas».
+- 2. Se for outra versão, carrega em «🎤 Encaixar as notas na voz»: procura o GAP e o BPM com que as tuas notas coincidem com o que se canta (e o tom, se mudar).
+- 3. Usa a «🎯 Revisão final» para as frases que ainda se desviem; as partes que a outra versão não tenha, coloca-as à mão.
+- 4. Ajusta o vídeo em «⛶ Pré-visualização» com «Atraso do vídeo».
+## Só cantar
+- Carrega em «🎮 Modo Jogo» no início. Com o ffmpeg instalado veem-se os vídeos de fundo.
+## Outras ferramentas úteis
+- Ferramentas → «🎸 Separar instrumentos»: tira a voz, a bateria, o baixo, a guitarra… de qualquer música como ficheiros.
+- Ferramentas → «📚 Gestor de músicas»: toda a tua coleção numa tabela, com o que falta a cada uma.
+- Arquivo → «👤 Exportar ou importar o perfil»: uma cópia das tuas definições, estatísticas e projetos recentes, ou para os passar para outro computador.
+- Arquivo → «✖ Fechar a música»: tira-a do editor sem apagar os ficheiros (se houver alterações por guardar, pergunta antes).
+## Bons hábitos
+- Guarda muitas vezes (Ctrl+S); Ctrl+Z desfaz qualquer alteração.
+- Corrige primeiro os tempos (GAP, BPM, onde começa cada frase) e depois os tons: um tom certo no sítio errado não pontua.
+- Ouve com auscultadores e «Separar em estéreo» (em «🔊 Mistura»): a música num ouvido e os tons no outro.
+- Mais vale uma nota um pouco curta do que longa, com 1 ou 2 batidas livres entre sílabas.
 
 # Projetos e biblioteca
 Cada música fica na sua própria pasta dentro da biblioteca (por defeito «UltraStar Creador» na sua pasta pessoal). Aí ficam o .txt, o áudio, a voz isolada, a capa e o vídeo.
@@ -51,6 +87,7 @@ Clique em «🔍 Analisar áudio». São detetados o tempo (BPM), o início (GAP
 ## Usar o editor
 - Clique numa nota: selecioná-la. Arrastar: movê-la (tempo e tom). Arrastar a borda: alongar ou encurtar.
 - Duplo clique num espaço vazio: criar uma nota. Arrastar no vazio: selecionar várias. Ctrl+clique (ou Shift+clique) numa nota: juntá-la ou tirá-la da seleção.
+- Arrastar uma nota com Shift premido move-a em linha reta (só no tempo ou só de tom) e aparece uma linha guia.
 - Clique direito: menu com tipo de nota, dividir, unir, apagar…
 - A linha laranja fina é o tom que a voz canta realmente: as notas devem ficar por cima.
 - Roda: deslocar. Ctrl + roda: zoom. Alt + roda: subir ou descer.
@@ -166,14 +203,14 @@ Título, artista, idioma, género, ano, capa, fundo e vídeo.
 - ✖ Pincel borracha (tecla X, em baixo): mantenha o rato premido e passe-o por cima das notas a mais para as apagar de uma vez.
 - Juntar vibrato: une numa só nota as notas curtas seguidas do mesmo tom que aparecem quando a voz faz vibrato (com várias notas selecionadas, ou na música toda pelo menu Editar).
 - 🔍 Rever frase a frase (barra direita): ouça cada frase e carregue em «Aceitar e seguir» ou «Refazer esta frase» com outra sensibilidade; as sílabas mantêm-se.
-- Palavras do Whisper: na onda veem-se as palavras que o Whisper reconheceu, para ver se uma sílaba está deslocada (desliga-se no menu Ver).
+- Palavras do Whisper: na onda veem-se as palavras que o Whisper reconheceu, para ver se uma sílaba está deslocada (desliga-se nas Preferências).
 - Frase +8va / Frase −8va: sobe ou baixa uma oitava a frase inteira da nota selecionada.
 
 ## Letra da internet, arrastar ficheiros, vídeo e versões novas
 - 🌐 Procurar letra sincronizada (passo 3): procura a letra no LRCLIB, uma base de dados pública. Se trouxer tempos, cada linha coloca-se sozinha nas notas que soam nesse momento. «Ajustar ao início da voz» corrige se o seu áudio começa antes ou depois; «Deslocar» move todos os tempos à mão. Procura por artista e título (não envia mais nada).
 - Arraste um áudio ou vídeo para a janela para criar um projeto, um .txt para abrir uma música ou um MIDI para o importar.
 - Na pré-visualização em ecrã inteiro vê-se o vídeo da música (precisa do ffmpeg). Em baixo pode ajustar o atraso do vídeo (#VIDEOGAP) enquanto o vê, ou com as teclas , e . (±0,05 s).
-- Ao abrir, a app verifica se há uma versão nova publicada no GitHub e avisa no início. Desliga-se no menu Ver.
+- Ao abrir, a app verifica se há uma versão nova publicada no GitHub e avisa no início. Desliga-se no menu Ajuda.
 
 ## Biblioteca, ortografia, dificuldade e correções automáticas
 - Biblioteca (início): filtre por género, idioma, edição, ano, músicas a que faltam ficheiros ou com codificação antiga. Marque várias e carregue em «🏷 Alterar dados…» para mudar o género, idioma, edição, ano ou autor de uma vez (fica uma cópia .txt.bak).

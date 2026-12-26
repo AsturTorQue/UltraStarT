@@ -1190,7 +1190,7 @@ impl App {
         if checking {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
-        egui::Window::new(t("🔁 Convertir audio y vídeo")).id(egui::Id::new("converter_window")).open(&mut open).default_width(620.0).vscroll(true).show(ctx, |ui| {
+        Win::new(t("🔁 Convertir audio y vídeo")).id(egui::Id::new("converter_window")).open(&mut open).default_width(620.0).vscroll(true).show(ctx, |ui| {
             ui.label(RichText::new(t("Pasa canciones y vídeos a otro formato con ffmpeg. Se crea una copia: el original no se toca y nunca se sobrescribe nada.")).small().color(dim));
             ui.add_space(4.0);
             if !self.has_ffmpeg {

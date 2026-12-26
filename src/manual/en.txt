@@ -2,7 +2,7 @@
 UltraStarT turns a song (an audio file or a video) into a karaoke song for UltraStar, Vocaluxe, Performous and similar programs.
 An UltraStar song is a folder with a text file (.txt) that says which note is sung, when and with which syllable, next to the audio, the cover and, if you like, the video.
 You don't need to know music: the app listens to the voice, finds the notes and the rhythm, recognises the lyrics and tells you what is worth checking.
-UltraStarT is an independent, free and open-source project (MIT license): it is not affiliated with UltraStar Deluxe, Vocaluxe or Performous. Respect the copyright of the music, lyrics and videos you use. More in View → About UltraStarT.
+UltraStarT is an independent, free and open-source project (MIT license): it is not affiliated with UltraStar Deluxe, UltraStar WorldParty, Vocaluxe or Performous. Respect the copyright of the music, lyrics and videos you use. More in Help → About UltraStarT.
 In «⚙ Preferences» (top bar, or Ctrl+,) you choose the language, colours, interface size (also Ctrl + and Ctrl −) and the mode: «Simple» keeps only the essentials to make a song and «Advanced» shows every tool. Changes are saved automatically.
 Although its goal is creating and editing, UltraStarT is also a karaoke game: up to 6 players sing with their microphones and compete for the score.
 The AI helps enormously, but it is far from infallible: test each song by singing it and fix it before uploading it to any song-sharing site.
@@ -12,6 +12,42 @@ The AI helps enormously, but it is far from infallible: test each song by singin
 - 2. Keep «When creating a project, prepare it automatically» ticked. The app isolates the voice, removes backing vocals, and finds the notes and lyrics by itself. Otherwise press «✨ Start» in step 1.
 - 3. Check the notes marked in orange with the «Next »» button in the right panel and press «💾 Save .txt».
 Then copy the project folder into your UltraStar songs folder and sing!
+
+# Recommended ways to work
+These are the ways that give the best results. Pick the one closest to what you want to do.
+## First of all: set up the program
+- Help → «⬇ Set up the program» (it opens by itself the first time). Always install ffmpeg; to create songs, also Demucs + Whisper and RMVPE; to download from YouTube, yt-dlp.
+- In step 2, under «How notes are detected», choose RMVPE as «Pitch detection»: with guitars and drums it is far more accurate than the built-in one.
+## Creating a new song (the most reliable way)
+- 1. Start → «New from a file» or «New from YouTube», with «Fully automatic».
+- 2. Step 1: isolate the voice with AI (RoFormer gives the cleanest voice). If there are backing vocals, press «👥 Separate lead voice and backing vocals».
+- 3. Step 2: analyse. If the tempo comes out double or half, fix it before going on.
+- 4. Step 3: paste the real lyrics (or «🌐 Search synced lyrics»); use Whisper only if you don't have them. Split them into syllables, join elisions with «_» and use «~» to stretch one syllable over several notes.
+- 5. Edit → «🔎 Quick review» (J key): fix each suspicious spot with H, or accept it with U.
+- 6. Edit → «🎯 Final check»: listen phrase by phrase; where «↔ Move the phrase» appears, use it.
+- 7. Save (Ctrl+S): the check tells you what is missing. Try it by singing in Game Mode before sharing it.
+## Fixing a .txt you already have
+- 1. Start → «Open existing song». Press «🎤 Listen to the voice» to colour the notes (green fits, red doesn't).
+- 2. If everything is early or late: Edit → «🎤 Notes and voice» → «🎯 Set the GAP from the voice».
+- 3. If the timing is right but the pitches aren't: step 2 → «🎵 Recalculate only the pitches».
+- 4. Go through «🔎 Quick review» and «🎯 Final check», and save.
+## Changing the audio to another version (original, cover, remaster)
+- 1. File → «🔁 Replace the audio…». If it is the same recording, press «✔ Move the notes».
+- 2. If it is another version, press «🎤 Fit the notes to the voice»: it finds the GAP and BPM at which your notes fit what is sung (and the key, if it changes).
+- 3. Use «🎯 Final check» for the phrases that are still off; place by hand the parts the other version doesn't have.
+- 4. Adjust the video in «⛶ Preview» with «Video delay».
+## Just singing
+- Press «🎮 Game Mode» on the start screen. With ffmpeg installed you also get the background videos.
+## Other useful tools
+- Tools → «🎸 Separate instruments»: takes the voice, drums, bass, guitar… out of any song as files.
+- Tools → «📚 Song manager»: your whole collection in a table, with what each song is missing.
+- File → «👤 Export or import the profile»: a backup of your settings, statistics and recent projects, or to move them to another computer.
+- File → «✖ Close the song»: takes it out of the editor without deleting its files (if there are unsaved changes, it asks first).
+## Good habits
+- Save often (Ctrl+S); Ctrl+Z undoes any change.
+- Fix the timing first (GAP, BPM, where each phrase starts) and the pitches afterwards: a right pitch in the wrong place doesn't score.
+- Listen with headphones and «Split in stereo» (in «🔊 Mix»): the song in one ear and the tones in the other.
+- Better a note slightly short than long, with 1 or 2 free beats between syllables.
 
 # Projects and library
 Each song lives in its own folder inside the library (by default «UltraStar Creador» in your home folder). The .txt, audio, isolated voice, cover and video are saved there.
@@ -50,7 +86,7 @@ Press «🔍 Analyze audio». Tempo (BPM), start (GAP), key and notes are detect
 - Advanced settings: voice range, minimum note, pause between phrases… Usually there's no need to touch them.
 
 ## Using the editor
-- Click a note: select it. Drag: move it (time and pitch). Drag the edge: make it longer or shorter.
+- Click a note: select it. Drag: move it (time and pitch); holding Shift moves it in a straight line (only in time or only in pitch) with a guide line. Drag the edge: make it longer or shorter.
 - Double-click an empty spot: create a note. Drag on empty space: select several. Ctrl+click (or Shift+click) on a note: add it to or remove it from the selection.
 - Right click: menu with note type, split, merge, delete…
 - The thin orange line is the pitch the voice really sings: notes should sit on it.
@@ -173,14 +209,14 @@ Title, artist, language, genre, year, cover, background and video.
 - ✖ Eraser brush (key X, at the bottom): hold the mouse button and move over the extra notes to remove them in one go.
 - Join vibrato: joins the short consecutive notes of the same pitch that appear when the voice does vibrato (with several notes selected, or the whole song from the Edit menu).
 - 🔍 Review phrase by phrase (right bar): listen to each phrase and press "Accept and continue" or "Redo this phrase" with another sensitivity; the syllables are kept.
-- Whisper words: the words Whisper recognised are shown over the waveform, so you can see if a syllable is shifted (turn off in the View menu).
+- Whisper words: the words Whisper recognised are shown over the waveform, so you can see if a syllable is shifted (turn off in Preferences).
 - Phrase +8va / Phrase −8va: moves the whole phrase of the selected note up or down one octave.
 
 ## Lyrics from the internet, dropping files, video and new versions
 - 🌐 Find synced lyrics (step 3): searches LRCLIB, a public lyrics database. If the lyrics have times, each line places itself on the notes sung at that moment. "Align to where the voice starts" corrects audio that starts earlier or later; "Shift" moves all times by hand. It searches by artist and title (nothing else is sent).
 - Drop an audio or video file on the window to create a project, a .txt to open a song or a MIDI to import it.
 - The full-screen preview shows the song's video (needs ffmpeg). At the bottom you can adjust the video delay (#VIDEOGAP) while watching, or with the , and . keys (±0.05 s).
-- On start the app checks GitHub for a newer published version and tells you on the start screen. Turn it off in the View menu.
+- On start the app checks GitHub for a newer published version and tells you on the start screen. Turn it off in the Help menu.
 
 ## Library, spelling, difficulty and automatic fixes
 - Library (start screen): filter by genre, language, edition, year, songs with missing files or an old encoding. Tick several and press "🏷 Change data…" to change their genre, language, edition, year or author at once (a .txt.bak copy is kept).

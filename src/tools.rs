@@ -1018,11 +1018,11 @@ impl VCodec {
     }
     pub fn hint(self) -> &'static str {
         match self {
-            VCodec::H264 => t("El más compatible: funciona en cualquier equipo y versión de UltraStar."),
-            VCodec::Hevc => t("Archivos más pequeños con la misma calidad; algunos equipos antiguos no lo reproducen."),
-            VCodec::Vp9 => t("Formato abierto que usa YouTube; buena calidad y tamaño."),
-            VCodec::Av1 => t("El más moderno y pequeño; necesita un equipo reciente para verlo con fluidez."),
-            VCodec::Original => t("Guarda el vídeo tal como lo da YouTube, sin tocarlo."),
+            VCodec::H264 => t("El más compatible: funciona en cualquier equipo y en todas las versiones de UltraStar."),
+            VCodec::Hevc => t("Archivos más pequeños con la misma calidad; necesita una versión reciente de UltraStar y algunos equipos antiguos no lo reproducen."),
+            VCodec::Vp9 => t("Formato abierto que usa YouTube; buena calidad y tamaño. Necesita una versión reciente de UltraStar."),
+            VCodec::Av1 => t("El más moderno y pequeño; necesita una versión reciente de UltraStar y un equipo reciente para verlo con fluidez."),
+            VCodec::Original => t("Guarda el vídeo tal como lo da YouTube, sin tocarlo (suele ser VP9 o AV1: necesita una versión reciente de UltraStar)."),
         }
     }
     fn default_ext(self) -> &'static str {
@@ -1123,9 +1123,9 @@ impl ACodec {
     }
     pub fn hint(self) -> &'static str {
         match self {
-            ACodec::Mp3 => t("El más compatible con todas las versiones de UltraStar."),
-            ACodec::Aac => t("Mejor calidad que MP3 con el mismo tamaño; muy compatible."),
-            ACodec::Opus => t("La mejor calidad por tamaño; YouTube ya lo usa, así que no pierde calidad. Necesita una versión reciente de UltraStar."),
+            ACodec::Mp3 => t("El más compatible: funciona en todas las versiones de UltraStar y, en este programa, también sin ffmpeg."),
+            ACodec::Aac => t("Mejor calidad que MP3 con el mismo tamaño; funciona en casi todas las versiones de UltraStar y, en este programa, también sin ffmpeg."),
+            ACodec::Opus => t("La mejor calidad por tamaño; YouTube ya lo usa, así que no pierde calidad. Necesita una versión reciente de UltraStar y, en este programa, ffmpeg."),
         }
     }
     pub fn ext(self) -> &'static str {
@@ -1206,9 +1206,9 @@ impl Container {
     pub fn hint(self) -> &'static str {
         match self {
             Container::Auto => t("MP4 para H.264, HEVC y AV1; WebM para VP9."),
-            Container::Mp4 => t("El más compatible con reproductores y televisores."),
-            Container::Mkv => t("Admite cualquier formato de vídeo; ideal para guardar sin perder nada."),
-            Container::Webm => t("Solo admite VP9 y AV1; con otros formatos se usa MKV."),
+            Container::Mp4 => t("El más compatible: funciona en todas las versiones de UltraStar, reproductores y televisores."),
+            Container::Mkv => t("Admite cualquier formato de vídeo; ideal para guardar sin perder nada. Necesita una versión reciente de UltraStar."),
+            Container::Webm => t("Solo admite VP9 y AV1 (con otros formatos se usa MKV); necesita una versión reciente de UltraStar."),
         }
     }
 }
@@ -1628,5 +1628,191 @@ mod media_tests {
         assert!(is_whisper_hallucination("Subtítulos realizados por la comunidad de Amara.org"));
         assert!(is_whisper_hallucination("Thanks for watching!"));
         assert!(!is_whisper_hallucination("Es-ta es u-na can-ción"));
+    }
+}
+
+// ---------------------------------------------------------------- separating instruments
+
+/// Demucs options for «Separar instrumentos».
+#[derive(Clone, Debug)]
+pub struct DemucsOpts {
+    /// only this stem and the rest («vocals», «drums»…)
+    pub two_stems: Option<String>,
+    pub shifts: u8,
+    pub overlap: f32,
+    /// "" (automatic), "cpu" or "cuda"
+    pub device: String,
+    pub jobs: u8,
+    /// "rescale" or "clamp"
+    pub clip: String,
+}
+
+/// Every stem file in `dir`: (name in lowercase, path).
+fn stems_in(dir: &Path) -> Vec<(String, PathBuf)> {
+    let mut out = vec![];
+    let Ok(rd) = std::fs::read_dir(dir) else { return out };
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            out.extend(stems_in(&p));
+        } else if let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().to_string()) {
+            out.push((stem_name(&stem), p));
+        }
+    }
+    out.sort();
+    out
+}
+
+/// audio-separator: «song_(Vocals)_model» → «vocals» · Demucs (with --filename): «vocals».
+fn stem_name(file_stem: &str) -> String {
+    match (file_stem.rfind("_("), file_stem.rfind(')')) {
+        (Some(a), Some(b)) if b > a => file_stem[a + 2..b].to_lowercase(),
+        _ => file_stem.to_lowercase(),
+    }
+}
+
+/// Separate `audio` with a Demucs model into float WAVs in `out`: (stem, file).
+pub fn demucs_stems(audio: &Path, model: &str, o: &DemucsOpts, out: &Path, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<Vec<(String, PathBuf)>, String> {
+    match demucs_stems_on(audio, model, o, out, log, progress) {
+        Err(e) if o.device != "cpu" && (is_out_of_gpu_memory(&e) || gpu_memory_in_log(log)) => {
+            push_log(log, t("La tarjeta gráfica no tiene memoria libre: se repite con el procesador (más lento)"));
+            let _ = std::fs::remove_dir_all(out);
+            let cpu = DemucsOpts { device: "cpu".into(), ..o.clone() };
+            demucs_stems_on(audio, model, &cpu, out, log, progress)
+        }
+        r => r,
+    }
+}
+
+fn gpu_memory_in_log(log: &Log) -> bool {
+    log.lock().map(|l| l.iter().rev().take(40).any(|x| is_out_of_gpu_memory(x))).unwrap_or(false)
+}
+
+fn is_out_of_gpu_memory(e: &str) -> bool {
+    let l = e.to_lowercase();
+    l.contains("out of memory") && (l.contains("cuda") || l.contains("gpu") || l.contains("hip"))
+}
+
+fn demucs_stems_on(audio: &Path, model: &str, o: &DemucsOpts, out: &Path, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<Vec<(String, PathBuf)>, String> {
+    let exe = find_tool("demucs").ok_or_else(|| t("Demucs no está instalado. Usa «Instalar herramientas de IA».").to_string())?;
+    let mut cmd = Command::new(exe);
+    cmd.args(["-n", model, "--float32", "--filename", "{stem}.{ext}", "--clip-mode", &o.clip]);
+    cmd.args(["--shifts", &o.shifts.max(1).to_string(), "--overlap", &format!("{:.2}", o.overlap.clamp(0.05, 0.95)), "-j", &o.jobs.max(1).to_string()]);
+    if let Some(s) = &o.two_stems {
+        cmd.args(["--two-stems", s]);
+    }
+    if !o.device.is_empty() {
+        cmd.args(["-d", &o.device]);
+    }
+    cmd.arg("-o").arg(out).arg(audio);
+    add_ffmpeg_to_path(&mut cmd);
+    push_log(log, &tf("Separando con el modelo {} (la primera vez se descarga)…", &[model.to_string()]));
+    run_streaming(cmd, log, progress).map_err(|e| tf("Demucs falló: {}", &[e]))?;
+    let found = stems_in(out);
+    if found.is_empty() {
+        return Err(t("Demucs no produjo ninguna pista").to_string());
+    }
+    Ok(found)
+}
+
+/// Separate `audio` with an audio-separator model (RoFormer, karaoke…) into WAVs in `out`.
+pub fn separator_stems(audio: &Path, model: &str, cpu: bool, out: &Path, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<Vec<(String, PathBuf)>, String> {
+    let exe = find_tool("audio-separator").ok_or_else(|| t("El separador con IA (audio-separator) no está instalado").to_string())?;
+    let models = data_dir().join("separator-models");
+    let make = |cpu: bool| {
+        let mut cmd = Command::new(&exe);
+        cmd.arg(audio).args(["-m", model, "--output_format", "WAV", "--model_file_dir"]).arg(&models).arg("--output_dir").arg(out);
+        if cpu {
+            // no graphics card for it: it runs on the processor
+            cmd.env("CUDA_VISIBLE_DEVICES", "").env("HIP_VISIBLE_DEVICES", "");
+        }
+        add_ffmpeg_to_path(&mut cmd);
+        cmd
+    };
+    push_log(log, &tf("Separando con el modelo {} (la primera vez se descarga)…", &[model.to_string()]));
+    let r = match run_streaming(make(cpu), log, progress) {
+        Err(_) if !cpu && gpu_memory_in_log(log) => {
+            push_log(log, t("La tarjeta gráfica no tiene memoria libre: se repite con el procesador (más lento)"));
+            let _ = std::fs::remove_dir_all(out);
+            run_streaming(make(true), log, progress)
+        }
+        r => r,
+    };
+    r.map_err(|e| tf("La separación falló: {}", &[e]))?;
+    let found = stems_in(out);
+    if found.is_empty() {
+        return Err(t("El separador no produjo ninguna pista").to_string());
+    }
+    Ok(found)
+}
+
+/// Any audio or video to a WAV for the separators (keeps the sample rate and the channels).
+pub fn to_wav_for_ai(input: &Path, out: &Path) -> Result<(), String> {
+    if let Some(ffmpeg) = find_ffmpeg() {
+        let mut c = Command::new(ffmpeg);
+        c.args(["-y", "-hide_banner", "-loglevel", "error", "-i"]).arg(input).args(["-vn", "-map", "0:a:0", "-c:a", "pcm_f32le"]).arg(out);
+        quiet(&mut c);
+        let o = c.output().map_err(|e| e.to_string())?;
+        if o.status.success() {
+            return Ok(());
+        }
+    }
+    let a = crate::audio::load_audio(input)?;
+    let ch = a.channels.len().max(1);
+    let n = a.channels.iter().map(|c| c.len()).min().unwrap_or(0);
+    let mut inter = Vec::with_capacity(n * ch);
+    for i in 0..n {
+        for c in &a.channels {
+            inter.push(c[i]);
+        }
+    }
+    crate::audio::write_wav_ch(out, &inter, a.sr, ch as u16).map_err(|e| e.to_string())
+}
+
+/// Turn a WAV into the chosen format: "wav16", "wav24", "wav32", "flac" or "mp3" (with `kbps`).
+/// Without ffmpeg the WAV is copied as it is. Returns the file written.
+pub fn encode_audio(src: &Path, out_no_ext: &Path, fmt: &str, kbps: u32) -> Result<PathBuf, String> {
+    let ext = match fmt {
+        "flac" => "flac",
+        "mp3" => "mp3",
+        _ => "wav",
+    };
+    let Some(ffmpeg) = find_ffmpeg() else {
+        let out = PathBuf::from(format!("{}.wav", out_no_ext.display()));
+        std::fs::copy(src, &out).map_err(|e| e.to_string())?;
+        return Ok(out);
+    };
+    let out = PathBuf::from(format!("{}.{ext}", out_no_ext.display()));
+    let mut c = Command::new(ffmpeg);
+    c.args(["-y", "-hide_banner", "-loglevel", "error", "-i"]).arg(src);
+    match fmt {
+        "wav24" => c.args(["-c:a", "pcm_s24le"]),
+        "wav32" => c.args(["-c:a", "pcm_f32le"]),
+        "flac" => c.args(["-c:a", "flac", "-sample_fmt", "s32"]),
+        "mp3" => c.args(["-c:a", "libmp3lame", "-b:a"]).arg(format!("{kbps}k")),
+        _ => c.args(["-c:a", "pcm_s16le"]),
+    };
+    c.arg(&out);
+    quiet(&mut c);
+    let o = c.output().map_err(|e| e.to_string())?;
+    if o.status.success() {
+        Ok(out)
+    } else {
+        Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("ffmpeg").to_string())
+    }
+}
+
+/// A fresh folder in the temp folder for a job.
+pub fn temp_work_dir(name: &str) -> PathBuf {
+    work_dir(name)
+}
+
+#[cfg(test)]
+mod stem_tests {
+    #[test]
+    fn stem_files_get_their_part_name() {
+        assert_eq!(super::stem_name("vocals"), "vocals");
+        assert_eq!(super::stem_name("Canción (live)_(Vocals)_vocals_mel_band_roformer"), "vocals");
+        assert_eq!(super::stem_name("x_(Instrumental)_UVR_MDXNET_KARA_2"), "instrumental");
     }
 }

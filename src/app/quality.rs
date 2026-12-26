@@ -194,7 +194,7 @@ impl App {
         let mut fix: Option<Vec<Kind>> = None;
         let mut save_now = false;
         let mut cancel = false;
-        egui::Window::new(t("🔎 Comprobar la canción")).open(&mut open).default_width(430.0).resizable(true).show(ctx, |ui| {
+        Win::new(t("🔎 Comprobar la canción")).open(&mut open).default_width(430.0).resizable(true).show(ctx, |ui| {
             if self.checks.pending_save.is_some() {
                 ui.label(RichText::new(t("Antes de guardar, he encontrado esto:")).strong());
             }
@@ -414,7 +414,7 @@ impl App {
         }
         let mut open = self.duet.show;
         let mut start = false;
-        egui::Window::new(t("👥 Dueto desde dos pistas de voz")).open(&mut open).default_width(430.0).resizable(false).show(ctx, |ui| {
+        Win::new(t("👥 Dueto desde dos pistas de voz")).open(&mut open).default_width(430.0).resizable(false).show(ctx, |ui| {
             ui.label(
                 RichText::new(t("Cada cantante sale de su propia pista de voz: por ejemplo, la voz principal y los coros separados, o dos archivos con cada voz. Las notas se colocan con el BPM y GAP actuales."))
                     .color(self.th.dim),
@@ -552,7 +552,7 @@ impl App {
         let mut open_song: Option<PathBuf> = None;
         let mut do_fix = false;
         let mut restore = false;
-        egui::Window::new(t("🔧 Revisar la biblioteca")).open(&mut open).default_size([620.0, 480.0]).resizable(true).show(ctx, |ui| {
+        Win::new(t("🔧 Revisar la biblioteca")).open(&mut open).default_size([620.0, 480.0]).resizable(true).show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(self.library.display().to_string()).color(self.th.dim));
                 if ui.add_enabled(!self.busy(), egui::Button::new(t("🔎 Revisar todas"))).clicked() {

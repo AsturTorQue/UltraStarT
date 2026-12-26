@@ -290,7 +290,7 @@ impl App {
         let (mut go_to, mut one, mut all) = (None, None, false);
         let idx = self.find_notes();
         let found = self.find_matches(&idx);
-        egui::Window::new(t("🔎 Buscar y reemplazar en la letra"))
+        Win::new(t("🔎 Buscar y reemplazar en la letra"))
             .id(egui::Id::new("find_window"))
             .open(&mut open)
             .collapsible(true)
@@ -470,7 +470,7 @@ impl App {
             ui.close_menu();
             self.split_duet();
         }
-        if ui.button(t("👥 Añadir otra canción como cantante 2…")).on_hover_text(t("Las notas de otro .txt de la misma canción pasan a ser el segundo cantante: así se hace un dueto con dos archivos")).clicked() {
+        if ui.add_enabled(!self.song.notes.is_empty(), egui::Button::new(t("👥 Añadir otra canción como cantante 2…"))).on_hover_text(t("Las notas de otro .txt de la misma canción pasan a ser el segundo cantante: así se hace un dueto con dos archivos")).clicked() {
             ui.close_menu();
             self.join_as_second_singer();
         }
@@ -498,7 +498,7 @@ impl App {
             ui.close_menu();
             self.paste_melody(None);
         }
-        if ui.button(t("🔎 Buscar y reemplazar en la letra…  (Ctrl+F)")).clicked() {
+        if ui.add_enabled(!self.song.notes.is_empty(), egui::Button::new(t("🔎 Buscar y reemplazar en la letra…  (Ctrl+F)"))).clicked() {
             ui.close_menu();
             self.find.show = true;
         }

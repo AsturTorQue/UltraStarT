@@ -233,7 +233,7 @@ impl App {
         let dim = self.th.dim;
         let has_track = self.pitch_track().is_some();
         let words = plan.ghosts.iter().filter(|&&i| has_words(&self.song.notes[i])).count();
-        egui::Window::new(t("🔧 Limpiar notas")).open(&mut open).default_width(470.0).show(ctx, |ui| {
+        Win::new(t("🔧 Limpiar notas")).open(&mut open).default_width(470.0).show(ctx, |ui| {
             ui.label(RichText::new(t("La detección automática no es infalible: a veces salen notas fantasma, notas que se van una octava arriba o abajo, o un canto alargado partido en varias notas. Aquí se corrigen de una vez (se puede deshacer).")).color(dim));
             if !has_track {
                 ui.horizontal_wrapped(|ui| {

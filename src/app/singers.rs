@@ -533,7 +533,7 @@ impl App {
         let extreme = self.th.extreme;
         let mut retest = vec![];
         let used_colors: Vec<usize> = self.singers.iter().take(shown).map(|s| s.color % SINGER_COLORS.len()).collect();
-        egui::Window::new(if solo { t("🎤 Micrófono") } else { t("🎤 Jugadores") })
+        Win::new(if solo { t("🎤 Micrófono") } else { t("🎤 Jugadores") })
             .id(egui::Id::new("singers_window"))
             .open(&mut open)
             .default_width(if solo { 560.0 } else { 760.0 }).min_width(if solo { 480.0 } else { 700.0 })
