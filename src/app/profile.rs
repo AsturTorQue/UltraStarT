@@ -704,7 +704,8 @@ mod tests {
         std::fs::write(proj.join("extra").join(&long), vec![7u8; 1500]).unwrap();
         std::fs::write(cfg.join("ajustes.txt"), format!("idioma=en\ntema=claro\nbiblioteca=/no/existe\nrecientes={}\n", txt.display())).unwrap();
         std::fs::write(data.join("palabras_propias.txt"), "asturies\n").unwrap();
-        std::fs::write(data.join("estrofas.json"), format!("{{\"{}#0\":[3]}}", txt.display())).unwrap();
+        // written as real JSON: on Windows the path has «\\», which must be escaped
+        std::fs::write(data.join("estrofas.json"), serde_json::json!({ format!("{}#0", txt.display()): [3] }).to_string()).unwrap();
         std::fs::write(data.join("ai-tool.bin"), "no").unwrap();
         let file = root.join(format!("p.{EXT}"));
         let m = export(&file, &cfg, &data, std::slice::from_ref(&txt), None).unwrap();
