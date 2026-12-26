@@ -62,14 +62,21 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   downloaded from **LRCLIB**, or tap the syllables to the beat yourself. **«Fit the words to the
   voice»** moves phrases that recognition put in the wrong place to where they are really sung
   (and can be undone).
-- **Replace the audio** of a project with another version: it finds how much it has shifted and
-  moves the notes, GAP and lyrics so they stay in sync.
+- **Replace the audio** of a project with another version: if it is the same recording it finds how
+  much it has shifted and moves the notes, GAP and lyrics. If it is **another version** (a cover, the
+  original, another speed or key), **«🎤 Fit the notes to the voice»** listens to what is sung and
+  finds the GAP, BPM and transposition at which your notes fit.
 - **Start from a MIDI file**, or from an existing UltraStar `.txt`.
 - **Duets** from two separate vocal tracks.
 - **Transcribe audio to text:** get the lyrics of any audio without creating a project.
 
 ### Editor
-- Piano roll with waveform, beat grid, zoom and multi-selection (drag or Ctrl+click).
+- Piano roll with waveform, beat grid, zoom and multi-selection (drag or Ctrl+click). With **Shift
+  while dragging**, notes move in a straight line (only in time or only in pitch), with a guide line.
+- **🔎 Quick review** (J, H, U keys): jumps from one suspicious spot to the next, fixes it or accepts it.
+- **🎯 Final check** phrase by phrase: does the voice match the pitches? Each phrase says whether it
+  fits, can be heard with the voice or as A/B, have its pitch recalculated and, if it is sung earlier
+  or later, **«↔ Move the phrase»** puts it in place.
 - Real **undo/redo** for every change (notes, lyrics, BPM, GAP, song data).
 - The map can **follow playback** page by page or continuously, or stay still.
 - **Compare note and audio:** graph of the voice's pitch over the notes, a pitch check that marks
@@ -152,6 +159,16 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - **Copy the finished song straight into UltraStar's songs folder.**
 - Drag and drop audio, video, `.txt` or MIDI files onto the window.
 
+### Separate instruments (Tools → 🎸 Separate instruments)
+- Splits any song, with AI and on your computer, into **voice, drums, bass and the rest** (plus
+  **guitar and piano** with the 6-track model), or voice and accompaniment with **RoFormer**, each
+  part in its own file.
+- Advanced options: model (Demucs normal, fine-tuned, 6 tracks, MDX or RoFormer), also split the
+  **lead voice from the backing vocals**, make a **mix «without drums», «without voice»…**, format
+  **WAV (16, 24 or 32-bit), FLAC or MP3**, quality, passes, overlap, output folder and processor
+  (automatic, CPU or GPU; if the graphics card runs out of memory it carries on with the CPU).
+- The original file is never touched: a «<name> - Pistas» folder is created next to it.
+
 ### Song manager (Tools → Song manager)
 - A table of your whole UltraStar collection: which files each song has, language, edition, genre,
   year, a **0–100 quality mark** from the app's checks, the **audio and video format** (codec,
@@ -170,6 +187,20 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 
 ### Comfort
 - Interface in **Spanish, English, Portuguese, French, German and Italian**.
+- **⬇ Set up the program:** the first time it offers to install ffmpeg (for Game mode), the local AIs
+  (for the editor) and yt-dlp (for downloads), each with one button. It is always in the **Help** menu.
+- Menus ordered by what you do: **File** (start, open, save, this song, profile), **Edit** (with the
+  submenus *Notes and voice*, *Clean up and fix notes*, *Phrases and golden notes* and *Duet*; what
+  can't be used without a song is greyed out), **Tools**, **View** and **Help**.
+- **✖ Close the song** (or the ✖ next to its name at the top): takes it out of the editor without
+  deleting its files, asking first if there are unsaved changes. If you go to the start screen,
+  **click the song's name** at the top to go back to the editor.
+- **Tools open in separate windows** that you can move outside the main one and make as big as you
+  like (can be turned off in Preferences). In small windows the bars wrap onto several rows instead
+  of being cut off, and Game mode scrolls.
+- **👤 Export or import the profile** (`.ustperfil`): your settings, Game mode statistics,
+  spell-checker words, verses and recent projects in a single file, as a backup or to move them to
+  another computer. Before importing it keeps a copy of the profile you had.
 - **Preferences** window (`Ctrl+,`): language, theme, **interface size**, map lyrics size,
   Simple/Advanced mode, follow playback, **note names** (automatic, Do-Re-Mi, C-D-E or German) and more.
 - **Audio and video converter** (Tools menu): ready-made formats or custom ones (MP4, MKV, WebM,
@@ -180,7 +211,9 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - Microphones: each player can use **one side of a stereo input**, so the two microphones of a
   SingStar-style USB adapter work as two players; test all of them at once with a live meter each.
 - Six colour themes: dark, light, neon, ocean, sunset and high contrast.
-- Built-in user manual and a short guided tour the first time.
+- Built-in user manual (F1) with a chapter on **recommended ways to work** (creating a song, fixing a
+  `.txt`, switching the audio to another version…), help with every shortcut and a short guided tour
+  the first time.
 - Tells you when a new version is available.
 - An example song (the traditional «Asturias, patria querida», public domain) to try everything
   without any file of your own.
@@ -199,7 +232,7 @@ Published versions (tags `v…`) are on the **Releases** page:
 | macOS | `UltraStarT-…-macOS.dmg` (Apple Silicon and Intel) | Drag the app to Applications. It is not signed by Apple, so the first time right-click → *Open*. |
 
 ### Extra tools
-The app installs these itself from **Tools → Local AI tools and dependencies**, inside its own
+The app installs these itself from **Help → ⬇ Set up the program** or **Tools → Local AI tools and dependencies**, inside its own
 folder and without administrator rights. All the AIs run on your computer; install only the ones
 you want (each step only offers the installed ones):
 
@@ -214,6 +247,9 @@ you want (each step only offers the installed ones):
 | Dependencies | **ffmpeg** (convert audio and video) and **yt-dlp** (YouTube) | about 80 MB and 35 MB |
 
 With an NVIDIA graphics card the AIs are much faster.
+
+Without ffmpeg the editor and Game mode work with MP3, AAC (M4A), OGG, WAV and FLAC audio; Opus audio
+and the videos (preview and Game mode) need ffmpeg.
 
 On Linux, sound plays through PipeWire, PulseAudio or ALSA (`pw-cat`, `pacat`, `aplay`) or `ffplay`.
 
@@ -233,6 +269,10 @@ On Linux, sound plays through PipeWire, PulseAudio or ALSA (`pw-cat`, `pacat`, `
 - **Notes an octave too high or low:** select them and use *+1 octave* / *−1 octave*.
 - **YouTube doesn't download:** in *Tools → Local AI tools and dependencies* press *Update yt-dlp*. The same window updates ffmpeg and every AI.
 - **Whisper's words land in the wrong place:** in step 3 press *Fit the words to the voice*.
+- **I switched the audio to another version and the notes don't match:** in *Replace the audio* press
+  *Fit the notes to the voice* and go through the *Final check*; adjust the video with *Video delay*.
+- **I can't see the options at the bottom or a window doesn't fit:** the tools are separate windows
+  that can be enlarged; in *Preferences* you can also lower the *interface size*.
 - **The metronome is very fast:** it shouldn't: it clicks at the real tempo even when the BPM is multiplied for more resolution. If it does, check the BPM.
 
 ## Command line and debugging
@@ -273,7 +313,7 @@ Run the tests with `cargo test`. Packaging scripts for the AppImage and the macO
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome in the *Issues* tab. When reporting a problem,
-please say your system, the app version (menu *View → Check for a new version now*) and, if possible, attach the `.txt`.
+please say your system, the app version (menu *Help → About UltraStarT*) and, if possible, attach the `.txt`.
 
 ## License
 

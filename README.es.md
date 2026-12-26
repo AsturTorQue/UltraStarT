@@ -62,14 +62,23 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   letra sincronizada descargada de **LRCLIB**, o marca tú las sílabas al ritmo. **«Ajustar las
   palabras a la voz»** mueve las frases que el reconocimiento dejó fuera de sitio hasta donde de
   verdad se canta (y se puede deshacer).
-- **Reemplazar el audio** de un proyecto por otra versión: encuentra solo cuánto se ha desplazado y
-  mueve las notas, el GAP y la letra para que sigan sincronizadas.
+- **Reemplazar el audio** de un proyecto por otra versión: si es la misma grabación encuentra solo
+  cuánto se ha desplazado y mueve las notas, el GAP y la letra. Si es **otra versión** (un cover, la
+  original, otra velocidad o tonalidad), **«🎤 Encajar las notas con la voz»** escucha lo que se canta y
+  busca el GAP, el BPM y la transposición con los que tus notas casan.
 - **Partir de un MIDI** o de un `.txt` de UltraStar ya hecho.
 - **Duetos** a partir de dos pistas de voz separadas.
 - **Transcribir audio a texto:** saca la letra de cualquier audio sin crear un proyecto.
 
 ### Editor
 - Rollo de piano con forma de onda, rejilla de pulsos, zoom y selección múltiple (arrastrar o Ctrl+clic).
+  Con **Mayús al arrastrar**, las notas se mueven en línea recta (solo en el tiempo o solo de tono),
+  con una línea guía.
+- **🔎 Revisión rápida** (teclas J, H, U): salta de un sitio sospechoso al siguiente, lo arregla o lo da
+  por bueno.
+- **🎯 Revisión final** frase a frase: ¿casa la voz con los tonos? Cada frase dice si encaja, se escucha
+  con la voz o en A/B, se recalcula su tono y, si se canta antes o después, **«↔ Mover la frase»** la
+  lleva a su sitio.
 - **Deshacer y rehacer** de verdad para cualquier cambio (notas, letra, BPM, GAP, datos de la canción).
 - El mapa puede **seguir la reproducción** por páginas o de forma continua, o quedarse quieto.
 - **Comparar nota y audio:** gráfico del tono de la voz sobre las notas, comprobación de tonos que
@@ -157,6 +166,16 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 - **Copia la canción terminada directamente a la carpeta de canciones de UltraStar.**
 - Arrastra y suelta audio, vídeo, `.txt` o MIDI sobre la ventana.
 
+### Separar instrumentos (Herramientas → 🎸 Separar instrumentos)
+- Saca de cualquier canción, con IA y en tu ordenador, **la voz, la batería, el bajo y el resto**
+  (y también **guitarra y piano** con el modelo de 6 pistas), o la voz y el acompañamiento con
+  **RoFormer**, cada parte en su propio archivo.
+- Opciones avanzadas: modelo (Demucs normal, afinado, 6 pistas, MDX o RoFormer), separar también la
+  **voz principal de los coros**, crear una **mezcla «sin batería», «sin voz»…**, formato **WAV
+  (16, 24 o 32 bits), FLAC o MP3**, calidad, pasadas, solape, carpeta de salida y procesador
+  (automático, CPU o GPU; si la tarjeta gráfica se queda sin memoria, sigue solo con la CPU).
+- No toca el archivo original: crea una carpeta «<nombre> - Pistas» al lado.
+
 ### Gestor de canciones (Herramientas → Gestor de canciones)
 - Una tabla con toda tu colección de UltraStar: qué archivos tiene cada canción, idioma, edición,
   género, año, una **nota de calidad de 0 a 100** según las comprobaciones de la app, el **formato
@@ -176,6 +195,22 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 
 ### Comodidad
 - Interfaz en **español, inglés, portugués, francés, alemán e italiano**.
+- **⬇ Preparar el programa:** la primera vez te propone instalar ffmpeg (para el Modo Juego), las IAs
+  locales (para el editor) y yt-dlp (para descargar), cada cosa con un botón. Está siempre en el menú
+  **Ayuda**.
+- Menús ordenados por lo que haces: **Archivo** (empezar, abrir, guardar, esta canción, perfil),
+  **Editar** (con submenús *Notas y voz*, *Limpiar y corregir notas*, *Frases y notas doradas* y
+  *Dueto*; lo que no se puede usar sin canción sale desactivado), **Herramientas**, **Ver** y
+  **Ayuda**.
+- **✖ Cerrar la canción** (o el ✖ junto a su nombre arriba): la quita del editor sin borrar sus
+  archivos y pregunta antes si hay cambios sin guardar. Si vas al inicio, **pulsa el nombre de la
+  canción** arriba para volver al editor.
+- **Las herramientas se abren en ventanas aparte**, que puedes sacar de la principal y hacer tan
+  grandes como quieras (se puede desactivar en Preferencias). En ventanas pequeñas las barras pasan
+  a varias filas en lugar de cortarse, y el Modo Juego se desplaza.
+- **👤 Exportar o importar el perfil** (`.ustperfil`): tus ajustes, estadísticas del Modo Juego,
+  palabras del corrector, estrofas y proyectos recientes en un solo archivo, para hacer una copia o
+  pasarlos a otro ordenador. Antes de importar guarda una copia del perfil que tenías.
 - Ventana de **Preferencias** (`Ctrl+,`): idioma, tema, **tamaño de la interfaz**, tamaño de la
   letra del mapa, modo Sencillo/Avanzado, seguir la reproducción, **notación** (automática, Do-Re-Mi,
   C-D-E o alemana) y más.
@@ -188,7 +223,9 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   un adaptador USB tipo SingStar valen para dos jugadores; pruébalos todos a la vez, cada uno con su
   barra de volumen.
 - Seis temas de color: oscuro, claro, neón, océano, atardecer y alto contraste.
-- Manual de uso integrado y un recorrido guiado corto la primera vez.
+- Manual de uso integrado (F1) con un capítulo de **formas recomendadas de trabajar** (crear una
+  canción, arreglar un `.txt`, cambiar el audio por otra versión…), ayuda con todos los atajos y un
+  recorrido guiado corto la primera vez.
 - Avisa cuando hay una versión nueva.
 - Canción de ejemplo (la tradicional «Asturias, patria querida», de dominio público) para probarlo
   todo sin tener ningún archivo propio.
@@ -207,7 +244,7 @@ Las versiones publicadas (etiquetas `v…`) están en **Releases**:
 | macOS | `UltraStarT-…-macOS.dmg` (Apple Silicon e Intel) | Arrastra la app a Aplicaciones. No está firmada por Apple, así que la primera vez: clic derecho → *Abrir*. |
 
 ### Herramientas adicionales
-La propia app las instala desde **Herramientas → Herramientas de IA local y dependencias**, dentro
+La propia app las instala desde **Ayuda → ⬇ Preparar el programa** o **Herramientas → Herramientas de IA local y dependencias**, dentro
 de su carpeta y sin permisos de administrador. Todas las IAs funcionan en tu ordenador; instala
 solo las que quieras (en cada paso solo se pueden elegir las instaladas):
 
@@ -222,6 +259,9 @@ solo las que quieras (en cada paso solo se pueden elegir las instaladas):
 | Dependencias | **ffmpeg** (convertir audio y vídeo) y **yt-dlp** (YouTube) | unos 80 MB y 35 MB |
 
 Con una tarjeta gráfica NVIDIA las IAs van mucho más rápido.
+
+Sin ffmpeg el editor y el Modo Juego funcionan con audio MP3, AAC (M4A), OGG, WAV y FLAC; para el
+audio Opus y para ver los vídeos (vista previa y Modo Juego) hace falta ffmpeg.
 
 En Linux el sonido sale por PipeWire, PulseAudio o ALSA (`pw-cat`, `pacat`, `aplay`) o por `ffplay`.
 
@@ -241,6 +281,10 @@ En Linux el sonido sale por PipeWire, PulseAudio o ALSA (`pw-cat`, `pacat`, `apl
 - **Notas una octava arriba o abajo:** selecciónalas y usa *+1 octava* / *−1 octava*.
 - **YouTube no descarga:** en *Herramientas → Herramientas de IA local y dependencias* pulsa *Actualizar yt-dlp*. En esa ventana se actualizan también ffmpeg y todas las IAs.
 - **Las palabras de Whisper caen fuera de sitio:** en el paso 3 pulsa *Ajustar las palabras a la voz*.
+- **He cambiado el audio por otra versión y las notas no casan:** en *Reemplazar el audio* pulsa
+  *Encajar las notas con la voz* y repasa con la *Revisión final*; ajusta el vídeo con *Retraso del vídeo*.
+- **No veo las opciones de abajo o una ventana no cabe:** las herramientas son ventanas aparte que se
+  pueden agrandar; en *Preferencias* puedes también reducir el *tamaño de la interfaz*.
 - **El metrónomo va muy rápido:** no debería: suena al ritmo real aunque el BPM esté multiplicado para tener más resolución. Si no, revisa el BPM.
 
 ## Línea de comandos y depuración
@@ -281,7 +325,7 @@ están en `packaging/`, y la compilación automática de GitHub en `.github/work
 ## Colaborar
 
 Los fallos, ideas y *pull requests* son bienvenidos en la pestaña *Issues*. Si avisas de un
-problema, di tu sistema, la versión de la app (menú *Ver → Buscar versión nueva ahora*) y, si
+problema, di tu sistema, la versión de la app (menú *Ayuda → Acerca de UltraStarT*) y, si
 puedes, adjunta el `.txt`.
 
 ## Licencia
