@@ -27,6 +27,23 @@ fn http_get(url: &str) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
 }
 
+/// Save what a link gives into a file (a cover picture).
+pub fn download_file(url: &str, out: &std::path::Path) -> Result<(), String> {
+    let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    c.args(["-sSL", "--fail", "--max-time", "60", "-A"]).arg(format!("UltraStarT/{VERSION}")).arg("-o").arg(out).arg(url).stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    let o = c.output().map_err(|e| e.to_string())?;
+    if !o.status.success() {
+        let _ = std::fs::remove_file(out);
+        return Err(String::from_utf8_lossy(&o.stderr).trim().to_string());
+    }
+    Ok(())
+}
+
 fn url_encode(s: &str) -> String {
     let mut o = String::new();
     for b in s.bytes() {

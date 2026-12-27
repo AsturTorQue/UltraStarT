@@ -25,6 +25,7 @@ Das sind die Wege mit den besten Ergebnissen. Wähle den, der zu deinem Vorhaben
 - 4. Schritt 3: den echten Text einfügen (oder «🌐 Synchronisierten Text suchen»); Whisper nur, wenn du ihn nicht hast. In Silben trennen, Verschleifungen mit «_» verbinden und «~» nutzen, um eine Silbe über mehrere Noten zu ziehen.
 - 5. Bearbeiten → «🔎 Schnellprüfung» (Taste J): jede verdächtige Stelle mit H reparieren oder mit U als gut markieren.
 - 6. Bearbeiten → «🎯 Endkontrolle»: Satz für Satz anhören; wo «↔ Satz verschieben» erscheint, nutze es.
+- Hat der Song weder Video noch Hintergrundbild, zeigt das Programm einen selbst erzeugten bewegten Hintergrund (16 verschiedene: Polarlicht, Sterne, Konfetti, Glühwürmchen, Equalizer, Scheinwerfer, Schnee, Feuerwerk, Tunnel…), der im Takt pulsiert und kaum Ressourcen braucht. Unter «Aussehen» im Spiel kannst du einen festen, einen ruhigen Verlauf oder «Lieber das Cover» wählen.
 - 7. Speichern (Strg+S): die Prüfung meldet, was fehlt. Probiere den Song im Spielmodus aus, bevor du ihn teilst.
 ## Eine vorhandene .txt reparieren
 - 1. Start → «Vorhandenen Song öffnen». «🎤 Stimme anhören» drücken, um die Noten einzufärben (grün passt, rot nicht).
@@ -86,6 +87,8 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 - Klick auf eine Note: auswählen. Ziehen: verschieben (Zeit und Ton). Rand ziehen: verlängern oder kürzen.
 - Doppelklick auf eine Lücke: Note erstellen. In leerem Bereich ziehen: mehrere auswählen. Strg+Klick (oder Umschalt+Klick) auf eine Note: zur Auswahl hinzufügen oder daraus entfernen.
 - Eine Note mit gedrückter Umschalttaste ziehen verschiebt sie gerade (nur in der Zeit oder nur in der Tonhöhe) mit einer Hilfslinie.
+- Songkarte (die schmale Leiste über dem Editor): der ganze Song auf einen Blick. Jeder Satz ist ein Block (grün, gelb oder rot, je nachdem wie er zur Stimme passt, sobald die Stimme angehört wurde; blasser ohne Text), der Rahmen ist der sichtbare Teil und der rote Strich die Wiedergabestelle. Klicke oder ziehe darauf, um dorthin zu springen.
+- Noten mit der Maus schieben: Alt halten und auf einer leeren Stelle der Karte ziehen; alle Noten ab dieser Stelle bis zum Ende bewegen sich zusammen (öffnet oder schließt eine Lücke; rückwärts stoppt es an der Note davor). Mit Alt + Umschalt bewegt sich der ganze Song (der GAP ändert sich).
 - Rechtsklick: Menü mit Notentyp, teilen, verbinden, löschen…
 - Die dünne orange Linie ist der wirklich gesungene Ton: die Noten sollten darauf liegen.
 - Mausrad: blättern. Strg + Mausrad: Zoom. Alt + Mausrad: hoch oder runter.
@@ -122,6 +125,8 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 # Schritt 3: Text
 - Text einfügen: eine Zeile pro Phrase.
 - «✂ Silben trennen» teilt ihn auf. Prüfe die Bindestriche bei Bedarf.
+- Silben lassen sich mit «-» oder «·» trennen (Lie·be); das katalanische «l·l» (col·lecció) bleibt ein Buchstabe.
+- Songtexte auf Japanisch oder Koreanisch: «🔤 Songtext auf Japanisch oder Koreanisch» erscheint, mit Knöpfen, um den Text oder die Noten in lateinische Buchstaben umzuwandeln (Romaji, Romanisierung), schon in Silben geteilt. Für Kanji wird dort ein kleines Wörterbuch installiert. Prüfe das Ergebnis: Ein Computer liest Japanisch nicht immer gut.
 - Zwei Wörter auf einer Note (Synaloephe): mit einem Unterstrich verbinden, «und_ich» oder «sa-ge_es». Die Note sagt «und ich», und so zeigt es das Spiel.
 - «Text auf die Noten legen» verteilt die Silben der Reihe nach.
 - Text erkennen (Whisper): schreibt den Text aus der Stimme, mit dem Zeitpunkt jedes Wortes. Dann «Text nach Zeit platzieren».
@@ -208,6 +213,7 @@ Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
 - 🌐 Synchronisierten Text suchen (Schritt 3): sucht in LRCLIB, einer öffentlichen Textdatenbank. Hat der Text Zeiten, legt sich jede Zeile von selbst auf die Noten, die in diesem Moment gesungen werden. „An den Stimmeinsatz anpassen“ korrigiert Audio, das früher oder später beginnt; „Verschieben“ verschiebt alle Zeiten von Hand. Gesucht wird nach Künstler und Titel (sonst wird nichts gesendet).
 - Lege eine Audio- oder Videodatei auf das Fenster, um ein Projekt anzulegen, eine .txt, um ein Lied zu öffnen, oder eine MIDI, um sie zu importieren.
 - Die Vollbild-Vorschau zeigt das Video des Liedes (braucht ffmpeg). Unten stellst du den Video-Versatz (#VIDEOGAP) beim Zuschauen ein, oder mit den Tasten , und . (±0,05 s).
+- «🎯 Selbst berechnen» (neben dem Video-Versatz) vergleicht den Ton des Videos mit dem Audio des Liedes und stellt den Versatz selbst ein. Sehr praktisch bei Fan-Videos (AMV). Hat das Video eine andere Version der Musik, stelle es von Hand ein.
 - Beim Start prüft die App auf GitHub, ob es eine neuere Version gibt, und zeigt es auf dem Startbildschirm. Abschaltbar im Menü Hilfe.
 
 ## Bibliothek, Rechtschreibung, Schwierigkeit und automatische Korrekturen
@@ -215,6 +221,7 @@ Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
 - „📄 Liederbuch als PDF…“ speichert die angezeigten Lieder nach Künstler sortiert zum Drucken oder Teilen.
 - Das ✖ neben einem Lied (in der Bibliothek oder unter „Letzte Projekte“) entfernt es aus der Liste oder löscht seine Dateien, wie du willst. Gelöschtes kommt in den Papierkorb des Systems, wo du es wiederherstellen kannst; enthält ein Ordner nur dieses Lied, wird der ganze Ordner verschoben. „Die entfernten wieder zeigen“ holt sie zurück in die Liste.
 - Alte .txt in Windows-1252/Latin-1 oder mit kaputten Umlauten („canciÃ³n“) werden richtig gelesen und in UTF-8 gespeichert.
+- Öffnest du eine .txt ohne Audio oder Video, aber mit YouTube-Links im Text (zum Beispiel „#VIDEO:4U1aaTW8rzE“, ein vollständiger Link oder „v=…,co=…“), wird «⬇ Fehlendes herunterladen» mit yt-dlp angeboten. Es wird neben dem Song gespeichert; speichere danach die .txt. Schließt du das Fenster, findest du es in Schritt 1 wieder. Enthält der Text einen Hintergrund („bg=“) oder Zuschnitte („co-crop“, „bg-resize“…), kannst du auch den Hintergrund herunterladen und die Bilder zuschneiden lassen (optional, mit ffmpeg).
 - 🔤 Rechtschreibung prüfen (Schritt 3 oder Menü Bearbeiten): unterstreicht rot die Wörter, die nicht im Wörterbuch der Liedsprache stehen. Das Wörterbuch wird beim ersten Mal heruntergeladen. „➕ Ist richtig“ fügt es deinen Wörtern hinzu.
 - 🔎 Prüfen zeigt die Schwierigkeit (Silben pro Sekunde, Umfang und Sprünge) und warnt vor fast unsingbaren Zeilen, falsch gesetzten Leerzeichen, langen Pausen in einer Zeile und zu vielen goldenen Noten; fast alles lässt sich mit einem Klick beheben.
 - Menü Bearbeiten: „Zeilenumbrüche an die Pausen der Stimme setzen“ und „⭐ Goldene Noten automatisch markieren“.

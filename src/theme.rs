@@ -219,3 +219,34 @@ pub fn apply(ctx: &egui::Context, th: &Theme) {
     ctx.set_visuals_of(egui::Theme::Light, v);
     ctx.set_theme(if th.dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
 }
+
+/// Fonts of the system with Japanese and Korean letters (one covering both if there is one;
+/// on Windows one for each). (file bytes, index inside a .ttc collection)
+pub fn cjk_fonts() -> Vec<(Vec<u8>, u32)> {
+    let groups: Vec<Vec<std::path::PathBuf>> = if cfg!(windows) {
+        let fonts = std::path::PathBuf::from(std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())).join("Fonts");
+        let f = |names: &[&str]| names.iter().map(|n| fonts.join(n)).collect();
+        vec![f(&["YuGothM.ttc", "meiryo.ttc", "msgothic.ttc"]), f(&["malgun.ttf", "gulim.ttc"])]
+    } else if cfg!(target_os = "macos") {
+        vec![
+            vec!["/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc".into(), "/System/Library/Fonts/Hiragino Sans GB.ttc".into()],
+            vec!["/System/Library/Fonts/AppleSDGothicNeo.ttc".into()],
+        ]
+    } else {
+        vec![[
+            "/usr/share/fonts/google-noto-sans-cjk-fonts/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/noto-cjk/NotoSansCJKjp-Regular.otf",
+            "/usr/share/fonts/opentype/noto/NotoSansCJKjp-Regular.otf",
+            "/usr/share/fonts/google-droid-sans-fonts/DroidSansFallbackFull.ttf",
+            "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+            "/usr/share/fonts/wenquanyi/wqy-microhei/wqy-microhei.ttc",
+            "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+        ]
+        .iter()
+        .map(|p| p.into())
+        .collect()]
+    };
+    groups.iter().filter_map(|g| g.iter().find_map(|p| std::fs::read(p).ok().filter(|d| d.len() > 1000)).map(|d| (d, 0))).collect()
+}

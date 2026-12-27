@@ -289,8 +289,8 @@ pub(crate) fn expected_starts(syl: &[String], words: &[crate::tools::Word], t0: 
 pub(crate) fn syllables_of(text: &str, lang: crate::song::SyllableLang) -> Vec<String> {
     let mut out = vec![];
     for w in text.split_whitespace() {
-        let parts: Vec<String> = if w.contains('-') && w.len() > 1 {
-            w.split('-').filter(|p| !p.is_empty()).map(|p| p.to_string()).collect()
+        let parts: Vec<String> = if crate::song::has_syllable_marks(w) && w.chars().count() > 1 {
+            crate::song::split_marked(w).into_iter().map(|p| p.to_string()).collect()
         } else {
             crate::song::split_word(w, lang)
         };

@@ -706,13 +706,43 @@ pub fn split_word(word: &str, lang: SyllableLang) -> Vec<String> {
     parts
 }
 
+/// Byte ranges of the syllables of a word written with «-» or «·» between them («can-ción»,
+/// «can·ción»). The Catalan «l·l» (col·lecció) is a letter, not a break.
+pub fn syllable_ranges(w: &str) -> Vec<std::ops::Range<usize>> {
+    let chars: Vec<(usize, char)> = w.char_indices().collect();
+    let mut out = vec![];
+    let mut start = 0;
+    for (k, &(i, c)) in chars.iter().enumerate() {
+        let geminate = c == '·'
+            && k > 0
+            && chars[k - 1].1.eq_ignore_ascii_case(&'l')
+            && chars.get(k + 1).is_some_and(|x| x.1.eq_ignore_ascii_case(&'l'));
+        if c == '-' || (c == '·' && !geminate) {
+            out.push(start..i);
+            start = i + c.len_utf8();
+        }
+    }
+    out.push(start..w.len());
+    out
+}
+
+/// The word has syllables marked with «-» or «·».
+pub fn has_syllable_marks(w: &str) -> bool {
+    syllable_ranges(w).len() > 1
+}
+
+/// The syllables of a word marked with «-» or «·» (empty pieces left out).
+pub fn split_marked(w: &str) -> Vec<&str> {
+    syllable_ranges(w).into_iter().map(|r| &w[r]).filter(|p| !p.is_empty()).collect()
+}
+
 /// Turn plain lyrics into hyphenated lyrics ("can-ción"), keeping existing hyphens.
 pub fn hyphenate_text(text: &str, lang: SyllableLang) -> String {
     text.lines()
         .map(|line| {
             line.split_whitespace()
                 .map(|w| {
-                    if w.contains('-') {
+                    if has_syllable_marks(w) {
                         w.to_string()
                     } else {
                         // «de_a»: words sung on one note (sinalefa) stay joined by «_»
@@ -734,7 +764,7 @@ pub fn syllables_from_hyphenated(text: &str) -> Vec<Vec<String>> {
         let mut syl = vec![];
         let words: Vec<&str> = line.split_whitespace().collect();
         for w in words.iter() {
-            let parts: Vec<&str> = w.split('-').filter(|p| !p.is_empty()).collect();
+            let parts: Vec<&str> = split_marked(w);
             let l = parts.len();
             for (k, p) in parts.iter().enumerate() {
                 // «de_a»: two words on one note (sinalefa); the note says «de a»
@@ -826,7 +856,7 @@ pub fn glued_after_hold(song: &Song, player: u8) -> Vec<(usize, String, String)>
 }
 
 fn is_phrase_line(l: &str) -> bool {
-    l.chars().any(|c| !c.is_whitespace() && c != '-')
+    l.chars().any(|c| !c.is_whitespace() && c != '-' && c != '·')
 }
 
 /// The blank lines between phrases in the lyrics text (the verses): after which phrases (0, 1…)
@@ -897,6 +927,15 @@ pub fn lyrics_from_notes(song: &Song, player: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn syllables_can_be_split_with_a_middle_dot() {
+        let read = syllables_from_hyphenated("can·ción de-mar col·lec·ció");
+        assert_eq!(read, vec![vec!["can".to_string(), "ción ".into(), "de".into(), "mar ".into(), "col·lec".into(), "ció ".into()]]);
+        // «·» takes two bytes: the ranges skip it whole
+        assert_eq!(syllable_ranges("can·ción"), vec![0..3, 5..10]);
+        assert_eq!(split_marked("Col·legi"), vec!["Col·legi"]);
+    }
 
     #[test]
     fn a_sinalefa_is_written_with_an_underscore() {

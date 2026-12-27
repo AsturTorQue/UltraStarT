@@ -612,6 +612,13 @@ impl App {
                 if let Some(i) = lyric_from.filter(|&i| !self.song.notes[i].text.trim().is_empty() && !self.song.notes[i].is_hold()) {
                     self.selected = [i].into_iter().collect();
                     self.drag = Some(Drag { mode: DragMode::Lyric, origin: p, origin_beat: 0.0, origin_midi: 0.0, orig: vec![(i, self.song.notes[i].clone())], limits: vec![] });
+                } else if alt_held && hit(p).is_none() && p.y >= wave.max.y && p.x >= x0 && !self.song.notes.is_empty() {
+                    // Alt + drag on an empty place: push the notes from here on (Alt + Shift: the whole song)
+                    self.push_undo();
+                    let all = ui.input(|i| i.modifiers.shift);
+                    let orig: Vec<(usize, Note)> = self.song.notes.iter().cloned().enumerate().collect();
+                    let mode = if all { DragMode::RippleAll } else { DragMode::Ripple };
+                    self.drag = Some(Drag { mode, origin: p, origin_beat: xb(p.x).floor(), origin_midi: self.song.gap as f32, orig, limits: vec![] });
                 } else if p.y < wave.max.y {
                     self.drag = Some(Drag { mode: DragMode::Seek, origin: p, origin_beat: 0.0, origin_midi: 0.0, orig: vec![], limits: vec![] });
                 } else if let Some((i, mode)) = hit(p) {
@@ -649,6 +656,35 @@ impl App {
                 DragMode::Box => {
                     let r = Rect::from_two_pos(d.origin, p);
                     painter.rect(r, 0.0, Color32::from_rgba_unmultiplied(255, 92, 141, 30), Stroke::new(1.0_f32, th.accent), StrokeKind::Inside);
+                }
+                DragMode::Ripple | DragMode::RippleAll => {
+                    let all = matches!(d.mode, DragMode::RippleAll);
+                    let from = d.origin_beat as i32;
+                    let want = (xb(p.x) - d.origin_beat).round() as i32;
+                    let text = if all {
+                        // the whole song: the GAP moves, the notes keep their beats
+                        let secs = self.song.beat_secs() * want as f64;
+                        self.song.gap = (d.origin_midi as f64 + secs * 1000.0).round();
+                        tf("⇔ Toda la canción: {} s", &[format!("{secs:+.2}")])
+                    } else {
+                        let before: Vec<Note> = d.orig.iter().map(|(_, n)| n.clone()).collect();
+                        let db = ripple_limit(&before, from, want);
+                        for (k, o) in &d.orig {
+                            if let Some(n) = self.song.notes.get_mut(*k) {
+                                n.start = if o.start >= from { o.start + db } else { o.start };
+                            }
+                        }
+                        tf("⇔ Desde aquí hasta el final: {} pulsos", &[format!("{db:+}")])
+                    };
+                    // where it is pushed from, and how much
+                    let x = if all { x0 } else { bx(d.origin_beat) };
+                    let pts = [Pos2::new(x, roll.min.y), Pos2::new(x, full.max.y)];
+                    painter.extend(egui::Shape::dashed_line(&pts, Stroke::new(2.0_f32, th.accent), 8.0, 5.0));
+                    let g = painter.layout_no_wrap(text, FontId::proportional(13.0), Color32::BLACK);
+                    let r = Rect::from_min_size(p + Vec2::new(14.0, 12.0), g.size() + Vec2::new(10.0, 6.0));
+                    painter.rect_filled(r, 4.0, th.accent);
+                    painter.galley(r.min + Vec2::new(5.0, 3.0), g, Color32::BLACK);
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                 }
                 DragMode::Lyric => {
                     // the syllable follows the pointer; the note it would land on is outlined
@@ -745,6 +781,22 @@ impl App {
                         let to = resp.interact_pointer_pos().or(hover).and_then(|p| hit(p).map(|x| x.0).or_else(|| label_hit(p)));
                         if let (Some((from, _)), Some(to)) = (d.orig.first(), to) {
                             self.drop_syllable(*from, to);
+                        }
+                    }
+                    DragMode::Ripple => {
+                        let moved = d.orig.iter().any(|(k, o)| self.song.notes.get(*k).is_some_and(|n| n.start != o.start));
+                        if moved {
+                            self.resort_keep_selection();
+                            self.dirty = true;
+                            let db = d.orig.iter().find_map(|(k, o)| self.song.notes.get(*k).map(|n| n.start - o.start).filter(|x| *x != 0)).unwrap_or(0);
+                            let n = d.orig.iter().filter(|(_, o)| o.start >= d.origin_beat as i32).count();
+                            self.status = tf("{} notas movidas {} pulsos (desde aquí hasta el final)", &[n.to_string(), format!("{db:+}")]);
+                        }
+                    }
+                    DragMode::RippleAll => {
+                        if (self.song.gap - d.origin_midi as f64).abs() >= 1.0 {
+                            self.dirty = true;
+                            self.status = tf("Toda la canción movida: GAP {} ms", &[format!("{:.0}", self.song.gap)]);
                         }
                     }
                     DragMode::Box => {
@@ -947,8 +999,9 @@ impl App {
         });
 
         // height of the note map: floating buttons in the top right corner of the roll
+        // (in the simple mode the map keeps the height it has: one thing less to understand)
         let bar = Rect::from_min_size(Pos2::new(roll.max.x - 372.0, roll.min.y + 4.0), Vec2::new(366.0, 24.0));
-        if bar.min.x > x0 + 40.0 {
+        if bar.min.x > x0 + 40.0 && !self.simple {
             painter.rect_filled(bar.expand(2.0), 6.0, th.panel.gamma_multiply(0.92));
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));
             child.spacing_mut().item_spacing.x = 4.0;
@@ -956,7 +1009,7 @@ impl App {
             self.pitch_zoom_bar(&mut child);
         }
         // does each note match the voice? legend / button just below
-        let bar2 = Rect::from_min_size(Pos2::new(roll.max.x - 372.0, roll.min.y + 34.0), Vec2::new(366.0, 22.0));
+        let bar2 = Rect::from_min_size(Pos2::new(roll.max.x - 372.0, roll.min.y + if self.simple { 4.0 } else { 34.0 }), Vec2::new(366.0, 22.0));
         if bar2.min.x > x0 + 40.0 && self.audio.is_some() && !self.song.notes.is_empty() {
             painter.rect_filled(bar2.expand(2.0), 6.0, th.panel.gamma_multiply(0.92));
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar2).layout(egui::Layout::left_to_right(egui::Align::Center)));

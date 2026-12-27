@@ -343,6 +343,64 @@ pub fn install_rmvpe(log: &Log, progress: &Progress) -> Result<(), String> {
     Ok(())
 }
 
+// ---------------------------------------------------------------- kanji → kana (pykakasi)
+
+/// pykakasi (a small dictionary of kanji readings) lives in its own environment.
+fn kakasi_dir() -> PathBuf {
+    data_dir().join("romaji")
+}
+
+fn kakasi_python() -> PathBuf {
+    if cfg!(windows) {
+        kakasi_dir().join("Scripts").join("python.exe")
+    } else {
+        kakasi_dir().join("bin").join("python")
+    }
+}
+
+pub fn has_kakasi() -> bool {
+    kakasi_python().is_file() && kakasi_dir().join("instalado.txt").is_file()
+}
+
+/// Install pykakasi (about 20 MB), to read the kanji of Japanese lyrics.
+pub fn install_kakasi(log: &Log, progress: &Progress) -> Result<(), String> {
+    pip_install_in(&kakasi_dir(), &["pykakasi"], log, progress)?;
+    let mut c = Command::new(kakasi_python());
+    c.args(["-c", "import pykakasi; pykakasi.kakasi(); print('ok')"]);
+    run_streaming(c, log, None).map_err(|e| tf("La instalación falló: {}", &[e]))?;
+    std::fs::write(kakasi_dir().join("instalado.txt"), "ok").map_err(|e| e.to_string())?;
+    push_log(log, t("✔ Listo: diccionario de kanji instalado"));
+    Ok(())
+}
+
+/// Lines with kanji → the same lines in kana. `words`: split the words with spaces (for whole
+/// lyrics lines; not for the text of single notes).
+pub fn kanji_to_kana(lines: &[String], words: bool) -> Result<Vec<String>, String> {
+    if !has_kakasi() {
+        return Err(t("Falta el diccionario de kanji").to_string());
+    }
+    let dir = work_dir("romaji");
+    let script = dir.join("kana.py");
+    let input = dir.join("entrada.txt");
+    std::fs::write(&script, crate::romanize::KAKASI_SCRIPT).map_err(|e| e.to_string())?;
+    std::fs::write(&input, lines.join("\n")).map_err(|e| e.to_string())?;
+    let mut c = Command::new(kakasi_python());
+    quiet(&mut c);
+    c.arg(&script).arg(if words { "1" } else { "0" }).env("PYTHONIOENCODING", "utf-8");
+    c.stdin(std::process::Stdio::from(std::fs::File::open(&input).map_err(|e| e.to_string())?));
+    let out = c.output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("").to_string());
+    }
+    let text = String::from_utf8_lossy(&out.stdout).replace('\r', "");
+    let mut res: Vec<String> = text.split('\n').map(|s| s.to_string()).collect();
+    res.truncate(lines.len());
+    if res.len() != lines.len() {
+        return Err(t("La conversión de los kanji no ha devuelto todas las líneas").to_string());
+    }
+    Ok(res)
+}
+
 const RMVPE_SCRIPT: &str = r#"
 import sys, numpy as np, soundfile as sf
 from rmvpe_onnx import RMVPE
@@ -879,11 +937,23 @@ fn find_with_prefix(dir: &Path, prefix: &str, exts: &[&str]) -> Option<PathBuf> 
 /// Download audio and (optionally) video and cover as separate files into `dir`, named `base`,
 /// and convert them to the chosen formats.
 pub fn yt_download(url: &str, dir: &Path, base: &str, (video, cover): (bool, bool), opts: MediaOpts, log: &Log, progress: &Progress) -> Result<YtFiles, String> {
+    let files = yt_download_parts(Some(url), video.then_some(url), cover.then_some(url), dir, base, opts, log, progress)?;
+    if files.audio.is_none() {
+        return Err(t("yt-dlp terminó pero no se encontró el audio descargado").to_string());
+    }
+    Ok(files)
+}
+
+/// Download only some parts, each from its own link: the audio, the video (without sound) and
+/// the cover (the video's thumbnail, or a picture when the link is to an image).
+#[allow(clippy::too_many_arguments)]
+pub fn yt_download_parts(audio_url: Option<&str>, video_url: Option<&str>, cover_url: Option<&str>, dir: &Path, base: &str, opts: MediaOpts, log: &Log, progress: &Progress) -> Result<YtFiles, String> {
+    let (audio, video, cover) = (audio_url.is_some(), video_url.is_some(), cover_url.is_some());
     let _ = std::fs::create_dir_all(dir);
     let mut files = YtFiles::default();
     let tpl = |suffix: &str| dir.join(format!("{base}{suffix}.%(ext)s")).to_string_lossy().to_string();
-    let weights = [1.0f32, if video { 2.5 } else { 0.0 }, if cover { 0.2 } else { 0.0 }];
-    let total: f32 = weights.iter().sum();
+    let weights = [if audio { 1.0f32 } else { 0.0 }, if video { 2.5 } else { 0.0 }, if cover { 0.2 } else { 0.0 }];
+    let total: f32 = weights.iter().sum::<f32>().max(0.1);
     let span = |i: usize| -> (f32, f32) {
         let a: f32 = 0.02 + 0.96 * weights[..i].iter().sum::<f32>() / total;
         (a, a + 0.96 * weights[i] / total)
@@ -893,25 +963,27 @@ pub fn yt_download(url: &str, dir: &Path, base: &str, (video, cover): (bool, boo
         push_log(log, t("Sin ffmpeg no se puede convertir: se guardan los archivos tal como vienen de YouTube."));
     }
 
-    push_log(log, t("Descargando el audio…"));
-    let (a0, a1) = span(0);
-    let mut c = ytdlp_cmd()?;
-    if ff {
-        c.args(["-f", "bestaudio/best", "-x", "--audio-format", opts.acodec.ytdlp_format()]);
-        if opts.abitrate > 0 {
-            c.args(["--audio-quality", &format!("{}K", opts.abitrate)]);
-        } else if opts.acodec == ACodec::Mp3 {
-            c.args(["--audio-quality", "0"]);
+    if let Some(url) = audio_url {
+        push_log(log, t("Descargando el audio…"));
+        let (a0, a1) = span(0);
+        let mut c = ytdlp_cmd()?;
+        if ff {
+            c.args(["-f", "bestaudio/best", "-x", "--audio-format", opts.acodec.ytdlp_format()]);
+            if opts.abitrate > 0 {
+                c.args(["--audio-quality", &format!("{}K", opts.abitrate)]);
+            } else if opts.acodec == ACodec::Mp3 {
+                c.args(["--audio-quality", "0"]);
+            }
+        } else {
+            // without ffmpeg keep a format the app can read directly
+            c.args(["-f", "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio"]);
         }
-    } else {
-        // without ffmpeg keep a format the app can read directly
-        c.args(["-f", "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio"]);
+        c.args(["-o", &tpl("")]).arg(url);
+        run_streaming(c, log, Some((progress, a0, a1))).map_err(|e| yt_hint(tf("No se pudo descargar el audio: {}", &[e])))?;
+        files.audio = find_with_prefix(dir, base, &["mp3", "m4a", "ogg", "opus", "webm", "aac", "wav", "flac"]);
     }
-    c.args(["-o", &tpl("")]).arg(url);
-    run_streaming(c, log, Some((progress, a0, a1))).map_err(|e| yt_hint(tf("No se pudo descargar el audio: {}", &[e])))?;
-    files.audio = find_with_prefix(dir, base, &["mp3", "m4a", "ogg", "opus", "webm", "aac", "wav", "flac"]);
 
-    if video {
+    if let Some(url) = video_url {
         push_log(log, t("Descargando el vídeo (sin sonido)…"));
         let (v0, v1) = span(1);
         let mid = if ff && (opts.vcodec != VCodec::Original || opts.container != Container::Auto) { v0 + (v1 - v0) * 0.35 } else { v1 };
@@ -935,7 +1007,16 @@ pub fn yt_download(url: &str, dir: &Path, base: &str, (video, cover): (bool, boo
             Err(e) => push_log(log, &tf("No se pudo descargar el vídeo: {}", &[e])),
         }
     }
-    if cover {
+    if let Some(url) = cover_url.filter(|u| is_picture_url(u)) {
+        push_log(log, t("Descargando la portada…"));
+        let lower = url.to_lowercase();
+        let ext = ["png", "webp", "jpeg"].into_iter().find(|e| lower.split('?').next().unwrap_or("").ends_with(e)).unwrap_or("jpg");
+        let out = dir.join(format!("{base} [CO].{ext}"));
+        match crate::net::download_file(url, &out) {
+            Ok(()) => files.cover = Some(out),
+            Err(e) => push_log(log, &tf("No se pudo descargar la portada: {}", &[e])),
+        }
+    } else if let Some(url) = cover_url {
         push_log(log, t("Descargando la portada…"));
         let (c0, c1) = span(2);
         let mut c = ytdlp_cmd()?;
@@ -949,10 +1030,14 @@ pub fn yt_download(url: &str, dir: &Path, base: &str, (video, cover): (bool, boo
         }
     }
     progress.set(1.0);
-    if files.audio.is_none() {
-        return Err(t("yt-dlp terminó pero no se encontró el audio descargado").to_string());
-    }
     Ok(files)
+}
+
+/// A link straight to a picture (not to a video page).
+pub fn is_picture_url(u: &str) -> bool {
+    let l = u.to_lowercase();
+    let path = l.split(['?', '#']).next().unwrap_or("");
+    (l.starts_with("http://") || l.starts_with("https://")) && [".jpg", ".jpeg", ".png", ".webp"].iter().any(|e| path.ends_with(e))
 }
 
 /// Open a folder in the system file manager.

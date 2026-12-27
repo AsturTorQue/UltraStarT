@@ -712,7 +712,7 @@ impl App {
         }
         slider(ui, &mut self.vol_notes, t("🎹 Tonos"), t("Volumen del tono de las notas: súbelo o bájalo para compararlo con lo que canta la voz"));
         let b = egui::Button::new(t("🔊 Mezcla")).fill(if self.show_mixer { self.th.accent.linear_multiply(0.5) } else { self.th.panel });
-        if ui.add(b).on_hover_text(t("Muestra u oculta la mezcla en la barra de la derecha")).clicked() {
+        if !self.simple && ui.add(b).on_hover_text(t("Muestra u oculta la mezcla en la barra de la derecha")).clicked() {
             self.show_mixer = !self.show_mixer;
             self.save_config();
         }

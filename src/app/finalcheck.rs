@@ -52,7 +52,7 @@ impl PhraseCheck {
 }
 
 impl Verdict {
-    fn color(self) -> Color32 {
+    pub(super) fn color(self) -> Color32 {
         match self {
             Verdict::Good => pc::MATCH_GOOD,
             Verdict::Check => pc::MATCH_NEAR,
@@ -60,7 +60,7 @@ impl Verdict {
             Verdict::NoVoice => pc::MATCH_NONE,
         }
     }
-    fn text(self) -> &'static str {
+    pub(super) fn text(self) -> &'static str {
         match self {
             Verdict::Good => t("✔ Casa con la voz"),
             Verdict::Check => t("Casi: revisa las notas marcadas"),

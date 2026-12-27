@@ -46,6 +46,11 @@ mod collection;
 mod phraselyrics;
 mod tour;
 mod finalcheck;
+mod overview;
+mod videosync;
+mod scenes;
+mod ytlinks;
+mod romaji;
 mod profile;
 mod stems;
 mod setup;
@@ -179,6 +184,11 @@ enum JobMsg {
     Profile(Result<String, String>, bool),
     /// «Encajar las notas con la voz»
     Aligned(Option<replace::AlignFound>),
+    VideoSync(Result<Option<replace::SyncFound>, String>),
+    /// what was missing, downloaded from the links in the song's text
+    YtFetched(ytlinks::YtFetched),
+    /// «Pasar a letras latinas» finished
+    Romanized(romaji::Romanized),
     /// «Separar instrumentos» finished
     Stems(stems::StemsResult),
 }
@@ -208,6 +218,10 @@ enum DragMode {
     Box,
     /// a syllable taken from its note to put it on another
     Lyric,
+    /// Alt + drag on an empty place: every note from there on moves (a pause made longer or shorter)
+    Ripple,
+    /// Alt + Shift + drag: the whole song moves (its GAP changes)
+    RippleAll,
 }
 
 struct Drag {
@@ -276,6 +290,8 @@ pub struct App {
     yt_auth: tools::YtAuth,
     yt_adv: bool,
     has_ytdlp: bool,
+    /// a song opened without its audio or video, but with YouTube links in its text
+    yt_offer: Option<ytlinks::YtOffer>,
     has_ffmpeg: bool,
     /// Video formats the installed ffmpeg can't make.
     ff_missing: Vec<tools::VCodec>,
@@ -365,6 +381,7 @@ pub struct App {
     /// the «Revisión rápida» window
     tour_open: bool,
     final_check: finalcheck::FinalCheck,
+    overview: overview::Overview,
     profile: profile::ProfileState,
     stems: stems::StemsState,
     /// «Preparar el programa» (new installations)
@@ -490,6 +507,19 @@ impl App {
         if let Some(list) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
             list.push("Hack".to_owned());
         }
+        // Japanese, Korean and Chinese lyrics: borrow a font from the system (none is bundled,
+        // they are very big), as the last choice for the letters the others don't have
+        for (k, (data, index)) in crate::theme::cjk_fonts().into_iter().enumerate() {
+            let name = format!("cjk{k}");
+            let mut fd = egui::FontData::from_owned(data);
+            fd.index = index;
+            fonts.font_data.insert(name.clone(), std::sync::Arc::new(fd));
+            for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+                if let Some(list) = fonts.families.get_mut(&fam) {
+                    list.push(name.clone());
+                }
+            }
+        }
         cc.egui_ctx.set_fonts(fonts);
         cc.egui_ctx.all_styles_mut(|s| {
             s.spacing.item_spacing = Vec2::new(8.0, 6.0);
@@ -559,6 +589,7 @@ impl App {
             },
             yt_adv: false,
             has_ytdlp: tools::find_ytdlp().is_some(),
+            yt_offer: None,
             has_ffmpeg: tools::has_ffmpeg(),
             ff_missing: tools::missing_encoders(),
             deps: Default::default(),
@@ -647,6 +678,7 @@ impl App {
             mark_silent: true,
             tour_open: false,
             final_check: Default::default(),
+            overview: Default::default(),
             profile: Default::default(),
             stems: Default::default(),
             show_setup: Self::setup_wanted(&config) && screenshot.is_none(),
@@ -881,6 +913,8 @@ impl App {
                                 self.pitch_engine = "tiny".into();
                             }
                             self.status = t("CREPE instalado: el análisis detectará el tono con IA").into();
+                        } else if what == "kakasi" {
+                            self.status = t("Diccionario de kanji instalado: ya se pueden pasar los kanji a letras latinas").into();
                         } else if what == "rmvpe" {
                             self.pitch_engine = "rmvpe".into();
                             self.status = t("RMVPE instalado: el análisis detectará el tono con IA").into();
@@ -1020,6 +1054,9 @@ impl App {
             JobMsg::Dict(r) => self.dict_done(r),
             JobMsg::Profile(r, imported) => self.profile_done(r, imported),
             JobMsg::Aligned(r) => self.align_done(r),
+            JobMsg::VideoSync(r) => self.video_sync_done(r),
+            JobMsg::YtFetched(r) => self.yt_fetched(r),
+            JobMsg::Romanized(r) => self.romanize_done(r),
             JobMsg::Stems(r) => self.stems_done(r),
             JobMsg::Whisper(Err(e)) => {
                 self.status = tf("Error: {}", std::slice::from_ref(&(e)));
@@ -1266,6 +1303,8 @@ impl App {
             self.spawn_job(t("Instalando Whisper"), move |p| JobMsg::ExtraInstall(tools::install_whisper(&log, p), "whisper"));
         } else if what == "karaoke" {
             self.spawn_job(t("Instalando el separador de coros"), move |p| JobMsg::KaraokeInstall(tools::install_karaoke(&log, p)));
+        } else if what == "kakasi" {
+            self.spawn_job(t("Instalando el diccionario de kanji"), move |p| JobMsg::ExtraInstall(tools::install_kakasi(&log, p), "kakasi"));
         } else if what == "rmvpe" {
             self.spawn_job(t("Instalando RMVPE"), move |p| JobMsg::ExtraInstall(tools::install_rmvpe(&log, p), "rmvpe"));
         } else {
@@ -1764,6 +1803,7 @@ impl App {
                 self.cover_src = found[0].clone();
                 self.background_src = found[1].clone();
                 self.video_src = found[2].clone();
+                self.offer_yt_download(&p);
             }
             Err(e) => self.status = tf("Error: {}", std::slice::from_ref(&(e))),
         }
@@ -2519,6 +2559,7 @@ impl eframe::App for App {
             self.right_panel(ctx);
             egui::CentralPanel::default().frame(egui::Frame::new().fill(self.th.bg)).show(ctx, |ui| {
                 self.karaoke_strip(ui);
+                self.overview_strip(ui);
                 let r = ui.available_rect_before_wrap();
                 self.anchor("editor", r);
                 self.editor(ui);
@@ -2535,6 +2576,9 @@ impl eframe::App for App {
         }
         if self.show_prefs {
             self.prefs_window(ctx);
+        }
+        if self.screen == Screen::Editor {
+            self.yt_offer_window(ctx);
         }
         if self.replace.is_some() {
             self.replace_window(ctx);

@@ -34,8 +34,8 @@ without going through the editor.
 | **Kiosk mode:** cover grid, favourites ★, preview and details | **Singing:** one lane per player, flashes, sparks and a rating for each phrase |
 | ![Lyrics on a dark band in gold](docs/en/sing2.png) | ![Singing screen look](docs/en/look.png) |
 | **Shared notes**, lyrics on a dark band in gold, and the 🔥 streak | **Screen look**, to your taste |
-| ![User manual with search](docs/en/manual.png) | |
-| **User manual** with search | |
+| ![User manual with search](docs/en/manual.png) | ![Separate instruments](docs/en/stems.png) |
+| **User manual** with search and recommended ways to work | **Separate instruments:** voice, drums, bass, guitar… into separate files |
 
 *The songs in the screenshots are made up and their covers generated for the example; the editor
 shows «Asturias, patria querida», a traditional song, with a synthetic voice.*

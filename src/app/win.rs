@@ -88,7 +88,7 @@ impl<'a> Win<'a> {
         let sized = id.with("apart_sized");
         if let Some(o) = &self.open {
             if !**o {
-                ctx.data_mut(|d| d.remove::<u8>(sized));
+                ctx.data_mut(|d| d.remove::<Fit>(sized));
                 return;
             }
         }
@@ -114,19 +114,13 @@ impl<'a> Win<'a> {
                 win.show(ctx, add);
                 return;
             }
-            let content = egui::CentralPanel::default()
-                .show(ctx, |ui| egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| add(ui)).content_size)
+            let (content, shown) = egui::CentralPanel::default()
+                .show(ctx, |ui| {
+                    let o = egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| add(ui));
+                    (o.content_size, o.inner_rect.size())
+                })
                 .inner;
-            // the first frames: a window without a set height takes the height of what it shows
-            let frames = ctx.data(|d| d.get_temp::<u8>(sized)).unwrap_or(0);
-            if frames < 3 {
-                ctx.data_mut(|d| d.insert_temp(sized, frames + 1));
-                if height.is_none() && frames >= 1 {
-                    let screen_h = ctx.input(|i| i.viewport().monitor_size).map(|s| s.y * 0.85).unwrap_or(800.0);
-                    let h = (content.y + 20.0).clamp(160.0, screen_h);
-                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
-                }
-            }
+            fit_to_content(ctx, sized, w, height, content, shown);
             if ctx.input(|i| i.viewport().close_requested()) {
                 if let Some(o) = open.as_deref_mut() {
                     *o = false;
@@ -167,6 +161,59 @@ impl<'a> Win<'a> {
         }
         // never taller than the main window: what doesn't fit scrolls
         win.vscroll(self.vscroll || self.anchor.is_none()).show(ctx, add_contents);
+    }
+}
+
+/// How a window of its own is being fitted to what it shows.
+#[derive(Clone, Copy, Default)]
+struct Fit {
+    frames: u32,
+    /// the size it was last given
+    asked: Option<egui::Vec2>,
+    /// the person resized it: leave it as they want
+    by_hand: bool,
+}
+
+/// The window takes the size of what it shows (taller, shorter or wider), never more than most
+/// of the screen, until the person resizes it by hand. Contents that fill whatever room they get
+/// (long lists) keep the size they started with.
+fn fit_to_content(ctx: &egui::Context, key: egui::Id, w0: f32, h0: Option<f32>, content: egui::Vec2, shown: egui::Vec2) {
+    let mut fit = ctx.data(|d| d.get_temp::<Fit>(key)).unwrap_or_default();
+    fit.frames += 1;
+    // what the window really measures (on some systems only this is known)
+    let now = Some(ctx.screen_rect().size());
+    if let (Some(asked), Some(now)) = (fit.asked, now) {
+        // a few frames after it was resized by us, a different size means the person did it
+        if fit.frames > 8 && ((asked.x - now.x).abs() > 4.0 || (asked.y - now.y).abs() > 4.0) {
+            fit.by_hand = true;
+        }
+    }
+    if !fit.by_hand && fit.frames >= 2 {
+        if let Some(now) = now {
+            let screen = ctx.input(|i| i.viewport().monitor_size).unwrap_or(egui::vec2(1600.0, 900.0));
+            let pad = now - shown;
+            let fills = (content.y - shown.y).abs() < 1.0;
+            let mut want = now;
+            if !fills {
+                want.y = (content.y + pad.y).clamp(160.0, screen.y * 0.85);
+            } else if fit.asked.is_none() {
+                want.y = h0.unwrap_or(now.y);
+            }
+            if content.x > shown.x + 1.0 {
+                want.x = (content.x + pad.x + 4.0).min(screen.x * 0.9).max(w0);
+            }
+            if (want.x - now.x).abs() > 3.0 || (want.y - now.y).abs() > 3.0 {
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
+                fit.asked = Some(want);
+                fit.frames = fit.frames.min(3);
+            } else if fit.asked.is_none() {
+                fit.asked = Some(now);
+            }
+        }
+    }
+    ctx.data_mut(|d| d.insert_temp(key, fit));
+    if !fit.by_hand && fit.frames < 10 {
+        ctx.request_repaint();
     }
 }
 

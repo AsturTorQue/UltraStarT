@@ -34,8 +34,8 @@ a cantar, sin pasar por el editor.
 | **Modo kiosko:** rejilla de carátulas, favoritas ★, vista previa y ficha | **Cantando:** una fila por jugador, destellos, chispas y la valoración de cada frase |
 | ![Letra con banda oscura y color dorado](docs/es/sing2.png) | ![Aspecto de la pantalla de canto](docs/es/look.png) |
 | **Notas compartidas**, letra con banda oscura y dorado, y la racha 🔥 | **Aspecto de la pantalla**, a tu gusto |
-| ![Manual con buscador](docs/es/manual.png) | |
-| **Manual de uso** con buscador | |
+| ![Manual con buscador](docs/es/manual.png) | ![Separar instrumentos](docs/es/stems.png) |
+| **Manual de uso** con buscador y formas recomendadas de trabajar | **Separar instrumentos:** voz, batería, bajo, guitarra… en archivos aparte |
 
 *Las canciones de las capturas son inventadas y sus portadas están generadas para el ejemplo; la del
 editor es «Asturias, patria querida», tradicional, con una voz sintética.*

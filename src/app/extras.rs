@@ -364,7 +364,8 @@ impl App {
     }
 
     fn preview_texture(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
-        let src = self.background_src.clone().or_else(|| self.cover_src.clone())?;
+        let cover = if self.look.cover_bg { self.cover_src.clone() } else { None };
+        let src = self.background_src.clone().or(cover)?;
         if let Some((p, tex)) = &self.preview_tex {
             if *p == src {
                 return Some(tex.clone());
@@ -394,17 +395,13 @@ impl App {
                     p.image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), self.look.shade());
                 }
                 None => {
-                    let top = self.th.accent.linear_multiply(0.25);
-                    let n = 24;
-                    for k in 0..n {
-                        let f = k as f32 / n as f32;
-                        let c = Color32::from_rgb(
-                            (top.r() as f32 * (1.0 - f) + 10.0 * f) as u8,
-                            (top.g() as f32 * (1.0 - f) + 8.0 * f) as u8,
-                            (top.b() as f32 * (1.0 - f) + 30.0 * f) as u8,
-                        );
-                        let y0 = full.min.y + full.height() * f;
-                        p.rect_filled(Rect::from_min_max(Pos2::new(full.min.x, y0), Pos2::new(full.max.x, y0 + full.height() / n as f32 + 1.0)), 0.0, c);
+                    // drawn by the program: a few shapes, about 30 times a second
+                    let seed = super::scenes::song_seed(&self.song.artist, &self.song.title);
+                    let clock = ui.input(|i| i.time) as f32;
+                    let crotchet = (self.song.sec_to_beat(self.player.position()) / 4.0) as f32;
+                    super::scenes::paint(&p, full, self.look.scene, seed, clock, crotchet);
+                    if self.look.scene != super::scenes::PLAIN {
+                        ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
                     }
                 }
             }

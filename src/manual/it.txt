@@ -25,6 +25,7 @@ Questi sono i modi che danno i risultati migliori. Scegli quello più simile a c
 - 4. Passo 3: incolla il testo vero (o «🌐 Cerca testo sincronizzato»); usa Whisper solo se non ce l'hai. Dividilo in sillabe, unisci le sinalefi con «_» e usa «~» per allungare una sillaba su più note.
 - 5. Modifica → «🔎 Revisione rapida» (tasto J): ogni punto sospetto si corregge con H o si accetta con U.
 - 6. Modifica → «🎯 Revisione finale»: ascolta frase per frase; dove compare «↔ Sposta la frase», usalo.
+- Se la canzone non ha video né immagine di sfondo, si vede uno sfondo animato creato dal programma (16 diversi: aurora, stelle, coriandoli, lucciole, equalizzatore, riflettori, neve, fuochi d'artificio, tunnel…), che pulsa a ritmo e non consuma quasi nulla. In «Aspetto» del gioco puoi sceglierne uno fisso, una sfumatura ferma o «Meglio la copertina».
 - 7. Salva (Ctrl+S): il controllo avvisa di ciò che manca. Provala cantando nella Modalità Gioco prima di condividerla.
 ## Sistemare un .txt che hai già
 - 1. Inizio → «Apri canzone esistente». Premi «🎤 Ascolta la voce» per colorare le note (verde coincide, rosso no).
@@ -86,6 +87,8 @@ Premi «🔍 Analizza audio». Vengono rilevati tempo (BPM), inizio (GAP), tonal
 - Clic su una nota: selezionarla. Trascinare: spostarla (tempo e tono). Trascinare il bordo: allungarla o accorciarla.
 - Doppio clic su uno spazio vuoto: creare una nota. Trascinare nel vuoto: selezionarne diverse. Ctrl+clic (o Maiusc+clic) su una nota: aggiungerla o toglierla dalla selezione.
 - Trascinare una nota tenendo premuto Maiusc la sposta in linea retta (solo nel tempo o solo di tono) con una linea guida.
+- Mappa della canzone (la barra sottile sopra l'editor): tutta la canzone a colpo d'occhio. Ogni frase è un blocco (verde, giallo o rosso secondo quanto coincide con la voce, dopo aver ascoltato la voce; più spento se non ha testo), il riquadro è la parte che vedi e la riga rossa dove suona. Clicca o trascina sopra per andare lì.
+- Spingere le note con il mouse: tieni premuto Alt e trascina su un punto vuoto della mappa; tutte le note da lì fino alla fine si spostano insieme (apre o chiude uno spazio; indietro si ferma alla nota precedente). Con Alt + Maiusc si sposta tutta la canzone (cambia il GAP).
 - Clic destro: menu con tipo di nota, dividi, unisci, elimina…
 - La sottile linea arancione è il tono realmente cantato: le note dovrebbero starci sopra.
 - Rotella: scorrere. Ctrl + rotella: zoom. Alt + rotella: su o giù.
@@ -122,6 +125,8 @@ Premi «🔍 Analizza audio». Vengono rilevati tempo (BPM), inizio (GAP), tonal
 # Passo 3: Testo
 - Incolla il testo: una frase per riga.
 - «✂ Separa sillabe» lo divide. Controlla i trattini se serve.
+- Le sillabe si possono separare con «-» o con «·» (can·zo·ne); la «l·l» catalana (col·lecció) resta una sola lettera.
+- Testi in giapponese o coreano: compare «🔤 Testo in giapponese o coreano» con pulsanti per passare il testo o le note in lettere latine (romaji, romanizzazione), già divise in sillabe. Per i kanji si installa da lì un piccolo dizionario. Controlla il risultato: un computer non sempre legge bene il giapponese.
 - Sinalefe (due parole cantate su una sola nota): uniscile con un trattino basso, «che_io» o «tem-po_a-mi-co». La nota dice «che io», ed è così che la mostra il gioco.
 - «Metti il testo sulle note» distribuisce le sillabe in ordine.
 - Riconosci il testo (Whisper): scrive il testo dalla voce, con il momento di ogni parola. Poi «Posiziona il testo per tempi».
@@ -208,6 +213,7 @@ Titolo, artista, lingua, genere, anno, copertina, sfondo e video.
 - 🌐 Cerca testo sincronizzato (passaggio 3): cerca su LRCLIB, un database pubblico di testi. Se il testo ha i tempi, ogni riga si posiziona da sola sulle note cantate in quel momento. «Allinea all'inizio della voce» corregge un audio che inizia prima o dopo; «Sposta» muove tutti i tempi a mano. Cerca per artista e titolo (non invia nient'altro).
 - Trascina un audio o un video sulla finestra per creare un progetto, un .txt per aprire una canzone o un MIDI per importarlo.
 - L'anteprima a schermo intero mostra il video della canzone (serve ffmpeg). In basso puoi regolare il ritardo del video (#VIDEOGAP) mentre lo guardi, o con i tasti , e . (±0,05 s).
+- «🎯 Calcola da solo» (accanto al ritardo del video) confronta il suono del video con l'audio della canzone e imposta il ritardo da solo. Molto utile con i video fatti dai fan (AMV). Se il video ha un'altra versione della musica, regolalo a mano.
 - All'avvio l'app controlla su GitHub se c'è una nuova versione pubblicata e lo segnala nella schermata iniziale. Si disattiva nel menu Vista.
 
 ## Libreria, ortografia, difficoltà e correzioni automatiche
@@ -215,6 +221,7 @@ Titolo, artista, lingua, genere, anno, copertina, sfondo e video.
 - «📄 Canzoniere PDF…» salva l'elenco delle canzoni visibili, ordinato per artista, da stampare o condividere.
 - La ✖ accanto a una canzone (nella libreria o in «Progetti recenti») la toglie dalla lista o ne elimina i file, a tua scelta. Eliminare li sposta nel cestino del sistema, da cui puoi recuperarli; se una cartella contiene solo quella canzone, va tutta la cartella. «Mostra di nuovo le tolte» le riporta nella lista.
 - I vecchi .txt in Windows-1252/Latin-1 o con accenti rovinati («canciÃ³n») si leggono bene e si salvano in UTF-8.
+- Se apri un .txt senza audio o video ma con link di YouTube nel testo (per esempio «#VIDEO:4U1aaTW8rzE», un link completo o «v=…,co=…»), viene proposto «⬇ Scarica ciò che manca» con yt-dlp. Si salva accanto alla canzone; poi salva il .txt. Se chiudi la finestra, la ritrovi nel passo 1. Se il testo ha uno sfondo («bg=») o dei ritagli («co-crop», «bg-resize»…), puoi spuntare anche il download dello sfondo e il ritaglio delle immagini (facoltativo, con ffmpeg).
 - 🔤 Controlla ortografia (passaggio 3 o menu Modifica): sottolinea in rosso le parole che non sono nel dizionario della lingua della canzone. Il dizionario si scarica la prima volta. «➕ È corretta» la aggiunge alle tue parole.
 - 🔎 Controlla mostra la difficoltà (sillabe al secondo, estensione e salti) e avvisa di frasi quasi impossibili da cantare, spazi messi male, pause lunghe dentro una frase e troppe note dorate; quasi tutto si sistema con un clic.
 - Menu Modifica: «Metti i salti di frase nelle pause della voce» e «⭐ Segna note dorate automaticamente».

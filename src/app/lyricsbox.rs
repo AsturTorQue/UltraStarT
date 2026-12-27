@@ -21,12 +21,11 @@ pub(crate) fn lyric_spans(text: &str) -> Vec<(Range<usize>, Vec<Range<usize>>)> 
         let mut syl = vec![];
         let mut word_start: Option<usize> = None;
         let push_word = |s: usize, e: usize, syl: &mut Vec<Range<usize>>| {
-            let mut p = s;
-            for part in text[s..e].split('-') {
-                if part.chars().any(|c| c != '_') {
-                    syl.push(p..p + part.len());
+            let word = &text[s..e];
+            for r in crate::song::syllable_ranges(word) {
+                if word[r.clone()].chars().any(|c| c != '_') {
+                    syl.push(s + r.start..s + r.end);
                 }
-                p += part.len() + 1;
             }
         };
         for (k, c) in raw.char_indices() {

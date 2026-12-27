@@ -25,6 +25,7 @@ mod video;
 mod pad;
 mod debug;
 mod cli;
+mod romanize;
 
 use std::path::PathBuf;
 

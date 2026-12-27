@@ -23,8 +23,11 @@ Voici les façons qui donnent les meilleurs résultats. Choisissez celle qui res
 - 2. Étape 1 : isolez la voix avec l'IA (RoFormer donne la voix la plus propre). S'il y a des chœurs, cliquez sur « 👥 Séparer la voix principale et les chœurs ».
 - 3. Étape 2 : analysez. Si le tempo sort au double ou à la moitié, corrigez-le avant de continuer.
 - 4. Étape 3 : collez les vraies paroles (ou « 🌐 Chercher des paroles synchronisées ») ; n'utilisez Whisper que si vous ne les avez pas. Découpez-les en syllabes, reliez les élisions avec « _ » et utilisez « ~ » pour prolonger une syllabe sur plusieurs notes.
+- Les syllabes se séparent avec « - » ou « · » (chan·son) ; le « l·l » catalan (col·lecció) reste une seule lettre.
+- Paroles en japonais ou en coréen : « 🔤 Paroles en japonais ou en coréen » apparaît, avec des boutons pour passer les paroles ou les notes en lettres latines (romaji, romanisation), déjà découpées en syllabes. Pour les kanji, un petit dictionnaire s'installe depuis là. Vérifiez le résultat : un ordinateur ne lit pas toujours bien le japonais.
 - 5. Édition → « 🔎 Révision rapide » (touche J) : chaque endroit suspect se corrige avec H ou s'accepte avec U.
 - 6. Édition → « 🎯 Vérification finale » : écoutez phrase par phrase ; là où apparaît « ↔ Déplacer la phrase », utilisez-le.
+- Si la chanson n'a ni vidéo ni image de fond, un fond animé créé par le programme s'affiche (16 différents : aurore, étoiles, confettis, lucioles, égaliseur, projecteurs, neige, feux d'artifice, tunnel…) ; il bat au rythme et ne consomme presque rien. Dans « Apparence » du jeu, vous pouvez en choisir un fixe, un dégradé fixe ou « Plutôt la pochette ».
 - 7. Enregistrez (Ctrl+S) : la vérification signale ce qui manque. Essayez-la en chantant dans le Mode Jeu avant de la partager.
 ## Corriger un .txt que vous avez déjà
 - 1. Accueil → « Ouvrir une chanson existante ». Cliquez sur « 🎤 Écouter la voix » pour colorer les notes (vert colle, rouge non).
@@ -86,6 +89,8 @@ Cliquez sur «🔍 Analyser l'audio». Le tempo (BPM), le début (GAP), la tonal
 - Clic sur une note : la sélectionner. Glisser : la déplacer (temps et hauteur). Glisser le bord : l'allonger ou la raccourcir.
 - Double-clic dans un vide : créer une note. Glisser dans le vide : en sélectionner plusieurs. Ctrl+clic (ou Maj+clic) sur une note : l'ajouter à la sélection ou l'en retirer.
 - Faire glisser une note avec Maj enfoncée la déplace en ligne droite (seulement dans le temps ou seulement en hauteur) avec une ligne guide.
+- Carte de la chanson (la fine barre au-dessus de l'éditeur) : toute la chanson d'un coup d'œil. Chaque phrase est un bloc (vert, jaune ou rouge selon qu'elle colle à la voix, une fois la voix écoutée ; plus terne sans paroles), le cadre est la partie visible et le trait rouge l'endroit joué. Cliquez ou faites glisser dessus pour y aller.
+- Pousser les notes à la souris : maintenez Alt et faites glisser sur un endroit vide de la carte ; toutes les notes de ce point jusqu'à la fin bougent ensemble (ouvre ou ferme un trou ; en arrière, s'arrête à la note précédente). Avec Alt + Maj, toute la chanson bouge (le GAP change).
 - Clic droit : menu avec type de note, diviser, fusionner, supprimer…
 - La fine ligne orange est la hauteur réellement chantée : les notes doivent être dessus.
 - Molette : défiler. Ctrl + molette : zoom. Alt + molette : monter ou descendre.
@@ -208,6 +213,7 @@ Titre, artiste, langue, genre, année, pochette, fond et vidéo.
 - 🌐 Chercher des paroles synchronisées (étape 3) : cherche sur LRCLIB, une base de données publique. Si les paroles ont des temps, chaque ligne se place seule sur les notes chantées à ce moment. « Caler sur le début de la voix » corrige un audio qui commence plus tôt ou plus tard ; « Décaler » déplace tous les temps à la main. La recherche se fait par artiste et titre (rien d'autre n'est envoyé).
 - Glissez un audio ou une vidéo sur la fenêtre pour créer un projet, un .txt pour ouvrir une chanson ou un MIDI pour l'importer.
 - L'aperçu plein écran affiche la vidéo de la chanson (ffmpeg nécessaire). En bas, réglez le décalage de la vidéo (#VIDEOGAP) en la regardant, ou avec les touches , et . (±0,05 s).
+- « 🎯 Calculer tout seul » (à côté du décalage de la vidéo) compare le son de la vidéo avec l'audio de la chanson et règle le décalage tout seul. Très utile avec les vidéos de fans (AMV). Si la vidéo a une autre version de la musique, réglez-le à la main.
 - Au démarrage, l'app vérifie sur GitHub s'il existe une nouvelle version publiée et vous prévient sur l'écran d'accueil. Désactivable dans le menu Aide.
 
 ## Bibliothèque, orthographe, difficulté et corrections automatiques
@@ -215,6 +221,7 @@ Titre, artiste, langue, genre, année, pochette, fond et vidéo.
 - « 📄 Recueil PDF… » enregistre la liste des chansons affichées, triée par artiste, pour l'imprimer ou la partager.
 - La ✖ à côté d'une chanson (dans la bibliothèque ou dans « Projets récents ») la retire de la liste ou supprime ses fichiers, au choix. La suppression les envoie dans la corbeille du système, d'où vous pouvez les récupérer ; si un dossier ne contient que cette chanson, tout le dossier part. « Réafficher les retirées » les remet dans la liste.
 - Les anciens .txt en Windows-1252/Latin-1 ou aux accents abîmés (« canciÃ³n ») sont lus correctement et enregistrés en UTF-8.
+- Si vous ouvrez un .txt sans son audio ni sa vidéo mais avec des liens YouTube dans le texte (par exemple « #VIDEO:4U1aaTW8rzE », un lien complet ou « v=…,co=… »), « ⬇ Télécharger ce qui manque » est proposé avec yt-dlp. C'est enregistré à côté de la chanson ; enregistrez ensuite le .txt. Si vous fermez la fenêtre, elle reste accessible à l'étape 1. Si le texte contient un fond (« bg= ») ou des recadrages (« co-crop », « bg-resize »…), vous pouvez aussi cocher le téléchargement du fond et le recadrage des images (facultatif, avec ffmpeg).
 - 🔤 Vérifier l'orthographe (étape 3 ou menu Éditer) : souligne en rouge les mots absents du dictionnaire de la langue de la chanson. Le dictionnaire est téléchargé la première fois. « ➕ Il est correct » l'ajoute à vos mots.
 - 🔎 Vérifier affiche la difficulté (syllabes par seconde, tessiture et sauts) et signale les phrases presque impossibles à chanter, les espaces mal placés, les longues pauses dans une phrase et les notes dorées trop nombreuses ; presque tout se corrige en un clic.
 - Menu Éditer : « Placer les sauts de phrase sur les pauses de la voix » et « ⭐ Marquer les notes dorées automatiquement ».

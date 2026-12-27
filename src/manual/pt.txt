@@ -25,6 +25,7 @@ Estas são as maneiras que dão melhor resultado. Escolhe a que se parece com o 
 - 4. Passo 3: cola a letra verdadeira (ou «🌐 Procurar letra sincronizada»); usa o Whisper só se não a tiveres. Separa-a em sílabas, junta as sinalefas com «_» e usa «~» para alongar uma sílaba em várias notas.
 - 5. Editar → «🔎 Revisão rápida» (tecla J): cada sítio suspeito corrige-se com H ou dá-se por bom com U.
 - 6. Editar → «🎯 Revisão final»: ouve frase a frase; onde aparecer «↔ Mover a frase», usa-o.
+- Se a música não tiver vídeo nem imagem de fundo, vê-se um fundo animado feito pelo próprio programa (16 diferentes: aurora, estrelas, confetes, pirilampos, equalizador, holofotes, neve, fogo de artifício, túnel…), que pulsa com o ritmo e quase não gasta recursos. Em «Aspeto» do jogo pode escolher um fixo, um degradê parado ou «Melhor a capa».
 - 7. Guarda (Ctrl+S): a verificação avisa do que faltar. Experimenta-a a cantar no Modo Jogo antes de a partilhar.
 ## Corrigir um .txt que já tens
 - 1. Início → «Abrir música existente». Carrega em «🎤 Ouvir a voz» para colorir as notas (verde coincide, vermelho não).
@@ -88,6 +89,8 @@ Clique em «🔍 Analisar áudio». São detetados o tempo (BPM), o início (GAP
 - Clique numa nota: selecioná-la. Arrastar: movê-la (tempo e tom). Arrastar a borda: alongar ou encurtar.
 - Duplo clique num espaço vazio: criar uma nota. Arrastar no vazio: selecionar várias. Ctrl+clique (ou Shift+clique) numa nota: juntá-la ou tirá-la da seleção.
 - Arrastar uma nota com Shift premido move-a em linha reta (só no tempo ou só de tom) e aparece uma linha guia.
+- Mapa da música (a barra fina por cima do editor): toda a música de relance. Cada frase é um bloco (verde, amarelo ou vermelho conforme coincida com a voz, depois de ouvir a voz; mais apagado se não tiver letra), o retângulo é a parte que vês e a risca vermelha é onde toca. Carrega ou arrasta nela para ir a esse sítio.
+- Empurrar as notas com o rato: mantém Alt premido e arrasta num espaço vazio do mapa; todas as notas desde esse ponto até ao fim movem-se juntas (abre ou fecha um espaço; para trás para na nota anterior). Com Alt + Shift move-se a música inteira (muda o GAP).
 - Clique direito: menu com tipo de nota, dividir, unir, apagar…
 - A linha laranja fina é o tom que a voz canta realmente: as notas devem ficar por cima.
 - Roda: deslocar. Ctrl + roda: zoom. Alt + roda: subir ou descer.
@@ -124,6 +127,8 @@ Clique em «🔍 Analisar áudio». São detetados o tempo (BPM), o início (GAP
 # Passo 3: Letra
 - Cole a letra: uma frase por linha.
 - «✂ Separar sílabas» divide-a. Reveja os hífenes se for preciso.
+- As sílabas podem separar-se com «-» ou com «·» (can·ção); o «l·l» do catalão (col·lecció) mantém-se como uma letra.
+- Letras em japonês ou coreano: aparece «🔤 Letra em japonês ou coreano» com botões para passar a letra ou as notas para letras latinas (romaji, romanização), já separadas por sílabas. Para os kanji instala-se um dicionário pequeno ali mesmo. Verifique o resultado: um computador nem sempre lê bem o japonês.
 - Sinalefa (duas palavras cantadas numa só nota): una-as com um sublinhado, «de_a» ou «tem-po_a-trás». Na nota fica «de a» e é assim que se vê no jogo.
 - «Pôr a letra nas notas» distribui as sílabas pelas notas, por ordem.
 - Reconhecer a letra (Whisper): escreve a letra a partir da voz, com o momento de cada palavra. Depois «Colocar a letra por tempos».
@@ -210,6 +215,7 @@ Título, artista, idioma, género, ano, capa, fundo e vídeo.
 - 🌐 Procurar letra sincronizada (passo 3): procura a letra no LRCLIB, uma base de dados pública. Se trouxer tempos, cada linha coloca-se sozinha nas notas que soam nesse momento. «Ajustar ao início da voz» corrige se o seu áudio começa antes ou depois; «Deslocar» move todos os tempos à mão. Procura por artista e título (não envia mais nada).
 - Arraste um áudio ou vídeo para a janela para criar um projeto, um .txt para abrir uma música ou um MIDI para o importar.
 - Na pré-visualização em ecrã inteiro vê-se o vídeo da música (precisa do ffmpeg). Em baixo pode ajustar o atraso do vídeo (#VIDEOGAP) enquanto o vê, ou com as teclas , e . (±0,05 s).
+- «🎯 Calcular sozinho» (junto ao atraso do vídeo) compara o som do vídeo com o áudio da música e define o atraso sozinho. Muito útil com vídeos feitos por fãs (AMV). Se a música do vídeo for outra versão, ajuste à mão.
 - Ao abrir, a app verifica se há uma versão nova publicada no GitHub e avisa no início. Desliga-se no menu Ajuda.
 
 ## Biblioteca, ortografia, dificuldade e correções automáticas
@@ -217,6 +223,7 @@ Título, artista, idioma, género, ano, capa, fundo e vídeo.
 - «📄 Cancioneiro PDF…» guarda a lista das músicas visíveis, ordenada por artista, para imprimir ou partilhar.
 - O ✖ ao lado de uma música (na biblioteca ou em «Projetos recentes») tira-a da lista ou apaga os seus ficheiros, como preferires. Apagar envia-os para o lixo do sistema, de onde os podes recuperar; se uma pasta só tem essa música, vai a pasta inteira. «Voltar a mostrar as tiradas» devolve-as à lista.
 - Os .txt antigos em Windows-1252/Latin-1 ou com acentos estragados («canciÃ³n») leem-se bem e guardam-se em UTF-8.
+- Se abrir um .txt sem o áudio ou o vídeo mas com links do YouTube no texto (por exemplo «#VIDEO:4U1aaTW8rzE», um link completo ou «v=…,co=…»), é oferecido «⬇ Descarregar o que falta» com o yt-dlp. Fica junto à música; depois guarde o .txt. Se fechar a janela, continua no passo 1. Se o texto trouxer fundo («bg=») ou recortes («co-crop», «bg-resize»…), pode marcar também descarregar o fundo e recortar as imagens (opcional, com o ffmpeg).
 - 🔤 Rever ortografia (passo 3 ou menu Editar): marca a vermelho as palavras que não estão no dicionário do idioma da música. O dicionário descarrega-se na primeira vez. «➕ Está correta» junta-a às suas palavras.
 - 🔎 Comprovar mostra a dificuldade (sílabas por segundo, registo e saltos) e avisa de frases quase impossíveis de cantar, espaços mal postos, pausas longas dentro de uma frase e demasiadas notas douradas; quase tudo se arranja com um clique.
 - Menu Editar: «Pôr os saltos de frase nas pausas da voz» e «⭐ Marcar notas douradas automaticamente».

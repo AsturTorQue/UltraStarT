@@ -25,6 +25,7 @@ These are the ways that give the best results. Pick the one closest to what you 
 - 4. Step 3: paste the real lyrics (or «🌐 Search synced lyrics»); use Whisper only if you don't have them. Split them into syllables, join elisions with «_» and use «~» to stretch one syllable over several notes.
 - 5. Edit → «🔎 Quick review» (J key): fix each suspicious spot with H, or accept it with U.
 - 6. Edit → «🎯 Final check»: listen phrase by phrase; where «↔ Move the phrase» appears, use it.
+- If the song has no video or background picture, a moving background made by the program is shown (16 kinds: aurora, stars, confetti, fireflies, equaliser, spotlights, snow, fireworks, tunnel…); it pulses with the beat and uses almost no resources. In the game's «Look» you can pick a fixed one, a still gradient or «Use the cover instead».
 - 7. Save (Ctrl+S): the check tells you what is missing. Try it by singing in Game Mode before sharing it.
 ## Fixing a .txt you already have
 - 1. Start → «Open existing song». Press «🎤 Listen to the voice» to colour the notes (green fits, red doesn't).
@@ -87,6 +88,8 @@ Press «🔍 Analyze audio». Tempo (BPM), start (GAP), key and notes are detect
 
 ## Using the editor
 - Click a note: select it. Drag: move it (time and pitch); holding Shift moves it in a straight line (only in time or only in pitch) with a guide line. Drag the edge: make it longer or shorter.
+- Song map (the thin bar over the editor): the whole song at a glance. Each phrase is a block (green, yellow or red by how well it matches the voice, once the voice has been listened to; dimmer if it has no lyrics), the frame is the part you see and the red line is where it plays. Click or drag on it to go there.
+- Push the notes with the mouse: hold Alt and drag on an empty place of the map; every note from that point to the end moves at once (opening or closing a gap; going back stops at the note before). With Alt + Shift the whole song moves (the GAP changes). The map goes on past the end if needed.
 - Double-click an empty spot: create a note. Drag on empty space: select several. Ctrl+click (or Shift+click) on a note: add it to or remove it from the selection.
 - Right click: menu with note type, split, merge, delete…
 - The thin orange line is the pitch the voice really sings: notes should sit on it.
@@ -126,6 +129,8 @@ This is the most important part. There are many helpers:
 # Step 3: Lyrics
 - Paste the lyrics: one phrase per line.
 - «✂ Split syllables» splits them (sing-ing). Check the hyphens if needed.
+- Syllables can be separated with «-» or «·» (sing·ing); the Catalan «l·l» (col·lecció) is kept as one letter.
+- Lyrics in Japanese or Korean: «🔤 Lyrics in Japanese or Korean» appears, with buttons to turn the lyrics or the notes into Latin letters (romaji, romanization), already split into syllables. For kanji, a small dictionary is installed from right there. Check the result: a computer doesn't always read Japanese well.
 - Two words sung on one note (a synalepha): join them with an underscore, «the_end» or «gon-na_eat». The note says «the end», and that's how the game shows it.
 - «Put lyrics on notes» spreads the syllables over the notes, in order.
 - Recognise lyrics (Whisper): writes the lyrics from the voice, with the time of each word. Then «Place lyrics by timing».
@@ -216,6 +221,7 @@ Title, artist, language, genre, year, cover, background and video.
 - 🌐 Find synced lyrics (step 3): searches LRCLIB, a public lyrics database. If the lyrics have times, each line places itself on the notes sung at that moment. "Align to where the voice starts" corrects audio that starts earlier or later; "Shift" moves all times by hand. It searches by artist and title (nothing else is sent).
 - Drop an audio or video file on the window to create a project, a .txt to open a song or a MIDI to import it.
 - The full-screen preview shows the song's video (needs ffmpeg). At the bottom you can adjust the video delay (#VIDEOGAP) while watching, or with the , and . keys (±0.05 s).
+- «🎯 Work it out» (next to the video delay) compares the video's sound with the song's audio and sets the delay by itself. Very handy with fan-made videos (AMV). If the video has another version of the music, adjust it by hand.
 - On start the app checks GitHub for a newer published version and tells you on the start screen. Turn it off in the Help menu.
 
 ## Library, spelling, difficulty and automatic fixes
@@ -223,6 +229,7 @@ Title, artist, language, genre, year, cover, background and video.
 - "📄 PDF songbook…" saves the list of shown songs, sorted by artist, to print or share.
 - The ✖ next to a song (in the library or in «Recent projects») removes it from the list or deletes its files, as you choose. Deleting sends them to the system trash, where you can get them back; if a folder holds only that song, the whole folder goes. «Show the removed again» brings them back to the list.
 - Old .txt files in Windows-1252/Latin-1 or with broken accents ("canciÃ³n") are read correctly and saved in UTF-8.
+- If you open a .txt without its audio or video but with YouTube links in the text (for example «#VIDEO:4U1aaTW8rzE», a full link or «v=…,co=…»), «⬇ Download what's missing» is offered, using yt-dlp. It is saved next to the song; then save the .txt. If you close the window, it is still in step 1. If the text has a background («bg=») or crops («co-crop», «bg-resize»…), you can also tick downloading the background and cropping the pictures (optional, with ffmpeg).
 - 🔤 Check spelling (step 3 or Edit menu): marks in red the words that aren't in the dictionary of the song's language. The dictionary is downloaded the first time. "➕ It's right" adds the word to your own words.
 - 🔎 Check shows the difficulty (syllables per second, range and jumps) and warns about phrases almost impossible to sing, misplaced spaces, long pauses inside a phrase and too many golden notes; most are fixed with one click.
 - Edit menu: "Put phrase breaks at the voice's pauses" and "⭐ Mark golden notes automatically".

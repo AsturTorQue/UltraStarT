@@ -57,6 +57,10 @@ pub(super) struct Look {
     pub bursts: bool,
     /// «¡Genial!» and the streak after each phrase
     pub rating: bool,
+    /// moving background when there is no video and no background picture (scenes::SCENES)
+    pub scene: u8,
+    /// with no background picture, show the cover instead of the moving background
+    pub cover_bg: bool,
 }
 
 /// Colours for the sung part of the lyrics (the first one is the app's own colour).
@@ -98,6 +102,8 @@ impl Default for Look {
             sparks: true,
             bursts: true,
             rating: true,
+            scene: 0,
+            cover_bg: false,
         }
     }
 }
@@ -137,6 +143,8 @@ impl Look {
                 "chispas" => l.sparks = b,
                 "destellos" => l.bursts = b,
                 "valoracion" => l.rating = b,
+                "escena" => l.scene = v.parse().unwrap_or(l.scene).min(super::scenes::SCENES.len() as u8 - 1),
+                "portada_fondo" => l.cover_bg = b,
                 _ => {}
             }
         }
@@ -146,7 +154,7 @@ impl Look {
     pub fn to_config(&self) -> String {
         let b = |x: bool| if x { "1" } else { "0" };
         format!(
-            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={};aviso={};chispas={};destellos={};valoracion={}",
+            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={};aviso={};chispas={};destellos={};valoracion={};escena={};portada_fondo={}",
             self.dim,
             self.notes,
             self.lyrics,
@@ -173,7 +181,9 @@ impl Look {
             b(self.countdown),
             b(self.sparks),
             b(self.bursts),
-            b(self.rating)
+            b(self.rating),
+            self.scene,
+            b(self.cover_bg)
         )
     }
 
@@ -297,6 +307,16 @@ impl App {
             ui.checkbox(&mut self.look.header, t("Título y progreso"));
             ui.checkbox(&mut self.look.keys, t("Ayuda de teclas"));
         });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(t("Sin vídeo ni imagen de fondo"));
+            let names = super::scenes::SCENES;
+            egui::ComboBox::from_id_salt("look_scene").selected_text(t(names[self.look.scene as usize])).show_ui(ui, |ui| {
+                for (i, n) in names.iter().enumerate() {
+                    ui.selectable_value(&mut self.look.scene, i as u8, t(n));
+                }
+            });
+            ui.checkbox(&mut self.look.cover_bg, t("Mejor la portada")).on_hover_text(t("Si la canción no tiene imagen de fondo, usa su portada en lugar del fondo animado"));
+        });
         ui.horizontal(|ui| {
             if ui.small_button(t("↩ Valores de siempre")).clicked() {
                 self.look = Look::default();
@@ -316,7 +336,7 @@ mod tests {
 
     #[test]
     fn look_is_saved_and_read_back() {
-        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true, countdown: false, sparks: false, bursts: true, rating: false };
+        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true, countdown: false, sparks: false, bursts: true, rating: false, scene: 3, cover_bg: true };
         assert!(Look::from_config(Some(&l.to_config())) == l);
         assert!(Look::from_config(None) == Look::default());
         assert!(Look::from_config(Some("oscuro=5;notas=x")) == Look { dim: 0.95, ..Look::default() });

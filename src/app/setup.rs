@@ -38,6 +38,31 @@ impl App {
                 ui.label(RichText::new(t("¡Bienvenido! UltraStarT funciona solo, pero con estos programas gratuitos puede hacer mucho más. Se descargan dentro de la carpeta del programa y no cambian nada más en el ordenador.")).color(dim));
                 ui.add_space(6.0);
 
+                // how much of the program to show: the simple mode hides the advanced tools
+                ui.label(RichText::new(t("⚙ ¿Cómo prefieres el programa?")).strong().size(16.0));
+                ui.horizontal_wrapped(|ui| {
+                    let mut simple = self.simple;
+                    ui.selectable_value(&mut simple, true, RichText::new(t("Sencillo")).strong())
+                        .on_hover_text(t("Solo lo imprescindible para crear una canción: menos botones y opciones"));
+                    ui.selectable_value(&mut simple, false, RichText::new(t("Avanzado")).strong()).on_hover_text(t("Todas las herramientas y ajustes"));
+                    if simple != self.simple {
+                        self.simple = simple;
+                        self.save_config();
+                    }
+                });
+                ui.label(
+                    RichText::new(if self.simple {
+                        t("Sencillo: solo lo imprescindible para crear y cantar. Ideal para empezar.")
+                    } else {
+                        t("Avanzado: todas las herramientas, el tempo, el GAP y los ajustes de detección.")
+                    })
+                    .small()
+                    .color(dim),
+                );
+                ui.label(RichText::new(t("Puedes cambiarlo cuando quieras con «Sencillo / Avanzado» en la barra de arriba o en ⚙ Preferencias.")).small().color(dim));
+                ui.add_space(6.0);
+                ui.separator();
+
                 ui.label(RichText::new(t("🎮 Para todos (también solo para cantar)")).strong().size(16.0));
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("ffmpeg").strong());

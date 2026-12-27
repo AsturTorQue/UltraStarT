@@ -462,6 +462,15 @@ impl App {
                     self.show_prefs = !self.show_prefs;
                 }
                 ui.separator();
+                // simple / advanced always at hand
+                let mut simple = self.simple;
+                ui.selectable_value(&mut simple, true, t("Sencillo")).on_hover_text(t("Solo lo imprescindible para crear una canción: menos botones y opciones"));
+                ui.selectable_value(&mut simple, false, t("Avanzado")).on_hover_text(t("Todas las herramientas y ajustes"));
+                if simple != self.simple {
+                    self.simple = simple;
+                    self.save_config();
+                }
+                ui.separator();
                 let title = format!(
                     "{} — {}{}",
                     if self.song.artist.is_empty() { t("Sin artista") } else { &self.song.artist },
@@ -592,9 +601,12 @@ impl App {
                     self.player.stop();
                 }
                 self.loop_button(ui);
-                self.speed_box(ui);
-                self.metronome_button(ui);
-                self.follow_button(ui);
+                // the simple mode keeps only what is needed to listen and look
+                if !self.simple {
+                    self.speed_box(ui);
+                    self.metronome_button(ui);
+                    self.follow_button(ui);
+                }
                 let pos = self.player.position();
                 keep_together(ui, 240.0);
                 ui.label(RichText::new(format!("{} / {}", fmt_time(pos), fmt_time(self.duration()))).monospace().size(15.0));
@@ -604,7 +616,9 @@ impl App {
                 ui.separator();
                 self.mix_bar(ui);
                 ui.separator();
-                self.mic_bar(ui);
+                if !self.simple {
+                    self.mic_bar(ui);
+                }
                 if ui.button(t("⛶ Vista previa")).on_hover_text(t("Karaoke a pantalla completa, como en UltraStar (Esc para salir)")).clicked() {
                     let ctx = ui.ctx().clone();
                     self.enter_preview(&ctx);
@@ -679,6 +693,7 @@ impl App {
                         self.save_config();
                     }
                 });
+                self.yt_offer_button(ui);
                 match &self.audio {
                     Some(a) => {
                         ui.label(RichText::new(a.file_name()).strong());
@@ -808,15 +823,17 @@ impl App {
                     {
                         self.requantize();
                     }
-                    if ui
-                        .button(t("🎹 Importar MIDI…"))
-                        .on_hover_text(t("¿Tienes la melodía en MIDI? Impórtala y parte de ella en lugar de detectar las notas"))
-                        .clicked()
+                    if !self.simple
+                        && ui
+                            .button(t("🎹 Importar MIDI…"))
+                            .on_hover_text(t("¿Tienes la melodía en MIDI? Impórtala y parte de ella en lugar de detectar las notas"))
+                            .clicked()
                     {
                         self.open_midi_dialog();
                     }
                 });
                 if !self.song.notes.is_empty()
+                    && !self.simple
                     && ui
                         .checkbox(&mut self.keep_grid, tf("Mantener el BPM ({}) y el GAP de la canción", &[format!("{:.2}", self.song.bpm)]))
                         .on_hover_text(t("Al analizar, las notas nuevas se colocan en la rejilla de la canción que ya tienes, con la misma resolución, en vez de cambiar el BPM por el que detecte el análisis. Si solo quieres corregir tonos sin tocar los tiempos, usa «Recalcular solo los tonos»."))
@@ -857,14 +874,16 @@ impl App {
                     {
                         self.repitch(false);
                     }
-                    if ui
+                    if !self.simple
+                        && ui
                         .add_enabled(!self.song.notes.is_empty(), egui::Button::new(t("🔧 Limpiar notas…")))
                         .on_hover_text(t("Quita notas fantasma, corrige saltos de octava y une cantos alargados partidos en varias notas"))
                         .clicked()
                     {
                         self.cleanup.show = true;
                     }
-                    if ui
+                    if !self.simple
+                        && ui
                         .add_enabled(!self.song.notes.is_empty() && !self.busy(), egui::Button::new(t("🔇 Borrar las notas sin voz")))
                         .on_hover_text(t("Las notas donde la voz no canta (en rojo en el mapa) suelen ser falsos positivos: se borran y su sílaba pasa a la nota siguiente de su frase"))
                         .clicked()
@@ -890,7 +909,7 @@ impl App {
                 });
             });
             if self.simple {
-                ui.label(RichText::new(t("El tempo, el GAP y los ajustes de detección están en el modo Avanzado (arriba).")).small().color(dim));
+                ui.label(RichText::new(t("Modo sencillo: el tempo, el GAP, los ajustes de detección y las demás herramientas están en el modo Avanzado (botón «Avanzado» de la barra de arriba).")).small().color(dim));
                 return;
             }
             card(ui, t("⏱ Tempo y GAP"), Some(t("En UltraStar un pulso dura 15/BPM segundos; el GAP es el momento del audio donde cae el pulso 0.")), dim, |ui| {
@@ -1102,10 +1121,10 @@ impl App {
             card(ui, t("📝 Texto de la letra"), None, dim, |ui| {
                 // how to write it: every sign the box understands, with an example
                 egui::CollapsingHeader::new(RichText::new(t("Cómo se escribe")).small().strong()).id_salt("lyrics_syntax").default_open(true).show(ui, |ui| {
-                    egui::Grid::new("lyrics_syntax_grid").num_columns(2).spacing([10.0, 2.0]).show(ui, |ui| {
+                    egui::Grid::new("lyrics_syntax_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                         let rows: [(&str, &str); 6] = [
-                            ("La no-che", t("Cada línea es una frase: lo que sale junto en la pantalla del juego")),
-                            ("can-ción", t("El guion separa sílabas: cada sílaba va en una nota")),
+                            ("La no-che\nnos cu-bri-rá", t("Cada línea es una frase: lo que sale junto en la pantalla del juego (aquí, 2 frases)")),
+                            ("can-ción\ncan·ción", t("El guion «-» o el punto «·» separan sílabas: cada sílaba va en una nota (can-ción = 2 notas; «La no-che» = 3)")),
                             ("de_a", t("El guion bajo junta palabras en una sola nota (sinalefa); se canta «de a»")),
                             ("vo-lar ~ ~", t("Cada ~ es una nota más para la sílaba de antes (un «laaa» con varios tonos)")),
                             ("tiem-po_a ~", t("Se pueden mezclar: «tiem», «po a» y una nota más para «po a»")),
@@ -1113,7 +1132,12 @@ impl App {
                         ];
                         for (ex, what) in rows {
                             ui.label(RichText::new(ex).monospace().small().color(self.th.accent));
-                            ui.label(RichText::new(what).small().color(dim));
+                            // the explanation wraps to the width of the panel instead of being cut off
+                            let room = (ui.available_width() - 4.0).max(120.0);
+                            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                                ui.set_max_width(room);
+                                ui.add(egui::Label::new(RichText::new(what).small().color(dim)).wrap());
+                            });
                             ui.end_row();
                         }
                     });
@@ -1143,6 +1167,7 @@ impl App {
                 let notes = self.player_note_indices().len();
                 ui.colored_label(if syl == notes { RAP } else { crate::theme::warn() }, tf("{} sílabas · {} notas", &[(syl).to_string(), (notes).to_string()]));
                 self.glued_words_ui(ui);
+                self.romanize_ui(ui);
                 ui.horizontal(|ui| {
                     ui.label(t("Sílabas en"));
                     let name = |l: SyllableLang| match l {
@@ -1401,6 +1426,9 @@ impl App {
                             self.dirty = true;
                         }
                         ui.end_row();
+                        ui.label("");
+                        self.auto_video_gap_button(ui);
+                        ui.end_row();
                     }
                 });
             });
@@ -1635,6 +1663,9 @@ impl App {
                 self.tips_panel(ui);
                 if !self.simple {
                     self.phrase_review_panel(ui);
+                }
+                if self.simple {
+                    return;
                 }
                 ui.separator();
                 ui.heading(t("Resumen"));
@@ -2035,6 +2066,8 @@ impl App {
                     (t("Clic / Ctrl+clic o Mayús+clic"), t("Seleccionar / añadir a la selección")),
                     (t("Arrastrar nota"), t("Mover (tiempo y tono)")),
                     (t("Mayús + arrastrar"), t("Mover en línea recta (solo tiempo o solo tono)")),
+                    (t("Alt + arrastrar en un hueco"), t("Mover todas las notas desde ahí hasta el final (abrir o cerrar un hueco)")),
+                    (t("Alt + Mayús + arrastrar"), t("Mover toda la canción (cambia el GAP)")),
                     (t("Arrastrar borde"), t("Cambiar duración")),
                     (t("Doble clic"), t("Crear nota")),
                     (t("Clic derecho"), t("Menú de la nota")),

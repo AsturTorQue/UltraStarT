@@ -391,7 +391,7 @@ impl App {
         if self.video_src.is_none() || self.in_game() || !self.look.video {
             return;
         }
-        let r = Rect::from_center_size(Pos2::new(full.center().x, full.max.y - 62.0), Vec2::new(560.0, 34.0));
+        let r = Rect::from_center_size(Pos2::new(full.center().x, full.max.y - 62.0), Vec2::new(680.0, 34.0));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)));
         egui::Frame::new().fill(Color32::from_black_alpha(160)).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 4)).show(&mut child, |ui| {
             if tools::find_ffmpeg().is_none() {
@@ -411,6 +411,7 @@ impl App {
                 self.dirty = true;
             }
             ui.label(RichText::new(t("teclas , y .")).color(Color32::from_gray(170)));
+            self.auto_video_gap_button(ui);
         });
         self.song.video_gap = (self.song.video_gap * 1000.0).round() / 1000.0;
     }
