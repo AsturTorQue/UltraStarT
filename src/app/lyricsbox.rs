@@ -49,6 +49,13 @@ pub(crate) fn lyric_spans(text: &str) -> Vec<(Range<usize>, Vec<Range<usize>>)> 
 }
 
 impl App {
+    /// The phrases of the notes that have a line in the lyrics box: a phrase made only of «~»
+    /// (notes holding the syllable before, or left over at the end without lyrics) writes no
+    /// line, so it is left out when lines and phrases are matched.
+    pub(super) fn lyric_phrases(&self) -> Vec<Vec<usize>> {
+        self.song.lines(self.active_player).into_iter().filter(|l| l.iter().any(|&i| !self.song.notes[i].is_hold())).collect()
+    }
+
     /// The note you are at: while playing, the last one that has started; else the selected one
     /// or the one at the play line.
     fn note_here(&self) -> Option<usize> {
@@ -63,12 +70,12 @@ impl App {
     }
 
     /// The phrase and syllable of the lyrics text that belong to the note you are at.
-    fn lyric_here(&self) -> Option<(usize, Option<usize>)> {
+    pub(super) fn lyric_here(&self) -> Option<(usize, Option<usize>)> {
         let i = self.note_here()?;
         let lines = song::syllables_from_hyphenated(&self.lyrics);
-        let note_lines = self.song.lines(self.active_player);
-        let (pi, j) = note_lines.iter().enumerate().find_map(|(pi, l)| l.iter().position(|&x| x == i).map(|j| (pi, j)))?;
-        if note_lines.len() == lines.len() {
+        let note_lines = self.lyric_phrases();
+        let found = note_lines.iter().enumerate().find_map(|(pi, l)| l.iter().position(|&x| x == i).map(|j| (pi, j)));
+        if let (Some((pi, j)), true) = (found, note_lines.len() == lines.len()) {
             // phrase by phrase, as the lyrics were placed; «~» notes have no syllable of their own
             // in the box (they hold the one before) unless the line writes them
             let l = &note_lines[pi];
@@ -82,8 +89,12 @@ impl App {
             };
             return Some((pi, k.filter(|&k| k < lines[pi].len())));
         }
-        // else in order: the k-th note has the k-th syllable
-        let k = self.player_note_indices().iter().position(|&x| x == i)?;
+        // else in order: the k-th note with its own syllable has the k-th syllable (a «~» note
+        // is still on the syllable before)
+        let idx = self.player_note_indices();
+        let at = idx.iter().position(|&x| x == i)?;
+        let own = idx[..=at].iter().filter(|&&x| !self.song.notes[x].is_hold()).count();
+        let k = own.checked_sub(1)?;
         let mut left = k;
         for (li, l) in lines.iter().enumerate() {
             if left < l.len() {
@@ -228,13 +239,13 @@ impl App {
         // in order over the whole song (the phrases follow the lines of the box): one place
         // per note, or one per note with its own syllable keeping the «~»; line by line only
         // when every line fits its phrase as it is
-        if self.assign_box_exact() || self.assign_keeping_holds() {
-        } else if self.lines_fit_phrases() {
+        if self.lines_fit_phrases() {
             for li in 0..boxed.len() {
                 self.lyrics_live_line = Some(li);
                 self.apply_lyric_line(li, false);
             }
             self.lyrics_live_line = None;
+        } else if self.assign_box_exact() || self.assign_keeping_holds() {
         } else {
             // it can't be done without guessing: the notes stay as they were
             let (lines, phrases) = self.lyric_lines_match();
@@ -263,9 +274,9 @@ impl App {
 
     /// Every line of the box fits its phrase as it is: as many places as notes, or (without «~»
     /// written) as many syllables as notes with their own syllable.
-    fn lines_fit_phrases(&self) -> bool {
+    pub(super) fn lines_fit_phrases(&self) -> bool {
         let lines = song::syllables_from_hyphenated(&self.lyrics);
-        let note_lines = self.song.lines(self.active_player);
+        let note_lines = self.lyric_phrases();
         lines.len() == note_lines.len()
             && lines.iter().zip(&note_lines).all(|(sl, nl)| {
                 let slots = nl.iter().filter(|&&i| !self.song.notes[i].is_hold()).count();
@@ -297,6 +308,18 @@ impl App {
         if slots.is_empty() || flat.len() != slots.len() {
             return false;
         }
+        // phrases with only «~» notes (no line in the box): where they start and end
+        let mut hold_only = vec![];
+        let mut start = 0;
+        for (p, &i) in idx.iter().enumerate() {
+            let end = self.song.notes[i].line_break_after || p + 1 == idx.len();
+            if end {
+                if idx[start..=p].iter().all(|&x| self.song.notes[x].is_hold()) {
+                    hold_only.push((start, p));
+                }
+                start = p + 1;
+            }
+        }
         for &i in &idx {
             self.song.notes[i].line_break_after = false;
         }
@@ -310,20 +333,26 @@ impl App {
                 }
             }
         }
+        for (a, b) in hold_only {
+            if a > 0 {
+                self.song.notes[idx[a - 1]].line_break_after = true;
+            }
+            self.song.notes[idx[b]].line_break_after = b + 1 < idx.len();
+        }
         self.status = tf("Letra puesta: {} sílabas en sus notas; las notas «~» siguen alargando la sílaba de antes", &[flat.len().to_string()]);
         true
     }
 
     /// Whether the lines of the box are the phrases of the notes (then a line edited goes to its phrase).
     pub(super) fn lyric_lines_match(&self) -> (usize, usize) {
-        (song::syllables_from_hyphenated(&self.lyrics).len(), self.song.lines(self.active_player).len())
+        (song::syllables_from_hyphenated(&self.lyrics).len(), self.lyric_phrases().len())
     }
 
     /// Put line `li` of the box on its phrase: one syllable per note, «~» on the notes left over,
     /// the syllables left over on the last note. Only when the box has as many lines as phrases.
     pub(super) fn apply_lyric_line(&mut self, li: usize, live: bool) {
         let lines = song::syllables_from_hyphenated(&self.lyrics);
-        let note_lines = self.song.lines(self.active_player);
+        let note_lines = self.lyric_phrases();
         if lines.len() != note_lines.len() {
             return;
         }

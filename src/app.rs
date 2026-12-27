@@ -1548,9 +1548,17 @@ impl App {
             return;
         }
         let flat = self.tap_syllables();
-        let note_lines = self.song.lines(self.active_player);
+        let note_lines = self.lyric_phrases();
         let mut msg;
-        if self.assign_box_exact() || self.assign_keeping_holds() {
+        if self.lines_fit_phrases() {
+            // one line per phrase, and each fits: the phrases stay as they are
+            for li in 0..lines.len() {
+                self.lyrics_live_line = Some(li);
+                self.apply_lyric_line(li, false);
+            }
+            self.lyrics_live_line = None;
+            msg = tf("Letra asignada frase por frase ({} frases)", &[(lines.len()).to_string()]);
+        } else if self.assign_box_exact() || self.assign_keeping_holds() {
             // in order: one place per note, or the «~» notes keep holding their syllable
             msg = self.status.clone();
         } else if note_lines.len() == lines.len() && note_lines.iter().zip(&lines).all(|(a, b)| a.len() >= b.len()) {
