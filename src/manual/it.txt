@@ -68,6 +68,7 @@ Ogni canzone ha la sua cartella dentro la libreria (di default «UltraStar Cread
 Il rilevamento funziona molto meglio con la sola voce, senza strumenti.
 - Isola voce — Veloce (integrato): pochi secondi, nulla da installare.
 - Isola voce — IA (Demucs): qualità molto migliore. Si installa una volta da Strumenti.
+- 👻 Strumenti fantasma (in «Isola la voce»): separa la canzone in voce, basso, chitarra, piano, batteria e resto, e disegna il tono di ognuno nella mappa con una linea tenue del suo colore. Serve a vedere se parte della voce (cori, una seconda voce) è finita in uno strumento; in quel caso «🎤 Usa come voce» fa di quella traccia la voce isolata. Non cambia nulla della canzone.
 - Carica traccia vocale: se hai già la voce isolata da un altro programma.
 
 ## Cori e voci di sottofondo
@@ -120,6 +121,7 @@ Premi «🔍 Analizza audio». Vengono rilevati tempo (BPM), inizio (GAP), tonal
 - Trascinare una sillaba: trascina il testo sopra una nota (o la nota con Alt) su un'altra nota; se quella ha già una sillaba, si scambiano.
 - 🔎 Revisione rapida (Modifica → Revisione rapida, o il tasto J nell'editor): salta al punto dubbio successivo (nota senza voce, nota fantasma, note sovrapposte, canto spezzato, ottava o tono diverso…), lo mostra e puoi ascoltarlo con E o B. H applica la correzione proposta, U lo segna come giusto e Maiusc+J torna al precedente. Nel pannello della nota, «💡 Trucchi per correggere» riassume le scorciatoie più utili.
 - Copiare e incollare note: selezionale e premi Ctrl+C (Ctrl+X per tagliare); fai clic dove vuoi metterle e premi Ctrl+V (le note di quel tratto vengono sostituite). Ctrl+Maiusc+V incolla solo la melodia (i toni, in ordine) sulle note selezionate, senza cambiare tempi né testo: utile per un ritornello che si ripete. Ctrl+F cerca e sostituisce nel testo, anche se la parola è divisa in più note. In Modifica puoi anche separare un duetto in due canzoni o aggiungere un altro .txt come cantante 2.
+- 🔁 Clona un blocco (Modifica, clic destro sulla mappa, o «Clona queste righe altrove…» sotto il riquadro del testo): prende un ritornello già sistemato, segnando le sue note nella mappa o le sue righe nel riquadro, e lo copia con note, toni, testo e fini di frase sopra un altro punto dove si ripete. Trova da solo i punti con lo stesso testo, o ne scegli uno a mano. Ogni frase copiata inizia dove iniziava la sua; quelle che non ci stanno restano com'erano e ti dice quali. Ctrl+Z annulla. Puoi anche metterlo con «📍 Clona dalla linea di riproduzione»: il blocco intero va da dove hai la linea nella mappa, anche se lì non ci sono ancora note; ciò che c'era in quel tratto viene sostituito.
 - Durante la riproduzione, accanto al cursore compare la nota scritta rispetto a ciò che canta la voce in quel momento, verde se corrisponde.
 
 # Passo 3: Testo
@@ -129,6 +131,8 @@ Premi «🔍 Analizza audio». Vengono rilevati tempo (BPM), inizio (GAP), tonal
 - Testi in giapponese o coreano: compare «🔤 Testo in giapponese o coreano» con pulsanti per passare il testo o le note in lettere latine (romaji, romanizzazione), già divise in sillabe. Per i kanji si installa da lì un piccolo dizionario. Controlla il risultato: un computer non sempre legge bene il giapponese.
 - Sinalefe (due parole cantate su una sola nota): uniscile con un trattino basso, «che_io» o «tem-po_a-mi-co». La nota dice «che io», ed è così che la mostra il gioco.
 - «Metti il testo sulle note» distribuisce le sillabe in ordine.
+- Puoi scrivere il testo nella casella mentre sistemi la mappa: ogni riga che corrisponde alla sua frase (tante sillabe quante note) passa da sola sulle note; quelle che non corrispondono ancora aspettano nella casella senza toccare altro. La casella viene conservata con la canzone, quindi c'è ancora quando chiudi e riapri. Le righe che non hai toccato si aggiornano da sole se cambi la mappa.
+- Le righe che non corrispondono sono segnate nella casella ed elencate sotto, con pulsanti per sistemare ognuna: «➡ Usa N note in più» (per esempio, se scrivi «vo-lar ~ ~ ~» perché delle note «~» sono diventate sillabe della riga seguente: la riga prende quelle note e tutto il testo dopo si sposta), «⬅ Cedi N note», «Metti solo sulla sua frase» e «📍 Vedi nella mappa». Ogni pulsante cambia solo ciò che dice e Ctrl+Z annulla.
 - Riconosci il testo (Whisper): scrive il testo dalla voce, con il momento di ogni parola. Poi «Posiziona il testo per tempi».
 - Modalità tocco: mentre suona la canzone, tieni premuto il tasto T durante ogni sillaba.
 - Una nota con «~» continua la sillaba precedente.

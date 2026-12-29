@@ -68,6 +68,7 @@ Jedes Lied hat einen eigenen Ordner in der Bibliothek (standardmäßig «UltraSt
 Die Erkennung klappt viel besser mit der Stimme allein, ohne Instrumente.
 - Stimme isolieren — Schnell (eingebaut): dauert Sekunden, nichts zu installieren.
 - Stimme isolieren — KI (Demucs): viel bessere Qualität. Einmal über Werkzeuge installieren.
+- 👻 Geister-Instrumente (in «Stimme isolieren»): trennt das Lied in Stimme, Bass, Gitarre, Klavier, Schlagzeug und Rest und zeichnet die Tonhöhe jedes Teils als zarte Linie in seiner Farbe in die Karte. So siehst du, ob ein Teil der Stimme (Chor, zweite Stimme) in einem Instrument gelandet ist; dann macht «🎤 Als Stimme nutzen» diese Spur zur isolierten Stimme. Am Lied ändert sich nichts.
 - Gesangsspur laden: falls du die Stimme schon aus einem anderen Programm hast.
 
 ## Chöre und Hintergrundstimmen
@@ -120,6 +121,7 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 - Silbe ziehen: Ziehe den Text über einer Note (oder die Note mit Alt) auf eine andere Note; hat diese schon eine Silbe, werden sie getauscht.
 - 🔎 Schnellprüfung (Bearbeiten → Schnellprüfung oder Taste J im Editor): springt zur nächsten fraglichen Stelle (Note ohne Stimme, Geisternote, überlappende Noten, geteilter Ton, andere Oktave oder Tonhöhe…), zeigt sie und du kannst sie mit E oder B anhören. H wendet die vorgeschlagene Korrektur an, U markiert sie als gut, Umschalt+J geht zurück. Im Notenbereich fasst „💡 Tipps zum Korrigieren“ die nützlichsten Tasten zusammen.
 - Noten kopieren und einfügen: Markiere sie und drücke Strg+C (Strg+X zum Ausschneiden); klicke, wo sie hin sollen, und drücke Strg+V (Noten in diesem Abschnitt werden ersetzt). Strg+Umschalt+V fügt nur die Melodie (die Tonhöhen der Reihe nach) in die markierten Noten ein, ohne Zeiten oder Text zu ändern: praktisch für einen sich wiederholenden Refrain. Strg+F sucht und ersetzt im Text, auch wenn ein Wort über mehrere Noten verteilt ist. Unter Bearbeiten kannst du auch ein Duett in zwei Lieder aufteilen oder eine andere .txt als Sänger 2 hinzufügen.
+- 🔁 Einen Block klonen (Bearbeiten, Rechtsklick in der Karte oder «Diese Zeilen woanders hin klonen…» unter dem Textfeld): nimmt einen bereits angepassten Refrain – seine Noten in der Karte oder seine Zeilen im Feld markiert – und kopiert ihn mit Noten, Tonhöhen, Text und Phrasenenden über eine andere Stelle, an der er sich wiederholt. Stellen mit demselben Text findet es selbst, oder du wählst eine von Hand. Jede kopierte Phrase beginnt dort, wo ihre eigene begann; die nicht passen, bleiben wie sie waren, und es sagt dir welche. Strg+Z macht es rückgängig. Du kannst ihn auch mit «📍 Ab der Wiedergabelinie klonen» setzen: der ganze Block beginnt dort, wo die Linie in der Karte steht, auch wenn dort noch keine Noten sind; was in diesem Abschnitt war, wird ersetzt.
 - Beim Abspielen steht neben dem Cursor die geschriebene Note gegenüber dem, was die Stimme gerade singt, grün wenn es passt.
 
 # Schritt 3: Text
@@ -129,6 +131,8 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 - Songtexte auf Japanisch oder Koreanisch: «🔤 Songtext auf Japanisch oder Koreanisch» erscheint, mit Knöpfen, um den Text oder die Noten in lateinische Buchstaben umzuwandeln (Romaji, Romanisierung), schon in Silben geteilt. Für Kanji wird dort ein kleines Wörterbuch installiert. Prüfe das Ergebnis: Ein Computer liest Japanisch nicht immer gut.
 - Zwei Wörter auf einer Note (Synaloephe): mit einem Unterstrich verbinden, «und_ich» oder «sa-ge_es». Die Note sagt «und ich», und so zeigt es das Spiel.
 - «Text auf die Noten legen» verteilt die Silben der Reihe nach.
+- Du kannst den Text im Feld schreiben, während du die Karte anpasst: Jede Zeile, die zu ihrer Phrase passt (so viele Silben wie Noten), kommt von selbst auf ihre Noten; die noch nicht passenden warten im Feld, ohne sonst etwas zu ändern. Das Feld wird mit dem Song aufbewahrt und ist nach dem Schließen und erneuten Öffnen noch da. Zeilen, die du nicht angefasst hast, passen sich von selbst an, wenn du die Karte änderst.
+- Zeilen, die nicht passen, werden im Feld markiert und darunter aufgelistet, mit Knöpfen, um jede zu korrigieren: «➡ N Noten mehr nutzen» (zum Beispiel, wenn du «vo-lar ~ ~ ~» schreibst, weil «~»-Noten zu Silben der nächsten Zeile wurden: die Zeile nimmt diese Noten und der ganze Text danach rückt weiter), «⬅ N Noten abgeben», «Nur auf ihre Phrase setzen» und «📍 In der Karte zeigen». Jeder Knopf ändert nur, was er sagt, und Strg+Z macht es rückgängig.
 - Text erkennen (Whisper): schreibt den Text aus der Stimme, mit dem Zeitpunkt jedes Wortes. Dann «Text nach Zeit platzieren».
 - Klopfmodus: Während das Lied läuft, halte die Taste T bei jeder Silbe gedrückt.
 - Eine Note mit «~» setzt die vorherige Silbe fort.

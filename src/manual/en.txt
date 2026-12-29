@@ -69,6 +69,7 @@ Each song lives in its own folder inside the library (by default «UltraStar Cre
 Detection works much better with the voice alone, without instruments.
 - Isolate voice — Fast (built-in): takes seconds and needs nothing installed. Good when the voice is in the centre.
 - Isolate voice — AI (Demucs): much better quality. Installed once from Tools.
+- 👻 Ghost instruments (in «Isolate the voice»): splits the song into voice, bass, guitar, piano, drums and the rest, and draws the tone of each one on the map with a faint line in its colour. It shows whether part of the voice (backing vocals, a second voice) went into an instrument; if so, «🎤 Use as voice» turns that track into the isolated voice. It changes nothing in the song.
 - Load vocal track: if you already have the isolated voice from another program, load it.
 - You can save the voice and the instrumental (useful for karaoke tracks or «#VOCALS» / «#INSTRUMENTAL»).
 
@@ -124,12 +125,15 @@ This is the most important part. There are many helpers:
 - Drag a syllable: drag the text above a note (or the note with Alt) onto another note; if that one already has a syllable, they swap.
 - 🔎 Quick review (Edit → Quick review, or the J key in the editor): jumps to the next doubtful spot (note without voice, ghost note, overlapping notes, split long note, different octave or pitch…), shows it and lets you listen with E or B. H applies the suggested fix, U marks it as fine and Shift+J goes back. In the note panel, «💡 Tips for fixing» sums up the most useful shortcuts.
 - Copy and paste notes: select them and press Ctrl+C (Ctrl+X to cut); click where you want them and press Ctrl+V (the notes in that stretch are replaced). Ctrl+Shift+V pastes only the melody (the pitches, in order) on the selected notes, without changing their times or lyrics: handy for a chorus that repeats. Ctrl+F finds and replaces in the lyrics, even when a word is split over several notes. In Edit you can also split a duet into two songs or add another .txt as singer 2.
+- 🔁 Clone a block (Edit, right click on the map, or «Clone these lines…» under the lyrics box): takes a chorus already adjusted, marking its notes on the map or its lines in the box, and copies it with its notes, tones, lyrics and phrase ends over another place where it repeats. It finds the places with the same lyrics by itself, or you choose one by hand. Each copied phrase starts where its own phrase started; the ones that don't fit stay as they were and it tells you which. Ctrl+Z undoes it. You can also put it with «📍 Clone from the play line»: the whole block goes from where the line is on the map, even if there are no notes there yet; whatever was in that stretch is replaced.
 - While playing, next to the cursor you see «Note C5 · voice D5 (+2)»: the written note against what the voice sings at that moment, green when it matches.
 
 # Step 3: Lyrics
 - Paste the lyrics: one phrase per line.
 - «✂ Split syllables» splits them (sing-ing). Check the hyphens if needed.
 - Syllables can be separated with «-» or «·» (sing·ing); the Catalan «l·l» (col·lecció) is kept as one letter.
+- You can write the lyrics in the box while you adjust the map: each line that fits its phrase (as many syllables as notes) goes onto its notes by itself; the ones that don't fit yet wait in the box without touching anything else. The box is kept with the song, so it is still there when you close and open it again. The lines you haven't touched update by themselves if you change the map.
+- The lines that don't fit are marked in the box and listed below it, with buttons to fix each one: «➡ Use N more notes» (for example, if you write «vo-lar ~ ~ ~» because some «~» notes became syllables of the next line: the line takes those notes and all the lyrics after it move along), «⬅ Give up N notes», «Put only on its phrase» and «📍 Show in the map». Each button changes only what it says and Ctrl+Z undoes it.
 - Lyrics in Japanese or Korean: «🔤 Lyrics in Japanese or Korean» appears, with buttons to turn the lyrics or the notes into Latin letters (romaji, romanization), already split into syllables. For kanji, a small dictionary is installed from right there. Check the result: a computer doesn't always read Japanese well.
 - Two words sung on one note (a synalepha): join them with an underscore, «the_end» or «gon-na_eat». The note says «the end», and that's how the game shows it.
 - «Put lyrics on notes» spreads the syllables over the notes, in order.

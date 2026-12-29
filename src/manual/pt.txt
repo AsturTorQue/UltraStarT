@@ -69,6 +69,7 @@ Cada música fica na sua própria pasta dentro da biblioteca (por defeito «Ultr
 A deteção funciona muito melhor só com a voz, sem instrumentos.
 - Isolar voz — Rápido (integrado): demora segundos e não precisa de instalar nada.
 - Isolar voz — IA (Demucs): muito mais qualidade. Instala-se uma vez a partir de Ferramentas.
+- 👻 Instrumentos fantasma (em «Isolar a voz»): separa a música em voz, baixo, guitarra, piano, bateria e resto, e pinta o tom de cada um no mapa com uma linha ténue da sua cor. Serve para ver se parte da voz (coros, uma segunda voz) foi para um instrumento; se for o caso, «🎤 Usar como voz» transforma essa pista na voz isolada. Não muda nada na música.
 - Carregar pista de voz: se já tem a voz isolada de outro programa, carregue-a.
 - Pode guardar a voz e o instrumental.
 
@@ -122,12 +123,15 @@ Clique em «🔍 Analisar áudio». São detetados o tempo (BPM), o início (GAP
 - Arrastar uma sílaba: arraste o texto por cima de uma nota (ou a nota com Alt) para outra nota; se essa já tiver sílaba, trocam-se.
 - 🔎 Revisão rápida (Editar → Revisão rápida, ou a tecla J no editor): salta para o sítio duvidoso seguinte (nota sem voz, nota fantasma, notas sobrepostas, canto partido, oitava ou tom diferente…), mostra-o e pode ouvi-lo com E ou B. H aplica a correção proposta, U marca-o como certo e Shift+J volta ao anterior. No painel da nota, «💡 Truques para corrigir» resume os atalhos mais úteis.
 - Copiar e colar notas: selecione-as e carregue em Ctrl+C (Ctrl+X para cortar); clique onde as quer pôr e carregue em Ctrl+V (as notas desse troço são substituídas). Ctrl+Shift+V cola só a melodia (os tons, por ordem) nas notas marcadas, sem mudar os tempos nem a letra: útil para um refrão que se repete. Ctrl+F procura e substitui na letra, mesmo com a palavra dividida em várias notas. Em Editar também pode separar um dueto em duas músicas ou adicionar outro .txt como cantor 2.
+- 🔁 Clonar um bloco (Editar, clique direito no mapa, ou «Clonar estas linhas…» por baixo da caixa da letra): pega num refrão já ajustado, marcando as notas no mapa ou as linhas na caixa, e copia-o com as notas, tons, letra e fins de frase por cima de outro sítio onde se repete. Procura sozinho os sítios com a mesma letra, ou escolhe um à mão. Cada frase copiada começa onde começava a sua; as que não cabem ficam como estavam e diz quais. Ctrl+Z desfaz. Também o pode colocar com «📍 Clonar a partir da linha de reprodução»: o bloco inteiro vai a partir de onde tiver a linha no mapa, mesmo que ainda não haja notas; o que houver nesse trecho é substituído.
 - Durante a reprodução, junto ao cursor aparece a nota escrita frente ao que a voz canta nesse momento, a verde se coincide.
 
 # Passo 3: Letra
 - Cole a letra: uma frase por linha.
 - «✂ Separar sílabas» divide-a. Reveja os hífenes se for preciso.
 - As sílabas podem separar-se com «-» ou com «·» (can·ção); o «l·l» do catalão (col·lecció) mantém-se como uma letra.
+- Pode ir escrevendo a letra na caixa enquanto ajusta o mapa: cada linha que coincide com a sua frase (tantas sílabas como notas) passa sozinha para as notas; as que ainda não coincidem esperam na caixa sem mexer em mais nada. A caixa é guardada com a música, por isso ao fechar e voltar a abrir continua lá. As linhas que não tocou atualizam-se sozinhas se mudar o mapa.
+- As linhas que não coincidem aparecem marcadas na caixa e numa lista por baixo, com botões para corrigir cada uma: «➡ Usar mais N notas» (por exemplo, se escrever «vo-lar ~ ~ ~» porque umas notas «~» se tornaram sílabas da linha seguinte: a linha fica com essas notas e toda a letra seguinte avança), «⬅ Largar N notas», «Colocar só na sua frase» e «📍 Ver no mapa». Cada botão muda só o que diz e Ctrl+Z desfaz.
 - Letras em japonês ou coreano: aparece «🔤 Letra em japonês ou coreano» com botões para passar a letra ou as notas para letras latinas (romaji, romanização), já separadas por sílabas. Para os kanji instala-se um dicionário pequeno ali mesmo. Verifique o resultado: um computador nem sempre lê bem o japonês.
 - Sinalefa (duas palavras cantadas numa só nota): una-as com um sublinhado, «de_a» ou «tem-po_a-trás». Na nota fica «de a» e é assim que se vê no jogo.
 - «Pôr a letra nas notas» distribui as sílabas pelas notas, por ordem.

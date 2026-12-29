@@ -169,7 +169,7 @@ impl App {
     }
 
     /// The beat where the play line is.
-    fn play_beat(&self) -> i32 {
+    pub(super) fn play_beat(&self) -> i32 {
         self.song.sec_to_beat(self.player.position()).round() as i32
     }
 
@@ -497,6 +497,10 @@ impl App {
         if ui.add_enabled(has, egui::Button::new(t("🎵 Pegar solo la melodía  (Ctrl+Mayús+V)"))).on_hover_text(t("Pone los tonos de las notas copiadas, en orden, en las notas marcadas; sus tiempos y su letra no cambian. Útil para un estribillo que se repite")).clicked() {
             ui.close_menu();
             self.paste_melody(None);
+        }
+        if ui.add_enabled(!self.song.notes.is_empty(), egui::Button::new(t("🔁 Clonar un bloque (estribillo…)…"))).on_hover_text(t("Copia un trozo ya ajustado, con sus notas y su letra, encima de otro sitio donde se repite")).clicked() {
+            ui.close_menu();
+            self.open_clone();
         }
         if ui.add_enabled(!self.song.notes.is_empty(), egui::Button::new(t("🔎 Buscar y reemplazar en la letra…  (Ctrl+F)"))).clicked() {
             ui.close_menu();

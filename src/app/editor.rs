@@ -265,6 +265,39 @@ impl App {
             rp.extend(shapes);
         }
 
+        // ---- instruments («fantasma»): the tone of each separated instrument, faint
+        if let Some(g) = self.inst_ghosts_here().filter(|g| g.show) {
+            let t0 = self.song.beat_to_sec(vis_b0);
+            let t1 = self.song.beat_to_sec(vis_b1);
+            let px_per_frame = analysis::HOP_S as f32 / self.song.beat_secs() as f32 * v.px_per_beat;
+            let stride = ((1.0 / px_per_frame.max(1e-3)) as usize).max(1);
+            let mut shapes = vec![];
+            for tr in g.tracks.iter().filter(|t| t.visible) {
+                let track = &tr.track;
+                let col = insttracks::color_of(&tr.name).gamma_multiply(g.opacity);
+                let f0 = (((t0 - analysis::FRAME_OFFSET_S) / analysis::HOP_S).max(0.0)) as usize;
+                let f1 = ((((t1 - analysis::FRAME_OFFSET_S) / analysis::HOP_S).max(0.0)) as usize + 1).min(track.midi.len());
+                let mut prev: Option<Pos2> = None;
+                let mut f = f0;
+                while f < f1 {
+                    let m = track.midi[f];
+                    if m.is_nan() {
+                        prev = None;
+                    } else {
+                        let p = Pos2::new(bx(self.song.sec_to_beat(analysis::frame_time(f))), my(m));
+                        if let Some(q) = prev {
+                            if (q.y - p.y).abs() < v.px_per_semi * 3.0 {
+                                shapes.push(egui::Shape::line_segment([q, p], Stroke::new(1.5_f32, col)));
+                            }
+                        }
+                        prev = Some(p);
+                    }
+                    f += stride;
+                }
+            }
+            rp.extend(shapes);
+        }
+
         // ---- ghost: another .txt to compare with, under the real notes
         if let Some(g) = self.ghost.as_ref().filter(|g| g.visible) {
             let a = g.opacity;
@@ -933,6 +966,10 @@ impl App {
                 }
                 if ui.button(t("Tono desde el audio")).clicked() {
                     self.repitch(true);
+                    ui.close_menu();
+                }
+                if ui.button(t("🔁 Clonar este bloque en otro sitio…")).on_hover_text(t("Las frases de las notas marcadas, con su letra, se copian encima de otro sitio donde se repiten")).clicked() {
+                    self.open_clone();
                     ui.close_menu();
                 }
                 if self.selected.iter().any(|i| doubts.contains(i)) && ui.button(t("✔ Está bien así")).on_hover_text(t("Quita la marca naranja de esta nota (se guarda con la canción)")).clicked() {

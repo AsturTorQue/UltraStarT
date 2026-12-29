@@ -756,6 +756,56 @@ pub fn hyphenate_text(text: &str, lang: SyllableLang) -> String {
         .join("\n")
 }
 
+/// Sinalefa: a word ending in a vowel and the next one starting with a vowel (or a silent «h»
+/// before one) are sung on one note, so they are joined with «_»: «vuel-ve a» → «vuel-ve_a»,
+/// «tiem-po a-rras-tró» → «tiem-po_a-rras-tró», «la ho-ra» → «la_ho-ra». Not across
+/// punctuation, nor when the «h», «i» or «u» sound like a consonant («de hie-lo», «hoy es»), nor
+/// onto a syllable that is already a sinalefa.
+pub fn join_sinalefas(text: &str) -> String {
+    const V: &str = "aeiouáéíóúüAEIOUÁÉÍÓÚÜ";
+    let is_v = |c: char| V.contains(c);
+    let ends_in_vowel = |w: &str| {
+        let last_syl = w.rsplit(['-', '·']).next().unwrap_or(w);
+        if last_syl.contains('_') || w.contains('~') {
+            return false;
+        }
+        w.eq_ignore_ascii_case("y") || w.chars().last().is_some_and(is_v)
+    };
+    let starts_with_vowel = |w: &str| {
+        if w.contains('~') {
+            return false;
+        }
+        let c: Vec<char> = w.chars().take(3).collect();
+        let lower: Vec<char> = c.iter().flat_map(|c| c.to_lowercase()).collect();
+        match lower.as_slice() {
+            ['y'] => true,
+            ['h', v, next, ..] if "iuíú".contains(*v) => !is_v(*next) && *next != '-',
+            ['h', v, ..] => is_v(*v),
+            [v, ..] => is_v(*v),
+            _ => false,
+        }
+    };
+    text.split('\n')
+        .map(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let mut out = String::new();
+            for (k, w) in words.iter().enumerate() {
+                if k > 0 {
+                    let prev = words[k - 1];
+                    out.push(if ends_in_vowel(prev) && starts_with_vowel(w) && !out.ends_with('_') { '_' } else { ' ' });
+                }
+                out.push_str(w);
+            }
+            if words.is_empty() {
+                line.to_string()
+            } else {
+                out
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Hyphenated lyrics -> list of lines, each a list of syllables
 /// (last syllable of a word carries a trailing space).
 pub fn syllables_from_hyphenated(text: &str) -> Vec<Vec<String>> {
@@ -901,9 +951,22 @@ pub fn lyrics_from_notes(song: &Song, player: u8) -> String {
     let mut out = String::new();
     for line in song.lines(player) {
         let mut s = String::new();
+        // a phrase of only «~» notes has no line in the box
+        let only_holds = line.iter().all(|&i| song.notes[i].is_hold());
         for &i in &line {
             let t = &song.notes[i].text;
+            if only_holds {
+                break;
+            }
             if t.trim() == "~" {
+                // the «~» is written in the box as it is in the notes, so the box reads the same
+                // on any computer: «vo-lar ~ ~» after a word, «sa-~-ber» inside one
+                if s.is_empty() || s.ends_with(' ') {
+                    s.push_str("~ ");
+                } else {
+                    s.push('~');
+                    s.push(if t.ends_with(' ') { ' ' } else { '-' });
+                }
                 continue;
             }
             let trimmed = t.trim_end();
@@ -935,6 +998,53 @@ mod tests {
         // «·» takes two bytes: the ranges skip it whole
         assert_eq!(syllable_ranges("can·ción"), vec![0..3, 5..10]);
         assert_eq!(split_marked("Col·legi"), vec!["Col·legi"]);
+    }
+
+    #[test]
+    fn sinalefas_are_joined() {
+        assert_eq!(join_sinalefas("vuel-ve a vo-lar"), "vuel-ve_a vo-lar");
+        assert_eq!(join_sinalefas("que el tiem-po a-rras-tró"), "que_el tiem-po_a-rras-tró");
+        assert_eq!(join_sinalefas("la ho-ra\n\nte y yo"), "la_ho-ra\n\nte_y yo");
+        // not: a consonant sound, punctuation, an «y» at the end, already joined
+        assert_eq!(join_sinalefas("de hie-lo, a-mor hoy es su yo"), "de hie-lo, a-mor hoy es su yo");
+        assert_eq!(join_sinalefas("de_a u-no"), "de_a u-no");
+        // the syllables stay as they were
+        let s = join_sinalefas("Co-mo un án-gel sin luz que el");
+        assert_eq!(s, "Co-mo_un án-gel sin luz que_el");
+        assert_eq!(syllables_from_hyphenated(&s)[0].len(), 7);
+    }
+
+    #[test]
+    fn holds_are_shown_in_the_box_and_read_back_the_same() {
+        let mut song = Song::default();
+        let texts = ["vuel", "ve a ", "vo", "lar ", "~", "~", "sa", "~", "ber ", "~ ", "por", "que ", "~"];
+        for (k, t) in texts.iter().enumerate() {
+            let mut n = Note::new(k as i32 * 4, 2, 0, t);
+            n.line_break_after = k == 5;
+            song.notes.push(n);
+        }
+        let mut n = Note::new(60, 2, 0, "~");
+        n.line_break_after = false;
+        song.notes[12].line_break_after = true;
+        song.notes.push(n);
+        let box_text = lyrics_from_notes(&song, 0);
+        assert_eq!(box_text, "vuel-ve_a vo-lar ~ ~\nsa-~-ber ~ por-que ~\n\n");
+        // read back: the same notes, place by place
+        let read: Vec<String> = syllables_from_hyphenated(&box_text).concat();
+        let own: Vec<String> = song.notes[..13].iter().map(|n| n.text.clone()).collect();
+        assert_eq!(read.len(), own.len());
+        for (a, b) in read.iter().zip(&own) {
+            assert_eq!(a.trim(), b.trim());
+        }
+        // and writing it again gives the same box
+        let mut again = song.clone();
+        for (n, t) in again.notes.iter_mut().zip(&read) {
+            n.text = t.clone();
+        }
+        assert_eq!(lyrics_from_notes(&again, 0), box_text);
+        // the syllable and sinalefa buttons leave the «~» where they are
+        assert_eq!(hyphenate_text("vuelve a volar ~ ~\nsa-~-ber ~ amor ~", SyllableLang::Spanish), "vuel-ve a vo-lar ~ ~\nsa-~-ber ~ a-mor ~");
+        assert_eq!(join_sinalefas("vuel-ve a vo-lar ~ ~ y ~ a-mor"), "vuel-ve_a vo-lar ~ ~ y ~ a-mor");
     }
 
     #[test]

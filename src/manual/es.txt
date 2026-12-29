@@ -69,6 +69,7 @@ Cada canción vive en su propia carpeta dentro de la biblioteca (por defecto «U
 La detección funciona mucho mejor con la voz sola, sin instrumentos.
 - Aislar voz — Rápido (integrado): tarda segundos y no necesita instalar nada. Va bien en canciones donde la voz está en el centro.
 - Aislar voz — IA (Demucs): mucha más calidad. Se instala una vez desde Herramientas.
+- 👻 Instrumentos fantasma (en «Aislar la voz»): separa la canción en voz, bajo, guitarra, piano, batería y resto, y pinta el tono de cada uno en el mapa con una línea tenue de su color. Sirve para ver si parte de la voz (coros, una segunda voz) se fue a un instrumento; si es así, «🎤 Usar como voz» convierte esa pista en la voz aislada. No cambia nada de la canción.
 - Cargar pista de voz: si ya tienes la voz aislada de otro programa, cárgala.
 - Puedes guardar la voz y el instrumental (útil para pistas de karaoke o «#VOCALS» / «#INSTRUMENTAL»).
 
@@ -124,6 +125,7 @@ Esta es la parte más importante. Hay muchas ayudas:
 - Arrastrar una sílaba: arrastra el texto que hay encima de una nota (o la nota con Alt) hasta otra nota; si la otra ya tiene sílaba, se intercambian.
 - 🔎 Revisión rápida (Editar → Revisión rápida, o la tecla J en el editor): salta al siguiente sitio dudoso (nota sin voz, nota fantasma, notas montadas, canto partido, octava o tono distinto…), lo enseña y lo puedes escuchar con E o B. H aplica el arreglo propuesto, U lo marca como bien y Mayús+J vuelve al anterior. En el panel de la nota, «💡 Trucos para corregir» resume los atajos más útiles.
 - Copiar y pegar notas: selecciónalas y pulsa Ctrl+C (Ctrl+X para cortar); haz clic donde quieras ponerlas y pulsa Ctrl+V (las notas de ese tramo se sustituyen). Ctrl+Mayús+V pega solo la melodía (los tonos, en orden) en las notas marcadas, sin cambiar sus tiempos ni su letra: útil para un estribillo que se repite. Ctrl+F busca y reemplaza en la letra, aunque la palabra esté partida en varias notas. En Editar también puedes separar un dueto en dos canciones o añadir otro .txt como cantante 2.
+- 🔁 Clonar un bloque (Editar, clic derecho en el mapa, o «Clonar estas líneas…» bajo la caja de letra): coge un estribillo ya ajustado, marcando sus notas en el mapa o sus líneas en la caja, y lo copia con sus notas, tonos, letra y finales de frase encima de otro sitio donde se repite. Busca sola los sitios con la misma letra, o eliges uno a mano. Cada frase copiada empieza donde empezaba la suya; las que no caben se quedan como estaban y te dice cuáles. Ctrl+Z lo deshace. También puedes ponerlo con «📍 Clonar desde la línea de reproducción»: el bloque entero va desde donde tengas la línea en el mapa, aunque ahí no haya notas todavía; lo que hubiera en ese tramo se sustituye.
 - Durante la reproducción, junto al cursor aparece «Nota Do5 · voz Re5 (+2)»: la nota escrita frente a lo que canta la voz en ese momento, en verde si casa.
 
 # Paso 3: Letra
@@ -133,6 +135,8 @@ Esta es la parte más importante. Hay muchas ayudas:
 - Letras en japonés o coreano: aparece «🔤 Letra en japonés o coreano» con botones para pasar la letra o las notas a letras latinas (romaji, romanización), ya separadas por sílabas. Para los kanji se instala un diccionario pequeño desde ahí mismo. Revisa el resultado: un ordenador no siempre lee bien el japonés.
 - Sinalefa (dos palabras cantadas en una sola nota): únelas con un guion bajo, «de_a» o «tiem-po_a-trás». En la nota queda «de a» y así se ve en el juego.
 - «Poner letra en las notas» reparte las sílabas por las notas, en orden.
+- Puedes ir escribiendo la letra en la caja mientras ajustas el mapa: cada línea que casa con su frase (tantas sílabas como notas) pasa sola a sus notas; las que aún no casan esperan en la caja sin tocar nada más. La caja se guarda con la canción, así que al cerrar y volver a abrir sigue ahí. Las líneas que no has tocado se actualizan solas si cambias el mapa.
+- Las líneas que no casan salen marcadas en la caja y en una lista debajo, con botones para arreglar cada una: «➡ Usar N notas más» (por ejemplo, si escribes «vo-lar ~ ~ ~» porque unas notas «~» se convirtieron en sílabas de la línea siguiente: la línea coge esas notas y toda la letra de detrás se corre), «⬅ Soltar N notas», «Poner solo en su frase» y «📍 Ver en el mapa». Cada botón cambia solo lo que dice y Ctrl+Z lo deshace.
 - Reconocer la letra (Whisper): escribe la letra sola a partir de la voz, con el momento de cada palabra. Luego «Colocar la letra por tiempos».
 - Modo pulsación: mientras suena la canción, mantén pulsada la tecla T durante cada sílaba y se van creando las notas.
 - Una nota con «~» continúa la sílaba anterior (por ejemplo una vocal alargada).

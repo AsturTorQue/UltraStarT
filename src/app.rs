@@ -57,6 +57,10 @@ mod setup;
 mod notetools;
 mod csvimport;
 mod lyricsbox;
+mod lyricfix;
+mod insttracks;
+mod blockclone;
+mod lyricsdraft;
 #[cfg(test)]
 mod stress;
 mod vinfo;
@@ -176,6 +180,7 @@ enum JobMsg {
     Transcript(Result<(Vec<String>, Vec<Word>), String>),
     Replaced(Result<(AudioData, Option<replace::SyncFound>), String>),
     VoicePitch(usize, analysis::PitchTrack, pitchcheck::PitchThen),
+    InstGhosts(usize, Result<Vec<(String, analysis::PitchTrack, PathBuf)>, String>),
     Duet(Result<(Vec<Note>, Vec<Note>), String>),
     LibScan(Vec<quality::LibRow>),
     Lrc(Result<Vec<crate::net::LrcResult>, String>),
@@ -393,6 +398,9 @@ pub struct App {
     lyrics_here_last: Option<(usize, Option<usize>)>,
     /// the piece of text marked in step 3's lyrics box
     lyrics_sel: Option<String>,
+    /// the lines of the box (counted as in lyric_spans) the marked text is on
+    lyrics_sel_lines: Option<(usize, usize)>,
+    clone_st: blockclone::CloneState,
     /// lines edited in the box go to their phrase at once
     lyrics_live: bool,
     /// the line being typed in (one undo step for it)
@@ -407,6 +415,11 @@ pub struct App {
     /// the lyrics as the notes said them last time the box and the notes agreed (to know if the
     /// box has changes of its own that rewriting it from the notes would lose)
     lyrics_synced: Option<Vec<String>>,
+    /// the singer the lyrics box belongs to (duets)
+    lyrics_player: u8,
+    /// the box as last kept on disk, and when
+    draft_written: Option<String>,
+    draft_at: Option<Instant>,
     /// the lyrics box had the keyboard last frame
     lyrics_focus: bool,
     /// the stretch pinned for listening (start beat, end beat, singer)
@@ -475,6 +488,7 @@ pub struct App {
     spell: spelling::SpellState,
     lyrics_check: lyricscheck::LyricsCheckState,
     voice_pitch: Option<(usize, analysis::PitchTrack)>,
+    inst_ghosts: Option<insttracks::InstGhosts>,
     pitch_colors: bool,
     score_state: pitchcheck::ScoreState,
     cleanup: cleanup::CleanupState,
@@ -686,12 +700,17 @@ impl App {
             find: Default::default(),
             lyrics_here_last: None,
             lyrics_sel: None,
+            lyrics_sel_lines: None,
+            clone_st: Default::default(),
             lyrics_live: true,
             lyrics_live_line: None,
             arrow_edge: None,
             lyrics_follow: true,
             lyrics_sig: None,
             lyrics_synced: None,
+            lyrics_player: 0,
+            draft_written: None,
+            draft_at: None,
             lyrics_focus: false,
             listen_span: None,
             brush: false,
@@ -753,6 +772,7 @@ impl App {
             spell: Default::default(),
             lyrics_check: Default::default(),
             voice_pitch: None,
+            inst_ghosts: None,
             pitch_colors: config.get("colores_afinacion") != Some("0"),
             score_state: pitchcheck::ScoreState { show: false, level: 1 },
             cleanup: Default::default(),
@@ -1048,6 +1068,7 @@ impl App {
             JobMsg::Transcript(r) => self.transcript_done(r),
             JobMsg::Replaced(r) => self.replace_done(r),
             JobMsg::VoicePitch(k, track, then) => self.voice_pitch_done(k, track, then),
+            JobMsg::InstGhosts(k, r) => self.inst_ghosts_done(k, r),
             JobMsg::Duet(r) => self.duet_done(r),
             JobMsg::LibScan(rows) => self.lib_scan_done(rows),
             JobMsg::Lrc(r) => self.lrc_done(r),
@@ -1163,6 +1184,9 @@ impl App {
     }
 
     fn setup_new_project(&mut self, dir: PathBuf, artist: &str, title: &str, audio_path: PathBuf, video: Option<PathBuf>, cover: Option<PathBuf>) {
+        self.flush_draft();
+        self.lyrics_player = 0;
+        self.draft_written = None;
         self.player.stop();
         self.song = Song::default();
         self.reset_history();
@@ -1550,14 +1574,11 @@ impl App {
         let flat = self.tap_syllables();
         let note_lines = self.lyric_phrases();
         let mut msg;
-        if self.lines_fit_phrases() {
-            // one line per phrase, and each fits: the phrases stay as they are
-            for li in 0..lines.len() {
-                self.lyrics_live_line = Some(li);
-                self.apply_lyric_line(li, false);
-            }
-            self.lyrics_live_line = None;
-            msg = tf("Letra asignada frase por frase ({} frases)", &[(lines.len()).to_string()]);
+        let notes_have_lyrics = idx.iter().any(|&i| !self.song.notes[i].text.trim().is_empty() && !self.song.notes[i].is_hold());
+        if notes_have_lyrics && self.lines_fit_phrases() {
+            // one line per phrase, each fits: only the lines that differ change, the phrases stay
+            let (a, _) = self.assign_box_aligned(false);
+            msg = tf("Letra puesta en las notas: {} líneas cambiadas; el resto de la canción no se ha tocado", &[a.to_string()]);
         } else if self.assign_box_exact() || self.assign_keeping_holds() {
             // in order: one place per note, or the «~» notes keep holding their syllable
             msg = self.status.clone();
@@ -1744,6 +1765,8 @@ impl App {
     }
 
     fn open_txt_path(&mut self, p: PathBuf) {
+        // the box of the song that was open is kept first
+        self.flush_draft();
         let bytes = match std::fs::read(&p) {
             Ok(b) => b,
             Err(e) => {
@@ -1760,6 +1783,8 @@ impl App {
                 self.active_player = 0;
                 self.lyrics = song::with_stanza_breaks(&song::lyrics_from_notes(&self.song, 0), &fixes::load_stanzas(&p, 0));
                 self.lyrics_synced = None;
+                self.lyrics_player = 0;
+                self.draft_written = None;
                 self.txt_path = Some(p.clone());
                 self.project_dir = p.parent().map(|d| d.to_path_buf());
                 // the words Whisper heard, if they were kept with the song
@@ -1812,6 +1837,10 @@ impl App {
                 self.background_src = found[1].clone();
                 self.video_src = found[2].clone();
                 self.offer_yt_download(&p);
+                // the lyrics being written in the box last time come back
+                if self.load_draft_into_box() {
+                    self.status = format!("{} · {}", self.status, t("la caja trae la letra que estabas escribiendo (las líneas que aún no casan con sus notas)"));
+                }
             }
             Err(e) => self.status = tf("Error: {}", std::slice::from_ref(&(e))),
         }
@@ -1860,6 +1889,12 @@ impl App {
                 self.dirty = false;
                 self.saved_as = Some((self.song.clone(), self.lyrics.clone()));
                 self.library_list = None;
+                // the box is kept too: its lines that don't match their notes yet are not lost
+                self.flush_draft();
+                let waiting: usize = self.pending_lyrics().iter().map(|p| p.lines.len()).sum();
+                if waiting > 0 {
+                    self.status = format!("{} · {}", self.status, tf("{} líneas de la caja aún no casan con sus notas: se quedan guardadas en la caja para terminarlas", &[waiting.to_string()]));
+                }
             }
             Err(e) => self.status = tf("No se pudo guardar: {}", &[(e).to_string()]),
         }
@@ -2542,6 +2577,7 @@ impl eframe::App for App {
         self.audition_tick(was_playing);
         self.handle_keys(ctx);
         self.sync_lyrics_from_notes();
+        self.keep_draft();
         if self.player.playing || self.job.is_some() || self.screenshot.is_some() {
             ctx.request_repaint();
         }
@@ -2673,6 +2709,7 @@ impl eframe::App for App {
         }
         if self.screen == Screen::Editor {
             self.find_window(ctx);
+            self.clone_window(ctx);
         }
         if self.spell.show {
             self.spelling_window(ctx);

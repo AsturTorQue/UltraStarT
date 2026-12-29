@@ -797,6 +797,7 @@ impl App {
                         }
                     });
                 }
+                self.inst_ghosts_ui(ui);
             });
             if !self.simple {
                 self.section_choirs(ui);
@@ -1166,9 +1167,10 @@ impl App {
                 let syl = self.tap_syllables().len();
                 let notes = self.player_note_indices().len();
                 ui.colored_label(if syl == notes { RAP } else { crate::theme::warn() }, tf("{} sílabas · {} notas", &[(syl).to_string(), (notes).to_string()]));
+                self.pending_lyrics_ui(ui);
                 self.glued_words_ui(ui);
                 self.romanize_ui(ui);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(t("Sílabas en"));
                     let name = |l: SyllableLang| match l {
                         SyllableLang::Spanish => t("Español"),
@@ -1181,7 +1183,19 @@ impl App {
                         }
                     });
                     if ui.button(t("✂ Separar sílabas")).clicked() {
+                        self.push_undo();
                         self.lyrics = song::hyphenate_text(&self.lyrics, self.syl_lang);
+                    }
+                    if ui
+                        .button(t("✂‿ Separar y juntar sinalefas"))
+                        .on_hover_text(t("Separa las sílabas y une con «_» las palabras que se cantan en una sola nota: una que acaba en vocal con la siguiente que empieza por vocal (vuel-ve_a, que_el, la_ho-ra). Pensado para el español; revisa el resultado y deshazlo con Ctrl+Z si no te convence."))
+                        .clicked()
+                    {
+                        self.push_undo();
+                        let before = self.lyrics.matches('_').count();
+                        self.lyrics = song::join_sinalefas(&song::hyphenate_text(&self.lyrics, self.syl_lang));
+                        let n = self.lyrics.matches('_').count().saturating_sub(before);
+                        self.status = tf("Sílabas separadas · {} sinalefas juntas con «_»", &[n.to_string()]);
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
@@ -1204,6 +1218,10 @@ impl App {
                 let tip = t("Marca un trozo de la letra en la caja y pulsa aquí: sus sílabas van a las notas seleccionadas (o, si no hay, desde la nota donde estás). El resto de la canción no cambia");
                 if ui.add_enabled(marked > 0, egui::Button::new(t("✏ Poner solo lo marcado"))).on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
                     self.assign_marked_lyrics();
+                }
+                let tip = t("Marca en la caja las líneas de un estribillo ya ajustado y pulsa aquí: se copian con sus notas encima de otro sitio donde se repite");
+                if ui.add_enabled(self.lyrics_sel_lines.is_some(), egui::Button::new(t("🔁 Clonar estas líneas en otro sitio…"))).on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
+                    self.open_clone();
                 }
                 {
                     let n = self.sel_vec().into_iter().filter(|&i| self.song.notes[i].player == self.active_player).count();
@@ -1708,6 +1726,7 @@ impl App {
                         ui.label(t);
                     });
                 }
+                self.inst_ghosts_legend(ui);
             });
         });
     }

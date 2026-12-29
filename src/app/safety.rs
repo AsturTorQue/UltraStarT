@@ -139,7 +139,11 @@ impl App {
         self.reset_history();
         self.bpm_edit = self.song.bpm;
         self.lyrics = song::lyrics_from_notes(&self.song, 0);
+        self.lyrics_synced = None;
+        self.lyrics_player = 0;
+        self.draft_written = None;
         self.txt_path = txt_path.clone();
+        self.load_draft_into_box();
         self.project_dir = project_dir.clone().or_else(|| txt_path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())));
         self.analysis = None;
         self.audio = None;
@@ -244,12 +248,15 @@ impl App {
 
     /// Take the song out of the editor (its files are not touched).
     pub(super) fn close_song(&mut self, stay: bool) {
+        self.flush_draft();
         self.player.stop();
         self.song = Song::default();
         self.reset_history();
         self.bpm_edit = self.song.bpm;
         self.lyrics.clear();
         self.lyrics_synced = None;
+        self.lyrics_player = 0;
+        self.draft_written = None;
         self.audio = None;
         self.vocal = None;
         self.voice_full = None;
