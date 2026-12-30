@@ -205,7 +205,7 @@ struct Job {
     started: Instant,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct View {
     scroll_beat: f64,
     px_per_beat: f32,
@@ -453,6 +453,28 @@ pub struct App {
     /// the person scrolled the map while it played: stop following until play is pressed again
     follow_hold: bool,
     view: View,
+    /// the map split in two views (top and bottom), each with its own place and zoom
+    split_view: bool,
+    /// the bottom view while the map is split
+    view2: View,
+    /// how much of the height the top view takes (0.2..0.8)
+    split_frac: f32,
+    /// «notas usadas / todo el mapa» asked in the bottom view
+    vfit2: Option<bool>,
+    /// views that stay where they are (don't follow the playback nor jump): [top, bottom]
+    view_pins: [bool; 2],
+    /// the top view as it was drawn (to know when something else moved it)
+    last_view1: Option<View>,
+    /// which view is being drawn (0 top, 1 bottom)
+    drawing_pane: u8,
+    /// the view last clicked (0 top, 1 bottom): a line of the lyrics box takes that one there
+    last_pane: u8,
+    /// clicking a line of the lyrics box takes the map (and the play line) to it
+    lyrics_jump: bool,
+    /// where the copied notes go with Ctrl+V: the beat clicked on an empty place of the map
+    paste_mark: Option<i32>,
+    /// the beat under the pointer, if it is over the map (either view)
+    map_hover_beat: Option<f64>,
     fit_pending: bool,
     /// Vertical fit waiting for the editor's size: Some(true) = only the notes used, Some(false) = every note.
     vfit: Option<bool>,
@@ -736,6 +758,17 @@ impl App {
             },
             follow_hold: false,
             view: View { scroll_beat: -8.0, px_per_beat: 14.0, pitch_top: 80.0, px_per_semi: 14.0 },
+            split_view: false,
+            view2: View { scroll_beat: -8.0, px_per_beat: 14.0, pitch_top: 80.0, px_per_semi: 14.0 },
+            split_frac: 0.5,
+            vfit2: None,
+            view_pins: [false, true],
+            last_view1: None,
+            drawing_pane: 0,
+            last_pane: 0,
+            lyrics_jump: config.get("caja_salta_al_mapa") != Some("0"),
+            paste_mark: None,
+            map_hover_beat: None,
             fit_pending: true,
             vfit: None,
             roll_h: 400.0,
@@ -1426,6 +1459,7 @@ impl App {
         self.config.set("ventanas_aparte", if self.windows_apart { "1" } else { "0" });
         self.config.set("mantener_bpm", if self.keep_grid { "1" } else { "0" });
         self.config.set("colores_afinacion", if self.pitch_colors { "1" } else { "0" });
+        self.config.set("caja_salta_al_mapa", if self.lyrics_jump { "1" } else { "0" });
         self.config.set("yt_cookies_navegador", self.yt_auth.browser.as_str());
         self.config.set("yt_cookies_archivo", self.yt_auth.cookies_file.as_str());
         self.config.set("yt_po_token", self.yt_auth.po_token.as_str());
@@ -2606,7 +2640,7 @@ impl eframe::App for App {
                 self.overview_strip(ui);
                 let r = ui.available_rect_before_wrap();
                 self.anchor("editor", r);
-                self.editor(ui);
+                self.editor_panes(ui);
             });
         }
         if self.show_help {

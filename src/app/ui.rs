@@ -413,6 +413,10 @@ impl App {
                         ui.close_menu();
                         self.fit_pending = true;
                     }
+                    let mut split = self.split_view;
+                    if ui.checkbox(&mut split, t("Dividir el mapa en dos vistas")).clicked() {
+                        self.toggle_split_view();
+                    }
                     ui.label(t("Seguir la reproducción"));
                     for (m, name) in [(1u8, t("Seguir: por páginas")), (2, t("Seguir: continuo")), (0, t("No seguir"))] {
                         if ui.radio_value(&mut self.follow, m, name).changed() {
@@ -1206,6 +1210,9 @@ impl App {
                         self.lyrics = song::lyrics_from_notes(&self.song, self.active_player);
                     }
                 });
+                if ui.checkbox(&mut self.lyrics_jump, t("Al pulsar una línea de la caja, ir a ella en el mapa")).on_hover_text(t("El mapa y la línea de reproducción van a la frase de esa línea; con el mapa dividido va la última vista que pulsaste (la del borde de color)")).changed() {
+                    self.save_config();
+                }
                 ui.checkbox(&mut self.lyrics_follow, t("Rehacer la caja al cambiar las notas en el mapa"))
                     .on_hover_text(t("Si cambias sílabas, unes, borras o partes notas en el mapa, la caja vuelve a escribirse con lo que dicen las notas"));
                 ui.checkbox(&mut self.lyrics_live, t("Aplicar al momento lo que cambies en una línea"))

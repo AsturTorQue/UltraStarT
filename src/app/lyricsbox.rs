@@ -315,6 +315,26 @@ impl App {
             let (a, b) = (r.primary.index.min(r.secondary.index), r.primary.index.max(r.secondary.index));
             self.lyrics.chars().skip(a).take(b - a).collect::<String>()
         });
+        // a click on a line: the map and the play line go to its phrase
+        if self.lyrics_jump && out.response.clicked() {
+            if let Some(c) = out.state.cursor.char_range() {
+                let byte = self.lyrics.char_indices().nth(c.primary.index).map(|x| x.0).unwrap_or(self.lyrics.len());
+                let spans = lyric_spans(&self.lyrics);
+                if let Some(li) = spans.iter().position(|(l, _)| byte >= l.start && byte <= l.end) {
+                    let map = self.box_line_phrases();
+                    let phrases = self.lyric_phrases();
+                    if let Some(&first) = map.get(li).copied().flatten().and_then(|pi| phrases.get(pi)).and_then(|p| p.first()) {
+                        let b = self.song.notes[first].start;
+                        self.map_go_to(b);
+                        let tt = self.song.beat_to_sec(b as f64);
+                        if !self.player.playing {
+                            self.player.seek_paused(tt.max(0.0));
+                        }
+                        self.follow_hold = true;
+                    }
+                }
+            }
+        }
         let sel_lines = out.state.cursor.char_range().filter(|r| r.primary.index != r.secondary.index).map(|r| {
             let byte = |c: usize| self.lyrics.char_indices().nth(c).map(|x| x.0).unwrap_or(self.lyrics.len());
             let (a, b) = (byte(r.primary.index.min(r.secondary.index)), byte(r.primary.index.max(r.secondary.index)));

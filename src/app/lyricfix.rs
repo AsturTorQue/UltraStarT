@@ -220,6 +220,39 @@ impl App {
         self.status = tf("{} líneas repartidas en sus {} notas", &[pd.lines.len().to_string(), notes.len().to_string()]);
     }
 
+    /// Neighbouring 1:1 lines that fail one way and the other but add up together:
+    /// the box is right and the map's phrase ends are just in the wrong notes.
+    pub(super) fn shifted_runs(&self, list: &[Pending]) -> Vec<Pending> {
+        let mut out = Vec::new();
+        let mut s = 0;
+        while s < list.len() {
+            let mut found = None;
+            let mut e = s + 1;
+            while e < list.len() && e - s < 8 {
+                let (a, b) = (&list[e - 1], &list[e]);
+                let one = |p: &Pending| p.lines.len() == 1 && p.phrases.len() == 1;
+                if !one(a) || !one(b) || b.lines.start != a.lines.end || b.phrases.start != a.phrases.end {
+                    break;
+                }
+                let pd = Pending { lines: list[s].lines.start..b.lines.end, phrases: list[s].phrases.start..b.phrases.end };
+                let (p, n) = self.stretch_counts(&pd);
+                if p == n {
+                    found = Some((e, pd));
+                    break;
+                }
+                e += 1;
+            }
+            match found {
+                Some((e, pd)) => {
+                    out.push(pd);
+                    s = e + 1;
+                }
+                None => s += 1,
+            }
+        }
+        out
+    }
+
     /// Under the box: what doesn't match yet, and how to settle it.
     pub(super) fn pending_lyrics_ui(&mut self, ui: &mut egui::Ui) {
         let list = self.pending_lyrics();
@@ -232,13 +265,33 @@ impl App {
         let warn = crate::theme::warn();
         let dim = self.th.dim;
         let mut act: Option<(u8, Pending)> = None;
+        let runs = self.shifted_runs(&list);
         egui::CollapsingHeader::new(RichText::new(tf("⚠ {} líneas no casan con sus notas (marcadas en la caja)", &[list.len().to_string()])).color(warn).strong())
             .id_salt("pending_lyrics")
             .default_open(true)
             .show(ui, |ui| {
                 ui.add(egui::Label::new(RichText::new(t("Se quedan en la caja sin tocar las notas hasta que las arregles. Cada botón cambia solo lo que dice; Ctrl+Z lo deshace.")).small().color(dim)).wrap());
-                egui::ScrollArea::vertical().id_salt("pending_scroll").max_height(260.0).show(ui, |ui| {
-                    for pd in list.iter().take(40) {
+                ui.add(egui::Label::new(RichText::new(t("💡 En el mapa, las líneas rojas discontinuas son los finales de frase. Si una frase corta donde no debe, pulsa en la nota y la tecla L para poner o quitar el final. «📍 Ver en el mapa» te lleva a la frase.")).small().color(dim)).wrap());
+                egui::ScrollArea::vertical().id_salt("pending_scroll").max_height(320.0).show(ui, |ui| {
+                    for pd in &runs {
+                        let label: String = texts[pd.lines.clone()].join(" / ");
+                        let short: String = if label.chars().count() > 80 { format!("{}…", label.chars().take(80).collect::<String>()) } else { label };
+                        egui::Frame::group(ui.style()).stroke(egui::Stroke::new(1.5_f32,self.th.accent)).show(ui, |ui| {
+                            ui.label(RichText::new(tf("💡 Arreglo rápido · líneas {} a {}", &[(pd.lines.start + 1).to_string(), pd.lines.end.to_string()])).strong().color(self.th.accent));
+                            ui.label(RichText::new(short).monospace().small());
+                            ui.add(egui::Label::new(RichText::new(t("Juntas tienen justo las sílabas que notas hay: la letra está bien, lo que pasa es que los finales de frase del mapa están corridos (una frase se lleva notas de la de al lado).")).small()).wrap());
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.button(t("✂ Recolocar los finales de frase (como en la caja)")).on_hover_text(t("Pone cada línea de la caja en sus notas, en orden, y mueve los finales de frase para que corten donde corta la caja. Las notas no se mueven ni cambian de tono. Ctrl+Z lo deshace.")).clicked() {
+                                    act = Some((2, pd.clone()));
+                                }
+                                if ui.button(t("📍 Ver en el mapa")).clicked() {
+                                    act = Some((3, pd.clone()));
+                                }
+                            });
+                        });
+                    }
+                    let in_run = |pd: &Pending| runs.iter().any(|r| r.lines.start <= pd.lines.start && pd.lines.end <= r.lines.end);
+                    for pd in list.iter().filter(|pd| !in_run(pd)).take(40) {
                         ui.separator();
                         let first = pd.lines.start;
                         let label: String = texts[pd.lines.clone()].join(" / ");
@@ -282,6 +335,22 @@ impl App {
                                 act = Some((3, pd.clone()));
                             }
                         });
+                        let hint = if pd.lines.len() == 1 && pd.phrases.len() == 1 {
+                            let p = places(&boxed[pd.lines.start], &phrases[pd.phrases.start], &self.song).len();
+                            let n = phrases[pd.phrases.start].len();
+                            if p > n {
+                                t("💡 Sobran sílabas. Mira en el mapa si a la frase le falta una nota o si su final está demasiado pronto (pulsa L en la última nota que se canta para moverlo). Si la letra tiene algo de más, bórralo en la caja.")
+                            } else {
+                                t("💡 Sobran notas. Si una sílaba se alarga en varias notas, escribe «~» por cada nota extra (p. ej. «a-mor ~»). Si no, el final de frase está demasiado tarde: pulsa L en la última nota de la línea.")
+                            }
+                        } else if pd.phrases.is_empty() {
+                            ""
+                        } else {
+                            t("💡 No hay las mismas líneas que frases. Mira si en la caja hay una línea repetida o de más, o si en el mapa falta o sobra un final de frase (tecla L). Cuando cuadren las sílabas con las notas, «Repartir en sus notas» lo arregla.")
+                        };
+                        if !hint.is_empty() {
+                            ui.add(egui::Label::new(RichText::new(hint).small().color(dim)).wrap());
+                        }
                     }
                 });
             });

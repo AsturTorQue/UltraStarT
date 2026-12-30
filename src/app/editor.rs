@@ -61,12 +61,143 @@ impl App {
         if ui.button(t("↕ Todo el mapa")).on_hover_text(t("Muestra todos los tonos, de Do2 a Do7")).clicked() {
             self.vfit = Some(false);
         }
+        let (icon, tip) = if self.split_view { ("▭", t("Volver a una sola vista del mapa")) } else { ("⊟", t("Dividir el mapa en dos vistas (arriba y abajo), cada una con su sitio y su zoom: para ver a la vez dos partes de la canción")) };
+        if ui.selectable_label(self.split_view, icon).on_hover_text(tip).clicked() {
+            self.toggle_split_view();
+        }
+        if self.split_view {
+            let k = self.drawing_pane.min(1) as usize;
+            let tip = if self.view_pins[k] { t("Vista fija: no sigue la reproducción ni salta a otras partes. Pulsa para soltarla") } else { t("Fijar esta vista: se queda quieta aunque reproduzcas o saltes a otra parte (los saltos van a la otra vista)") };
+            if ui.selectable_label(self.view_pins[k], "📌").on_hover_text(tip).clicked() {
+                self.view_pins[k] = !self.view_pins[k];
+                if !self.view_pins[k] {
+                    self.follow_hold = false;
+                }
+            }
+        }
+    }
+
+    /// Show two places of the song at once: `a` in the top view and `b` in the bottom one (the
+    /// map is split if it wasn't). Used after a clone, to compare the original and the copy.
+    pub(super) fn show_two_places(&mut self, a: i32, b: i32) {
+        if !self.split_view {
+            self.split_view = true;
+            self.view2 = self.view;
+        }
+        self.view.scroll_beat = a as f64 - 6.0;
+        self.view2.scroll_beat = b as f64 - 6.0;
+        self.view2.px_per_beat = self.view.px_per_beat;
+        self.view2.px_per_semi = self.view.px_per_semi;
+        self.view2.pitch_top = self.view.pitch_top;
+        // the original stays; jumps (a line of the box…) and the playback move the copy
+        self.view_pins = [true, false];
+        self.last_view1 = Some(self.view);
+    }
+
+    /// Take the map to beat `b` (a little before it): with the map split, the view last clicked
+    /// goes there, even if it is pinned (you chose it).
+    pub(super) fn map_go_to(&mut self, b: i32) {
+        if self.split_view && self.last_pane == 1 {
+            self.view2.scroll_beat = b as f64 - 60.0 / self.view2.px_per_beat.max(0.01) as f64;
+        } else {
+            self.view.scroll_beat = b as f64 - 60.0 / self.view.px_per_beat.max(0.01) as f64;
+            if self.split_view {
+                // chosen by hand: a pinned top view goes too
+                self.last_view1 = Some(self.view);
+            }
+        }
+    }
+
+    /// Turn the two views of the map on or off. The bottom one starts where the top one is.
+    pub(super) fn toggle_split_view(&mut self) {
+        self.split_view = !self.split_view;
+        if self.split_view {
+            self.view2 = self.view;
+            self.last_view1 = None;
+            self.status = t("Mapa en dos vistas: cada una se mueve y se amplía por su cuenta. Con 📌 una vista se queda quieta: ni sigue la reproducción ni salta (los saltos van a la otra). Arrastra la raya del medio para cambiar su tamaño.").into();
+        }
+    }
+
+    /// The map, or the map in two views (top and bottom): the same song, each view with its own
+    /// place and zoom, to look at two parts at once (a chorus and its repeat…). Only the top one
+    /// follows the playback.
+    pub(super) fn editor_panes(&mut self, ui: &mut egui::Ui) {
+        self.map_hover_beat = None;
+        if !self.split_view {
+            self.drawing_pane = 0;
+            self.last_view1 = None;
+            self.editor(ui);
+            return;
+        }
+        let r = ui.available_rect_before_wrap();
+        let gap = 7.0;
+        let usable = (r.height() - gap).max(10.0);
+        let h = (usable * self.split_frac).clamp(60.0_f32.min(usable / 2.0), (usable - 60.0).max(usable / 2.0));
+        let top = Rect::from_min_max(r.min, Pos2::new(r.max.x, r.min.y + h));
+        let bottom = Rect::from_min_max(Pos2::new(r.min.x, top.max.y + gap), r.max);
+        let divider = Rect::from_min_max(Pos2::new(r.min.x, top.max.y), Pos2::new(r.max.x, bottom.min.y));
+        let fit = self.fit_pending;
+        // something outside the map moved it (a jump to a note, a line of the box…): a pinned
+        // top view stays, and the jump goes to the bottom one if that one is free
+        if let Some(last) = self.last_view1 {
+            if self.view != last && self.view_pins[0] {
+                let moved = self.view;
+                self.view = last;
+                if !self.view_pins[1] {
+                    self.view2.scroll_beat = moved.scroll_beat;
+                    if (moved.pitch_top - last.pitch_top).abs() > 0.01 {
+                        self.view2.pitch_top = moved.pitch_top;
+                    }
+                }
+            }
+        }
+        let follow = self.follow;
+        if self.view_pins[0] {
+            self.follow = 0;
+        }
+        self.drawing_pane = 0;
+        ui.scope_builder(egui::UiBuilder::new().max_rect(top), |ui| self.editor(ui));
+        self.follow = follow;
+        self.last_view1 = Some(self.view);
+        // the bottom view: its own place, zoom and «fit» buttons; it doesn't follow the playback
+        std::mem::swap(&mut self.view, &mut self.view2);
+        std::mem::swap(&mut self.vfit, &mut self.vfit2);
+        self.fit_pending = fit || self.fit_pending;
+        if self.view_pins[1] {
+            self.follow = 0;
+        }
+        let roll_h = self.roll_h;
+        self.drawing_pane = 1;
+        ui.scope_builder(egui::UiBuilder::new().max_rect(bottom), |ui| self.editor(ui));
+        self.drawing_pane = 0;
+        self.follow = follow;
+        self.roll_h = roll_h;
+        std::mem::swap(&mut self.vfit, &mut self.vfit2);
+        std::mem::swap(&mut self.view, &mut self.view2);
+        // the line between them: drag it to give one view more room
+        let d = ui.interact(divider, ui.id().with("split_divider"), Sense::drag());
+        if d.dragged() {
+            self.split_frac = ((self.split_frac * usable + d.drag_delta().y) / usable).clamp(0.2, 0.8);
+        }
+        if d.hovered() || d.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+        }
+        // the view last clicked (where a line of the lyrics box takes you): a thin line on its edge
+        let active = if self.last_pane == 1 { bottom } else { top };
+        ui.painter().rect_stroke(active.shrink(1.0), 0.0, Stroke::new(1.5_f32, self.th.accent.gamma_multiply(0.7)), egui::StrokeKind::Inside);
+        let c = if d.hovered() || d.dragged() { self.th.accent } else { self.th.dim.gamma_multiply(0.6) };
+        ui.painter().rect_filled(divider, 0.0, self.th.panel);
+        ui.painter().rect_filled(Rect::from_center_size(divider.center(), Vec2::new(60.0, 3.0)), 1.5, c);
+        ui.allocate_rect(r, Sense::hover());
     }
 
     pub(super) fn editor(&mut self, ui: &mut egui::Ui) {
         let th = self.th;
         let full = ui.available_rect_before_wrap();
         let resp = ui.allocate_rect(full, Sense::click_and_drag());
+        if resp.clicked() || resp.drag_started() || resp.secondary_clicked() {
+            self.last_pane = self.drawing_pane;
+        }
         let painter = ui.painter_at(full);
         let keys_w = 46.0;
         let ruler_h = 20.0;
@@ -515,6 +646,9 @@ impl App {
 
         // ---- interaction
         let hover = resp.hover_pos();
+        if let Some(h) = hover.filter(|h| h.x >= x0 && h.y >= ruler.min.y) {
+            self.map_hover_beat = Some(xb(h.x));
+        }
         let hit = |p: Pos2| -> Option<(usize, DragMode)> {
             if p.y < roll.min.y || p.x < x0 {
                 return None;
@@ -687,8 +821,30 @@ impl App {
                     }
                 }
                 DragMode::Box => {
-                    let r = Rect::from_two_pos(d.origin, p);
-                    painter.rect(r, 0.0, Color32::from_rgba_unmultiplied(255, 92, 141, 30), Stroke::new(1.0_f32, th.accent), StrokeKind::Inside);
+                    // the corner it started at is held in the song (beat and tone), so the box
+                    // keeps growing while the map moves
+                    let r = Rect::from_two_pos(Pos2::new(bx(d.origin_beat), my(d.origin_midi)), p);
+                    painter.rect(r.intersect(Rect::from_min_max(Pos2::new(x0, roll.min.y), roll.max)), 0.0, Color32::from_rgba_unmultiplied(255, 92, 141, 30), Stroke::new(1.0_f32, th.accent), StrokeKind::Inside);
+                    // near an edge, the map moves by itself to reach notes out of sight
+                    let edge = 36.0;
+                    let speed = |inside: f32| ((edge - inside) / edge).clamp(0.0, 1.0) * 14.0;
+                    let (mut dx, mut dy) = (0.0_f32, 0.0_f32);
+                    if p.x < x0 + edge {
+                        dx = -speed(p.x - x0);
+                    } else if p.x > full.max.x - edge {
+                        dx = speed(full.max.x - p.x);
+                    }
+                    if p.y < roll.min.y + edge {
+                        dy = speed(p.y - roll.min.y);
+                    } else if p.y > roll.max.y - edge {
+                        dy = -speed(roll.max.y - p.y);
+                    }
+                    if dx != 0.0 || dy != 0.0 {
+                        self.view.scroll_beat += (dx / self.view.px_per_beat) as f64;
+                        self.view.pitch_top += dy / self.view.px_per_semi;
+                        self.follow_hold = true;
+                        ui.ctx().request_repaint();
+                    }
                 }
                 DragMode::Ripple | DragMode::RippleAll => {
                     let all = matches!(d.mode, DragMode::RippleAll);
@@ -834,10 +990,15 @@ impl App {
                     }
                     DragMode::Box => {
                         if let Some(p) = resp.interact_pointer_pos().or(hover) {
-                            let r = Rect::from_two_pos(d.origin, p);
-                            for (i, nr) in &note_rects {
-                                if r.intersects(*nr) {
-                                    self.selected.insert(*i);
+                            // every note inside, also the ones that went out of sight
+                            let (b0, b1) = (d.origin_beat.min(xb(p.x)), d.origin_beat.max(xb(p.x)));
+                            let (m0, m1) = (d.origin_midi.min(ym(p.y)), d.origin_midi.max(ym(p.y)));
+                            let pl = self.active_player;
+                            let duet = self.song.duet;
+                            for (i, n) in self.song.notes.iter().enumerate() {
+                                let m = (n.pitch + 60) as f32;
+                                if (!duet || n.player == pl) && (n.start as f64) < b1 && (n.end() as f64) > b0 && m + 0.45 > m0 && m - 0.45 < m1 {
+                                    self.selected.insert(i);
                                 }
                             }
                         }
@@ -893,7 +1054,22 @@ impl App {
                     }
                 } else if !shift {
                     self.selected.clear();
+                    // an empty place: the copied notes go here with Ctrl+V
+                    self.paste_mark = Some(xb(p.x).floor().max(0.0) as i32);
                 }
+            }
+        }
+        // where Ctrl+V will put the copied notes
+        if let Some(m) = self.paste_mark {
+            let x = bx(m as f64);
+            if x >= x0 && x <= full.max.x {
+                let c = Color32::from_rgb(80, 220, 140);
+                let mut y = roll.min.y;
+                while y < roll.max.y {
+                    painter.line_segment([Pos2::new(x, y), Pos2::new(x, (y + 6.0).min(roll.max.y))], Stroke::new(2.0_f32, c));
+                    y += 11.0;
+                }
+                painter.text(Pos2::new(x + 4.0, roll.max.y - 4.0), Align2::LEFT_BOTTOM, t("📋 Pegar aquí (Ctrl+V)"), FontId::proportional(12.0), c);
             }
         }
         // the edge the arrows change: a bright bar on it
@@ -1037,7 +1213,7 @@ impl App {
 
         // height of the note map: floating buttons in the top right corner of the roll
         // (in the simple mode the map keeps the height it has: one thing less to understand)
-        let bar = Rect::from_min_size(Pos2::new(roll.max.x - 372.0, roll.min.y + 4.0), Vec2::new(366.0, 24.0));
+        let bar = Rect::from_min_size(Pos2::new(roll.max.x - 440.0, roll.min.y + 4.0), Vec2::new(434.0, 24.0));
         if bar.min.x > x0 + 40.0 && !self.simple {
             painter.rect_filled(bar.expand(2.0), 6.0, th.panel.gamma_multiply(0.92));
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));

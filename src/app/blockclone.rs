@@ -21,6 +21,10 @@ pub(super) struct CloneState {
     pub dst_len: usize,
     /// keep the spacing of the whole block instead of starting each phrase where its phrase was
     pub whole: bool,
+    /// what the copy runs over is replaced too
+    pub overwrite: bool,
+    /// the last clone left something out: why, and the places to try again
+    pub problem: Option<(String, Vec<(usize, usize)>)>,
 }
 
 /// A line of lyrics to compare: lowercase letters and digits, words separated by one space.
@@ -89,6 +93,13 @@ pub(crate) struct Cloned {
 /// and starts where `dst` started. A note that would run over the next one is shortened; it is
 /// refused if a note would start on or after one that stays.
 pub(crate) fn clone_block(song: &mut Song, player: u8, src: Range<usize>, dst: Range<usize>, by_phrase: bool) -> Result<Cloned, String> {
+    clone_block_over(song, player, src, dst, by_phrase, false)
+}
+
+/// Like [`clone_block`]; with `overwrite`, what the copy would run over (the start of the next
+/// phrase…) is replaced too instead of refusing, so the copy ends up exactly like the original.
+/// The notes of the block being copied are never touched.
+pub(crate) fn clone_block_over(song: &mut Song, player: u8, src: Range<usize>, dst: Range<usize>, by_phrase: bool, overwrite: bool) -> Result<Cloned, String> {
     let lines = song.lines(player);
     if src.is_empty() || dst.is_empty() || src.end > lines.len() || dst.end > lines.len() {
         return Err(t("Ese bloque no existe en la canción").into());
@@ -124,12 +135,36 @@ pub(crate) fn clone_block(song: &mut Song, player: u8, src: Range<usize>, dst: R
             clones.last_mut().unwrap().line_break_after = *brk;
         }
     }
-    let gone: std::collections::HashSet<usize> = lines[dst].iter().flatten().copied().collect();
-    let stay: Vec<(i32, i32)> = song.notes.iter().enumerate().filter(|(i, n)| n.player == player && !gone.contains(i)).map(|(_, n)| (n.start, n.end())).collect();
+    let mut gone: std::collections::HashSet<usize> = lines[dst].iter().flatten().copied().collect();
+    let (c_lo, c_hi) = (clones.iter().map(|n| n.start).min().unwrap_or(0), clones.iter().map(|n| n.end()).max().unwrap_or(0));
+    let mut cut_before: Vec<(usize, i32)> = vec![];
+    if overwrite {
+        let src_set: std::collections::HashSet<usize> = lines[src.clone()].iter().flatten().copied().collect();
+        for (i, n) in song.notes.iter().enumerate() {
+            if n.player != player || gone.contains(&i) {
+                continue;
+            }
+            let under = clones.iter().any(|c| n.start >= c.start && n.start < c.end()) || (n.start >= c_lo && n.start < c_hi);
+            let into = n.start < c_lo && n.end() > c_lo;
+            if (under || into) && src_set.contains(&i) {
+                return Err(t("El sitio de destino se pisa con el bloque que se copia").into());
+            }
+            if under {
+                gone.insert(i);
+            } else if into {
+                cut_before.push((i, c_lo - n.start));
+            }
+        }
+    }
+    let stay: Vec<(i32, i32)> = song.notes.iter().enumerate().filter(|(i, n)| n.player == player && !gone.contains(i)).map(|(i, n)| (n.start, cut_before.iter().find(|x| x.0 == i).map(|x| n.start + x.1.max(1)).unwrap_or(n.end()))).collect();
     // a copied note must not start under a note that stays, nor before the one before it ends
     let hit = clones.iter().filter(|c| stay.iter().any(|&(s, e)| c.start >= s && c.start < e)).count();
     if hit > 0 {
         return Err(tf("La copia no cabe: {} notas caerían encima de las que vienen después", &[hit.to_string()]));
+    }
+    for (i, len) in &cut_before {
+        song.notes[*i].len = (*len).max(1);
+        song.notes[*i].line_break_after = true;
     }
     clones.sort_by_key(|n| n.start);
     for w in clones.windows(2) {
@@ -262,6 +297,9 @@ impl App {
                     _ => src.clone(),
                 };
                 self.set_clone_src(Some(moved));
+                // the original on top, the copy below, to check it
+                self.show_two_places(s_first, at);
+                self.clone_st.show = false;
             }
             Err(e) => self.status = tf("No se ha clonado: {}", &[e]),
         }
@@ -316,14 +354,41 @@ impl App {
         self.push_undo();
         let p = self.active_player;
         let whole = self.clone_st.whole;
+        let overwrite = self.clone_st.overwrite;
+        // the block, by its first and last notes' beats, to find it again afterwards
+        let src_beats = {
+            let lines = self.song.lines(p);
+            let f = lines.get(src.start).and_then(|l| l.first()).map(|&i| self.song.notes[i].start);
+            let l = lines.get(src.end.saturating_sub(1)).and_then(|l| l.last()).map(|&i| self.song.notes[i].start);
+            f.zip(l)
+        };
         let mut placed = vec![];
         let mut shortened = 0;
         let mut errors = vec![];
         let mut src_now = src.clone();
         // from the end, so the places before keep their numbers
+        let retry = places.clone();
         let mut places = places;
         places.sort_by_key(|x| std::cmp::Reverse(x.0));
         for (at, len) in places {
+            if overwrite {
+                // what it runs over is replaced too: the copy ends up like the original
+                match clone_block_over(&mut self.song, p, src_now.clone(), at..at + len, !whole, true) {
+                    Ok(c) => {
+                        placed.extend(c.placed);
+                        shortened += c.shortened;
+                    }
+                    Err(e) => errors.push(tf("frase {}: {}", &[(at + 1).to_string(), e])),
+                }
+                if let Some((a, b)) = src_beats {
+                    let lines = self.song.lines(p);
+                    let find = |x: i32| lines.iter().position(|l| l.iter().any(|&i| self.song.notes[i].start == x && !placed.contains(&(self.song.notes[i].start, self.song.notes[i].len))));
+                    if let (Some(x), Some(y)) = (find(a), find(b)) {
+                        src_now = x..y + 1;
+                    }
+                }
+                continue;
+            }
             if !whole && len == src_now.len() {
                 // phrase by phrase: the ones that fit go, the others stay as they were
                 for k in 0..len {
@@ -349,6 +414,18 @@ impl App {
                 }
                 Err(e) => errors.push(tf("frase {}: {}", &[(at + 1).to_string(), e])),
             }
+        }
+        if let (Some(lines), Some(first)) = (Some(self.song.lines(p)), placed.iter().map(|x| x.0).min()) {
+            // the original on top, the (first) copy below, to check it
+            if let Some(&f) = lines.get(src_now.start).and_then(|l| l.first()) {
+                let a = self.song.notes[f].start;
+                self.show_two_places(a, first);
+            }
+        }
+        // done: the window goes; if something didn't fit, it stays and says why
+        self.clone_st.problem = if errors.is_empty() { None } else { Some((errors.join(" · "), retry.clone())) };
+        if errors.is_empty() && !placed.is_empty() {
+            self.clone_st.show = false;
         }
         if !placed.is_empty() {
             self.dirty = true;
@@ -388,6 +465,7 @@ impl App {
         let mut new_src: Option<Option<Range<usize>>> = None;
         let mut go: Option<Vec<(usize, usize)>> = None;
         let mut at_play = false;
+        let mut retry_over: Option<Vec<(usize, usize)>> = None;
         let play_time = fmt_time(self.player.position());
         let has_sel = !self.selected.is_empty();
         let has_box = self.lyrics_sel_lines.is_some();
@@ -400,6 +478,18 @@ impl App {
             .default_pos(ctx.screen_rect().center() - Vec2::new(230.0, 220.0))
             .show(ctx, |ui| {
                 ui.add(egui::Label::new(RichText::new(t("Copia un trozo ya ajustado (notas, tonos, duraciones, letra y finales de frase) encima de otro sitio donde se repite. La copia empieza donde empezaba lo que sustituye. Ctrl+Z lo deshace.")).small().color(dim)).wrap());
+                if let Some((why, places)) = self.clone_st.problem.clone() {
+                    egui::Frame::new().fill(warn.gamma_multiply(0.12)).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
+                        ui.label(RichText::new(t("⚠ No se ha podido clonar todo")).color(warn).strong());
+                        ui.add(egui::Label::new(RichText::new(why).small()).wrap());
+                        ui.add(egui::Label::new(RichText::new(t("La copia dura más que el sitio y pisaría el principio de lo que viene después. Si lo de después también está mal (es parte del mismo estribillo), sustitúyelo también y quedará igual que el original. Lo mejor: elige el estribillo entero como bloque y marca «Mantener las distancias entre frases».")).small().color(dim)).wrap());
+                        if ui.button(RichText::new(t("🔁 Sustituir también lo que pisa")).strong()).clicked() {
+                            retry_over = Some(places);
+                        }
+                    });
+                }
+                ui.checkbox(&mut self.clone_st.overwrite, t("Si no cabe, sustituir también lo que pise"))
+                    .on_hover_text(t("La copia se pone entera aunque tape el principio de la frase siguiente: esas notas se quitan. Las notas del bloque que copias nunca se tocan."));
                 ui.separator();
                 ui.label(RichText::new(t("1. El bloque que copias")).strong());
                 ui.horizontal_wrapped(|ui| {
@@ -479,11 +569,20 @@ impl App {
                 }
             });
         if let Some(s) = new_src {
+            self.clone_st.problem = None;
             self.clone_st.dst_at = 0;
             self.set_clone_src(s);
         }
         if let Some(places) = go {
             self.do_clone(places);
+        }
+        if let Some(places) = retry_over {
+            // undo what went in part, and do it all again over what it runs over
+            self.do_undo();
+            let keep = self.clone_st.overwrite;
+            self.clone_st.overwrite = true;
+            self.do_clone(places);
+            self.clone_st.overwrite = keep;
         }
         if at_play {
             self.clone_at_play_line();
@@ -573,6 +672,28 @@ mod tests {
         assert_eq!(texts, vec!["ab ", "ab ", "z ", "fin "]);
         // on top of the block itself: refused
         assert!(place_block_at(&mut s, 0, 0..1, 1).is_err());
+    }
+
+    #[test]
+    fn a_longer_copy_can_replace_what_it_runs_over() {
+        // the original phrase is longer than the place of its repeat: the next phrase is in the way
+        let mut s = song_of(&[&[("a", 1), ("b", 2), ("c", 3), ("d ", 4)], &[("x", 0), ("y ", 0)], &[("w", 0), ("z ", 0)], &[("fin ", 0)]]);
+        // squeeze the repeat: pull its next phrase back over where the copy will go
+        let next = s.lines(0)[2].clone();
+        for &i in &next {
+            s.notes[i].start -= 14;
+        }
+        let before = s.clone();
+        assert!(clone_block(&mut s, 0, 0..1, 1..2, true).is_err());
+        assert_eq!(s, before);
+        let c = clone_block_over(&mut s, 0, 0..1, 1..2, true, true).unwrap();
+        assert_eq!(c.placed.len(), 4);
+        let texts: Vec<String> = s.lines(0).iter().map(|l| l.iter().map(|&i| s.notes[i].text.clone()).collect()).collect();
+        assert_eq!(texts[1], "abcd ");
+        // nothing overlaps and the original is untouched
+        assert_eq!(texts[0], "abcd ");
+        let ns: Vec<&Note> = s.notes.iter().collect();
+        assert!(ns.windows(2).all(|w| w[1].start >= w[0].end()));
     }
 
     #[test]

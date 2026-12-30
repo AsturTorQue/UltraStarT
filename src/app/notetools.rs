@@ -152,9 +152,9 @@ impl App {
         self.note_clip = clip;
         if cut {
             self.delete_selected();
-            self.status = tf("{} notas cortadas: haz clic donde quieras ponerlas y pulsa Ctrl+V", &[self.note_clip.len().to_string()]);
+            self.status = tf("{} notas cortadas: haz clic en un hueco del mapa donde quieras ponerlas (puede ser lejos, o en la otra vista) y pulsa Ctrl+V", &[self.note_clip.len().to_string()]);
         } else {
-            self.status = tf("{} notas copiadas: haz clic donde quieras ponerlas y pulsa Ctrl+V (o Ctrl+Mayús+V para poner solo su melodía en las notas marcadas)", &[self.note_clip.len().to_string()]);
+            self.status = tf("{} notas copiadas: haz clic en un hueco del mapa donde quieras ponerlas (puede ser lejos, o en la otra vista) y pulsa Ctrl+V; o Ctrl+Mayús+V para poner solo su melodía en las notas marcadas", &[self.note_clip.len().to_string()]);
         }
     }
 
@@ -181,7 +181,9 @@ impl App {
             self.status = t("No hay notas copiadas: selecciona unas y pulsa Ctrl+C").into();
             return;
         };
-        let at = self.play_beat().max(0);
+        // where you said: the place clicked in the map, else where the pointer is over the map,
+        // else the play line
+        let at = self.paste_mark.take().or(self.map_hover_beat.map(|b| b.floor() as i32)).unwrap_or_else(|| self.play_beat()).max(0);
         let span_end = clip.iter().map(|n| n.end()).max().unwrap_or(first) - first + at;
         self.push_undo();
         let p = self.active_player;
@@ -189,12 +191,22 @@ impl App {
         self.song.notes.retain(|n| n.player != p || n.end() <= at || n.start >= span_end);
         let replaced = before - self.song.notes.len();
         let mut placed = vec![];
+        let kept = self.song.notes.len();
+        // the pasted notes are their own phrase(s): the note before them ends its phrase, and
+        // their last one ends theirs if the song goes on after them
+        let follows = self.song.notes.iter().any(|n| n.player == p && n.start >= span_end);
+        if let Some(prev) = self.song.notes.iter_mut().filter(|n| n.player == p && n.start < at).max_by_key(|n| n.start) {
+            prev.line_break_after = true;
+        }
         for n in &clip {
             let mut m = n.clone();
             m.start = n.start - first + at;
             m.player = p;
             placed.push((m.start, m.len));
             self.song.notes.push(m);
+        }
+        if let Some(last) = self.song.notes[kept..].iter_mut().max_by_key(|n| n.start) {
+            last.line_break_after = follows;
         }
         self.song.sort_notes();
         self.selected = (0..self.song.notes.len()).filter(|&i| self.song.notes[i].player == p && placed.contains(&(self.song.notes[i].start, self.song.notes[i].len))).collect();
@@ -490,7 +502,7 @@ impl App {
             self.copy_notes(&ctx, true);
         }
         let has = !self.note_clip.is_empty();
-        if ui.add_enabled(has, egui::Button::new(t("📋 Pegar las notas aquí  (Ctrl+V)"))).on_hover_text(t("Pone las notas copiadas desde la línea de reproducción; las que hubiera en ese tramo se sustituyen")).clicked() {
+        if ui.add_enabled(has, egui::Button::new(t("📋 Pegar las notas aquí  (Ctrl+V)"))).on_hover_text(t("Pone las notas copiadas donde hayas hecho clic en un hueco del mapa (en cualquiera de las dos vistas), o donde esté el ratón, o en la línea de reproducción; las que hubiera en ese tramo se sustituyen")).clicked() {
             ui.close_menu();
             self.paste_notes(None);
         }
