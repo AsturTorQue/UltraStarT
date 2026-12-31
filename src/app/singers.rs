@@ -794,6 +794,27 @@ impl App {
                         windows_recording_button(ui);
                     }
                 }
+                // a player on one side of a stereo input whose side stays in total silence
+                let silent: Vec<String> = (0..shown)
+                    .filter(|&k| {
+                        let s = &self.singers[k];
+                        let side = |m: &crate::mic::Mic| m.settings.silent_side() == Some(s.channel);
+                        s.channel != crate::mic::CH_BOTH && (s.mic.as_ref().is_some_and(side) || self.mic_test.iter().any(|m| m.k == k && side(&m.mic)))
+                    })
+                    .map(|k| self.singers[k].name.clone())
+                    .collect();
+                if !silent.is_empty() && !mono {
+                    ui.label(RichText::new(t("⚠ Al canal de {} no llega nada de sonido, mientras que el otro canal de la misma entrada sí suena.").replacen("{}", &silent.join(", "), 1)).color(crate::theme::warn()));
+                    let how = if cfg!(windows) {
+                        t("Si también cantas por ese micrófono: en «Abrir la grabación de Windows» haz doble clic en el micrófono → pestaña Niveles → «Equilibrio» y sube los dos canales (I y D); en «Opciones avanzadas» quita «Habilitar las mejoras de audio» y pulsa Aceptar. Mira también que ese micrófono esté bien enchufado (y encendido si es inalámbrico). Luego pulsa «Parar las pruebas» y vuelve a probar.")
+                    } else {
+                        t("Si también cantas por ese micrófono: en la configuración de sonido del sistema mira que el balance de esta entrada no esté a un lado, y que ese micrófono esté bien enchufado (y encendido si es inalámbrico). Luego pulsa «Parar las pruebas» y vuelve a probar.")
+                    };
+                    ui.label(RichText::new(how).small().color(dim));
+                    if cfg!(windows) {
+                        windows_recording_button(ui);
+                    }
+                }
                 if duet && !solo {
                     ui.label(RichText::new(t("Dueto: cada jugador solo puntúa las notas de su cantante.")).small().color(dim));
                 }

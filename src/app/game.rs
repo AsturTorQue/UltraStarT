@@ -285,6 +285,8 @@ impl Clip {
 
 /// How long a short song lasts, more or less (it ends with its phrase).
 const SHORT_S: f64 = 40.0;
+/// «Justo antes de cantar»: how many seconds before the first phrase the song starts
+const GAME_LEAD_SEC: f64 = 6.0;
 
 /// The part of a song sung in «Canciones cortas» (in beats, from the first note to the end of
 /// the last): its medley if it has one, else whole phrases for about SHORT_S seconds from where
@@ -537,6 +539,14 @@ impl App {
                 } else if self.game.from_start || self.game.listen {
                     // from the very beginning of the audio (or its #START): play first, so the
                     // full-screen view doesn't jump to the first phrase
+                    self.toggle_play();
+                } else {
+                    // just before the singing, with some seconds of margin to get ready
+                    let beat = self.song.sec_to_beat(self.player.position());
+                    if let Some(first) = self.song.notes.iter().filter(|n| n.end() as f64 > beat).map(|n| n.start).min() {
+                        let at = (self.song.beat_to_sec(first as f64) - GAME_LEAD_SEC).max(self.song.start.max(0.0));
+                        self.player.seek_paused(at);
+                    }
                     self.toggle_play();
                 }
                 self.enter_preview(ctx);
@@ -891,7 +901,7 @@ impl App {
         self.game_volume_ui(ui);
         ui.horizontal_wrapped(|ui| {
             ui.label(t("Empezar"));
-            let a = ui.selectable_value(&mut self.game.from_start, false, t("Justo antes de cantar")).on_hover_text(t("Se salta la introducción: arranca dos segundos antes de la primera frase"));
+            let a = ui.selectable_value(&mut self.game.from_start, false, t("Justo antes de cantar")).on_hover_text(t("Se salta la introducción: arranca unos segundos antes de la primera frase, con tiempo para prepararse"));
             let b = ui.selectable_value(&mut self.game.from_start, true, t("Desde el principio")).on_hover_text(t("Suena la canción entera, con su introducción"));
             if a.changed() || b.changed() {
                 self.save_config();

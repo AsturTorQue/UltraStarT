@@ -71,6 +71,11 @@ impl Config {
         if WRITES_LOCKED.load(std::sync::atomic::Ordering::SeqCst) {
             return;
         }
+        self.save_anyway();
+    }
+
+    /// Write the settings even while writes are locked (going back to the defaults).
+    pub fn save_anyway(&self) {
         let dir = config_dir();
         let _ = std::fs::create_dir_all(&dir);
         let mut keys: Vec<&String> = self.values.keys().collect();

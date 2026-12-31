@@ -487,6 +487,40 @@ pub(super) struct ProfileState {
     pub pending: Option<(PathBuf, Manifest)>,
     /// imported: the settings change when the program starts again
     pub imported: Option<String>,
+    /// «Restaurar las opciones predeterminadas»: asking to be sure, and done (not imported)
+    pub confirm_reset: bool,
+    pub reset: bool,
+}
+
+/// What «Restaurar las opciones predeterminadas» keeps: the language, the folders, the
+/// players and their microphones, the recent projects and what was already seen or chosen once.
+const KEEP_ON_RESET: [&str; 15] = [
+    "idioma",
+    "biblioteca",
+    "recientes",
+    "carpeta_juego",
+    "carpeta_listas",
+    "carpeta_ultrastar",
+    "canciones_quitadas",
+    "jugadores",
+    "microfono",
+    "preparar_visto",
+    "recorrido_visto",
+    "version_ignorada",
+    "yt_cookies_archivo",
+    "yt_cookies_navegador",
+    "yt_po_token",
+];
+
+/// The settings that stay after going back to the defaults.
+fn kept_settings(c: &crate::config::Config) -> crate::config::Config {
+    let mut fresh = crate::config::Config::default();
+    for k in KEEP_ON_RESET {
+        if let Some(v) = c.get(k) {
+            fresh.set(k, v);
+        }
+    }
+    fresh
 }
 
 impl App {
@@ -547,6 +581,24 @@ impl App {
         });
     }
 
+    /// Back to the default options: a copy of the profile is kept first (undone with «↩ Volver
+    /// al perfil de antes»), and the new settings are used when the program starts again.
+    fn reset_settings(&mut self) {
+        self.save_config();
+        let fresh = kept_settings(&self.config);
+        crate::config::lock_writes(true);
+        self.profile.reset = true;
+        self.spawn_job(t("Restaurando las opciones predeterminadas"), move |_| {
+            let (cfg, data) = (crate::config::config_dir(), crate::config::data_dir());
+            let _ = std::fs::create_dir_all(&data);
+            if let Err(e) = export(&backup_path(), &cfg, &data, &[], None) {
+                return JobMsg::Profile(Err(tf("No se pudo guardar una copia del perfil actual: {}", &[e])), true);
+            }
+            fresh.save_anyway();
+            JobMsg::Profile(Ok(t("Opciones predeterminadas restauradas. Se mantienen el idioma, las carpetas, los jugadores con sus micrófonos y los proyectos recientes; las estadísticas, las medallas y tus palabras del corrector no se tocan.").into()), true)
+        });
+    }
+
     pub(super) fn profile_done(&mut self, r: Result<String, String>, imported: bool) {
         match r {
             Ok(s) => {
@@ -560,6 +612,7 @@ impl App {
                 if imported {
                     crate::config::lock_writes(false);
                 }
+                self.profile.reset = false;
                 self.status = tf("Error: {}", &[e]);
             }
         }
@@ -581,7 +634,7 @@ impl App {
         let dim = self.th.dim;
         let busy = self.busy();
         let mut open = true;
-        let (mut exp, mut pick, mut go, mut cancel, mut restart, mut undo) = (false, false, false, false, false, false);
+        let (mut exp, mut pick, mut go, mut cancel, mut restart, mut undo, mut reset) = (false, false, false, false, false, false, false);
         let backup = backup_path();
         Win::new(t("👤 Perfil"))
             .id(egui::Id::new("profile_window"))
@@ -590,7 +643,8 @@ impl App {
             .collapsible(false)
             .show(ctx, |ui| {
                 if let Some(msg) = &self.profile.imported {
-                    ui.label(RichText::new(t("✔ Perfil importado")).strong().color(pitchcheck::MATCH_GOOD));
+                    let title = if self.profile.reset { t("✔ Opciones predeterminadas restauradas") } else { t("✔ Perfil importado") };
+                    ui.label(RichText::new(title).strong().color(pitchcheck::MATCH_GOOD));
                     ui.label(msg);
                     ui.label(RichText::new(t("Los ajustes nuevos se usan al volver a abrir el programa.")).strong());
                     if ui.button(RichText::new(t("🔄 Reiniciar ahora")).strong()).clicked() {
@@ -658,10 +712,32 @@ impl App {
                         });
                     }
                 }
+                ui.add_space(6.0);
+                ui.separator();
+                ui.heading(t("🔄 Opciones predeterminadas"));
+                ui.label(RichText::new(t("Vuelve a dejar todas las opciones como vienen al instalar el programa (aspecto, tema, tamaño, volúmenes, Modo Juego, herramientas…). Se mantienen el idioma, las carpetas, los jugadores con sus micrófonos y los proyectos recientes; las estadísticas, las medallas y tus palabras del corrector no se tocan.")).small().color(dim));
+                if self.profile.confirm_reset {
+                    ui.label(RichText::new(t("¿Seguro? Antes se guarda una copia de tu perfil, por si quieres volver a él con «↩ Volver al perfil de antes de importar».")).color(crate::theme::warn()));
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(!busy, egui::Button::new(RichText::new(t("🔄 Sí, restaurar")).strong())).clicked() {
+                            reset = true;
+                        }
+                        if ui.button(t("Cancelar")).clicked() {
+                            self.profile.confirm_reset = false;
+                        }
+                    });
+                } else if ui.add_enabled(!busy, egui::Button::new(t("🔄 Restaurar las opciones predeterminadas…"))).clicked() {
+                    self.profile.confirm_reset = true;
+                }
             });
         if !open {
             self.profile.show = false;
             self.profile.pending = None;
+            self.profile.confirm_reset = false;
+        }
+        if reset {
+            self.profile.confirm_reset = false;
+            self.reset_settings();
         }
         if exp {
             self.export_profile();
@@ -687,6 +763,20 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn going_back_to_the_defaults_keeps_what_is_yours() {
+        let mut c = crate::config::Config::default();
+        c.set("idioma", "en");
+        c.set("jugadores", "Ana;Luis");
+        c.set("tema", "claro");
+        c.set("aspecto_canto", "x");
+        let fresh = kept_settings(&c);
+        assert_eq!(fresh.get("idioma"), Some("en"));
+        assert_eq!(fresh.get("jugadores"), Some("Ana;Luis"));
+        assert_eq!(fresh.get("tema"), None);
+        assert_eq!(fresh.get("aspecto_canto"), None);
+    }
 
     #[test]
     fn a_profile_goes_out_and_comes_back_in() {

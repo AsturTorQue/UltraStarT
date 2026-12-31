@@ -687,7 +687,7 @@ impl App {
             game: game::GameState {
                 difficulty: game::Difficulty::from_index(config.get_f32("dificultad_juego", 1.0) as usize),
                 tones: config.get("tonos_juego") == Some("1"),
-                from_start: config.get("juego_desde_inicio") == Some("1"),
+                from_start: config.get("juego_desde_inicio") != Some("0"),
                 short: config.get("juego_cortas") == Some("1"),
                 duel: config.get("juego_duelo") == Some("1"),
                 volume: config.get_f32("volumen_juego", 0.8).clamp(0.0, 1.0),

@@ -29,6 +29,9 @@ pub struct MicSettings {
     channel: AtomicU32,
     /// the input brings the same sound on both channels (or only one): it can't be split
     mono: AtomicBool,
+    /// loudest sample heard so far on the left and right channels (f32 bits): a side that stays
+    /// in total silence while the other one sings is not arriving at all
+    peaks: [AtomicU32; 2],
 }
 
 /// Which channel of a stereo input is this player's: both mixed, only the left one or only the
@@ -64,7 +67,7 @@ impl Default for MicSettings {
 
 impl MicSettings {
     pub fn new(gain_db: f32, gate_db: f32) -> Self {
-        let s = MicSettings { gain: AtomicU32::new(0), gate: AtomicU32::new(0), channel: AtomicU32::new(CH_BOTH as u32), mono: AtomicBool::new(false) };
+        let s = MicSettings { gain: AtomicU32::new(0), gate: AtomicU32::new(0), channel: AtomicU32::new(CH_BOTH as u32), mono: AtomicBool::new(false), peaks: [AtomicU32::new(0), AtomicU32::new(0)] };
         s.set(gain_db, gate_db);
         s
     }
@@ -95,17 +98,39 @@ impl MicSettings {
             self.mono.store(true, Ordering::Relaxed);
             return;
         }
-        let mut loud = false;
+        let (mut differ, mut loud, mut pl, mut pr) = (false, false, 0f32, 0f32);
         for f in 0..frames {
             let (a, b) = (at(f, 0), at(f, 1));
-            if (a - b).abs() > 1e-5 {
-                self.mono.store(false, Ordering::Relaxed);
-                return;
-            }
+            differ |= (a - b).abs() > 1e-5;
             loud |= a.abs() > 0.003;
+            pl = pl.max(a.abs());
+            pr = pr.max(b.abs());
         }
-        if loud {
+        if differ {
+            self.mono.store(false, Ordering::Relaxed);
+        } else if loud {
             self.mono.store(true, Ordering::Relaxed);
+        }
+        for (slot, v) in self.peaks.iter().zip([pl, pr]) {
+            if v.is_finite() && v > f32::from_bits(slot.load(Ordering::Relaxed)) {
+                slot.store(v.to_bits(), Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// The side of a stereo input (CH_LEFT or CH_RIGHT) that has stayed in total silence while
+    /// the other one has had real sound: its microphone isn't arriving (balance at zero in the
+    /// system, an enhancement that drops it, or the microphone unplugged or switched off).
+    pub fn silent_side(&self) -> Option<u8> {
+        let [l, r] = [0, 1].map(|i| f32::from_bits(self.peaks[i].load(Ordering::Relaxed)));
+        const SOUND: f32 = 0.05;
+        const NOTHING: f32 = 0.0002;
+        if l > SOUND && r < NOTHING {
+            Some(CH_RIGHT)
+        } else if r > SOUND && l < NOTHING {
+            Some(CH_LEFT)
+        } else {
+            None
         }
     }
 
@@ -490,6 +515,13 @@ mod tests {
         assert!(!m.is_mono());
         m.watch_channels(1, 3, |_, _| 0.0);
         assert!(m.is_mono());
+        // one side sings and the other stays in total silence: that side isn't arriving
+        let m = MicSettings::default();
+        assert_eq!(m.silent_side(), None);
+        m.watch_channels(2, 3, |_, c| if c == 1 { 0.3 } else { 0.0 });
+        assert_eq!(m.silent_side(), Some(CH_LEFT));
+        m.watch_channels(2, 3, |_, c| if c == 0 { 0.01 } else { 0.0 });
+        assert_eq!(m.silent_side(), None);
         let s = MicSettings::default().with_channel(CH_RIGHT);
         assert_eq!(s.channel(), CH_RIGHT);
         s.set_channel(9);
