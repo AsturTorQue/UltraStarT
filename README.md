@@ -95,6 +95,20 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   sung **grows and shrinks back** over the note (melismas too); it can be turned off.
 - Long songs (30 minutes or more) start playing at once: they are prepared in pieces while playing,
   without gaps or drift. Songs under 5 minutes are prepared whole.
+- **⊟ Map in two views** (top and bottom), each with its own place and zoom, to see a chorus and its
+  repeat at the same time; with 📌 a view stays still. Clicking a line in the lyrics box jumps the
+  map to that phrase.
+- **🔁 Clone a block:** copies a chorus you have already fixed (notes, pitches, lyrics and phrase
+  ends) onto the other places where it repeats; it finds the places with the same lyrics by itself
+  and can be undone.
+- **Paste wherever you want:** click an empty spot of the map (even far away or in the other view)
+  and Ctrl+V puts the notes right there. When selecting with a box, the map scrolls by itself if you
+  reach the edge.
+- **Half-done lyrics:** lines in the lyrics box that don't match their notes yet stay marked and are
+  saved so you can finish them later. **✂‿ Split and join sinalefas** splits the lyrics into
+  syllables and joins with «_» the words sung on a single note.
+- **👻 Ghost instruments:** draws the pitch of the bass, guitar, piano… on the map as a faint line,
+  to see whether part of the voice ended up in an instrument.
 
 ### Game mode (karaoke)
 - **Pick the songs** from your library, from the UltraStar songs folder on your computer (found
@@ -114,6 +128,17 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - **🔥 Duel:** two players face to face, each on their own lane, with a live scoreboard that leans
   towards whoever is winning.
 - **🎵 Just listen:** the whole list plays with its lyrics and video, without microphones or scores.
+- **🎤 Pass the mic:** one microphone for several people, one phrase each; the screen says whose turn
+  it is.
+- **🎓 Practice mode:** the song plays slower without changing the pitch, R loops the phrase and you
+  see which note to sing.
+- **🙈 Blind lyrics:** some phrases are sung from memory, with extra points if you get them right.
+- **⏭ Non-stop:** the next song on the list starts by itself.
+- **🏅 Medals** for each player (first song, streaks, golden notes, high scores, marathon…), kept
+  from one session to the next.
+- **Made for the living-room TV:** the lyrics and scores grow with the screen size, scores sit in
+  easy-to-read boxes (with adjustable size) and, if the window doesn't fit the screen, it adjusts
+  itself.
 - **Warning before the lyrics:** after a pause, a 3-2-1 countdown tells you the singing is coming back.
 - **Effects:** sparks where the voice hits the note, a flash when a note is nailed (rays on golden ones)
   and a rating after each phrase (“Perfect!”, “Great!”…) with the 🔥 streak of notes in a row.
@@ -122,8 +147,9 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - After each song, **scores and running totals**, with «Next», «Repeat» or back to choosing (also
   with Esc).
 - **Screen look to your taste:** how dark the video is, more or less transparent notes, lyrics size
-  and position, shadow, outline or dark band behind them, colour of the sung part and lyric effects
-  (grow, bounce, glow, lines fading in, capitals). Also used by the editor's preview.
+  (up to 250 %) and position, shadow, outline or dark band behind them, colour of the sung part,
+  lyric effects (grow, bounce, glow, lines fading in, the sung line sliding in, capitals), dim notes
+  that light up as you sing them and the size of the scores. Also used by the editor's preview.
 - **Kiosk mode** in full screen: the songs in a grid with their covers; stopping on one plays its
   piece and shows its video, with a details card (year, language, length, BPM, notes, range,
   speed, times sung and record…). Works with keyboard, mouse or **a game controller** (Xbox,
@@ -132,6 +158,9 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
     recent, and show **only duets**, **only songs with video** or **only favourites** (★).
   - **Request queue:** everyone writes their name when adding their song and the screen calls
     «Your turn, Marta!».
+  - High-contrast menus fully usable with the controller, including the players' **names and
+    microphones**.
+  - **▶ Sing now** or **🎵 Just listen** to a single song without adding it to the list.
   - **Volume** always at hand, and leave with Esc (it asks first).
   - **🎲 Surprise me:** picks a song at random with a spinning wheel of covers.
   - **🏆 Records:** the most sung songs and each one's best score (who, when and on which
@@ -210,10 +239,13 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   It always makes a copy and never overwrites anything.
 - Microphones: each player can use **one side of a stereo input**, so the two microphones of a
   SingStar-style USB adapter work as two players; test all of them at once with a live meter each.
+  If the input arrives in mono (both sides the same) it warns you and explains how to change it; on
+  Windows, with a button that opens its recording settings.
 - Six colour themes: dark, light, neon, ocean, sunset and high contrast.
 - Built-in user manual (F1) with a chapter on **recommended ways to work** (creating a song, fixing a
   `.txt`, switching the audio to another version…), help with every shortcut and a short guided tour
-  the first time.
+  the first time, plus a glossary **for the curious** explaining what ffmpeg, yt-dlp, the CPU and
+  GPU, local AI models, etc. are.
 - Tells you when a new version is available.
 - An example song (the traditional «Asturias, patria querida», public domain) to try everything
   without any file of your own.
@@ -246,7 +278,12 @@ you want (each step only offers the installed ones):
 | | **WhisperX** | 2–3 GB, in its own folder |
 | Dependencies | **ffmpeg** (convert audio and video) and **yt-dlp** (YouTube) | about 80 MB and 35 MB |
 
-With an NVIDIA graphics card the AIs are much faster.
+You don't need Python: if it can't find it, the app downloads **uv**, which brings its own Python.
+
+**Graphics card:** the app detects yours (NVIDIA, AMD, Intel or Apple) and installs the PyTorch that
+suits it: CUDA for NVIDIA (Linux and Windows) and ROCm for AMD (Linux). With them the AIs are much
+faster. In the tools window you can choose whether the AIs use the **graphics card** or the
+**processor** (or leave it on automatic).
 
 Without ffmpeg the editor and Game mode work with MP3, AAC (M4A), OGG, WAV and FLAC audio; Opus audio
 and the videos (preview and Game mode) need ffmpeg.
@@ -273,6 +310,9 @@ On Linux, sound plays through PipeWire, PulseAudio or ALSA (`pw-cat`, `pacat`, `
   *Fit the notes to the voice* and go through the *Final check*; adjust the video with *Video delay*.
 - **I can't see the options at the bottom or a window doesn't fit:** the tools are separate windows
   that can be enlarged; in *Preferences* you can also lower the *interface size*.
+- **Two microphones on one adapter and both players hear the same:** the input arrives in mono. Set
+  it to stereo in the system (on Windows, the *Open Windows recording settings* button in *Names and
+  microphones* goes straight to that setting).
 - **The metronome is very fast:** it shouldn't: it clicks at the real tempo even when the BPM is multiplied for more resolution. If it does, check the BPM.
 
 ## Command line and debugging

@@ -98,6 +98,19 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   apagar.
 - Las canciones largas (30 minutos o más) empiezan a sonar al momento: se preparan por trozos
   mientras suenan, sin cortes ni desfases. Las de menos de 5 minutos se preparan enteras.
+- **⊟ Mapa en dos vistas** (arriba y abajo), cada una con su sitio y su zoom, para ver a la vez un
+  estribillo y su repetición; con 📌 una vista se queda quieta. Al pulsar una línea de la caja de
+  letra, el mapa salta a esa frase.
+- **🔁 Clonar un bloque:** copia un estribillo ya ajustado (notas, tonos, letra y finales de frase)
+  en los demás sitios donde se repite; busca solo los sitios con la misma letra y se puede deshacer.
+- **Pegar donde quieras:** haz clic en un hueco del mapa (aunque esté lejos o en la otra vista) y
+  Ctrl+V pone las notas justo ahí. Al seleccionar con un recuadro, el mapa se mueve solo si llegas
+  al borde.
+- **Letra a medias:** las líneas de la caja que aún no casan con sus notas se quedan marcadas y
+  guardadas para terminarlas luego. **✂‿ Separar y juntar sinalefas** parte la letra en sílabas y
+  une con «_» las palabras que se cantan en una sola nota.
+- **👻 Instrumentos fantasma:** pinta en el mapa el tono del bajo, la guitarra, el piano… con una
+  línea tenue, para ver si parte de la voz se fue a un instrumento.
 
 ### Modo Juego (karaoke)
 - **Elige las canciones** de tu biblioteca, de la carpeta de canciones de UltraStar que tengas en el
@@ -118,6 +131,17 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 - **🔥 Duelo:** dos jugadores cara a cara, cada uno en su fila, con un marcador en directo que se
   inclina hacia el que va ganando.
 - **🎵 Solo escuchar:** la lista suena entera con su letra y su vídeo, sin micrófonos ni puntos.
+- **🎤 Pasa el micro:** un solo micrófono para varios, una frase cada uno; la pantalla avisa a quién
+  le toca.
+- **🎓 Modo ensayo:** la canción va más despacio sin cambiar el tono, R repite la frase en bucle y
+  se ve qué nota dar.
+- **🙈 Letra a ciegas:** algunas frases se cantan de memoria, con puntos extra si las aciertas.
+- **⏭ Seguir sin parar:** la siguiente canción de la lista empieza sola.
+- **🏅 Medallas** para cada jugador (primera canción, rachas, notas doradas, puntuaciones altas,
+  maratón…), que se guardan de una vez para otra.
+- **Pensado para la tele del salón:** la letra y las puntuaciones crecen según el tamaño de la
+  pantalla, las puntuaciones van en recuadros que se leen bien (con su tamaño ajustable) y, si la
+  ventana no cabe en la pantalla, se ajusta sola.
 - **Aviso antes de la letra:** tras una pausa, una cuenta atrás 3-2-1 avisa de que vuelve a cantarse.
 - **Efectos:** chispas donde la voz da en la nota, destellos al clavar una nota (rayos en las doradas) y
   una valoración al acabar cada frase («¡Perfecto!», «¡Genial!»…) con la racha 🔥 de notas seguidas.
@@ -126,9 +150,10 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 - Al terminar cada canción, **puntuaciones y total acumulado**, con «Siguiente», «Repetir» o volver a
   elegir (también con Esc).
 - **Aspecto de la pantalla a tu gusto:** cuánto oscurecer el vídeo, notas más o menos
-  transparentes, tamaño y posición de la letra, sombra, contorno o banda oscura detrás, color de lo
-  cantado y efectos de la letra (crece, rebota, brilla, frases que aparecen, mayúsculas). Vale
-  también para la vista previa del editor.
+  transparentes, tamaño (hasta el 250 %) y posición de la letra, sombra, contorno o banda oscura
+  detrás, color de lo cantado y efectos de la letra (crece, rebota, brilla, frases que aparecen, la
+  línea que se canta va llegando, mayúsculas), notas apagadas que se encienden al cantarlas y
+  tamaño de las puntuaciones. Vale también para la vista previa del editor.
 - **Modo kiosko** a pantalla completa: las canciones en una rejilla con sus carátulas; al pararte en
   una suena su trozo y se ve su vídeo, con una ficha (año, idioma, duración, BPM, notas, registro,
   velocidad, veces cantada y récord…). Se maneja con el teclado, el ratón o **un mando** (Xbox,
@@ -138,6 +163,9 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
     favoritas** (★).
   - **Cola de peticiones:** cada uno escribe su nombre al añadir su canción y la pantalla avisa
     «¡Le toca a Marta!».
+  - Menús con mucho contraste que se manejan enteros con el mando, también **los nombres y los
+    micrófonos** de los jugadores.
+  - **▶ Cantar ya** o **🎵 Solo escuchar** una canción suelta sin meterla en la lista.
   - **Volumen** siempre a mano y salir con Esc (pregunta antes).
   - **🎲 Sorpréndeme:** elige una canción al azar con una ruleta de carátulas.
   - **🏆 Récords:** las canciones más cantadas y la mejor puntuación de cada una (quién, cuándo y en
@@ -221,11 +249,13 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   crea una copia y nunca sobrescribe nada.
 - Micrófonos: cada jugador puede usar **un lado de una entrada estéreo**, así los dos micrófonos de
   un adaptador USB tipo SingStar valen para dos jugadores; pruébalos todos a la vez, cada uno con su
-  barra de volumen.
+  barra de volumen. Si la entrada llega en mono (los dos lados iguales) lo avisa y explica cómo
+  cambiarlo; en Windows, con un botón que abre su ajuste de grabación.
 - Seis temas de color: oscuro, claro, neón, océano, atardecer y alto contraste.
 - Manual de uso integrado (F1) con un capítulo de **formas recomendadas de trabajar** (crear una
   canción, arreglar un `.txt`, cambiar el audio por otra versión…), ayuda con todos los atajos y un
-  recorrido guiado corto la primera vez.
+  recorrido guiado corto la primera vez, y un glosario **para los curiosos** que explica qué son
+  ffmpeg, yt-dlp, la CPU y la GPU, los modelos de IA locales, etc.
 - Avisa cuando hay una versión nueva.
 - Canción de ejemplo (la tradicional «Asturias, patria querida», de dominio público) para probarlo
   todo sin tener ningún archivo propio.
@@ -258,7 +288,12 @@ solo las que quieras (en cada paso solo se pueden elegir las instaladas):
 | | **WhisperX** | 2–3 GB, en su propia carpeta |
 | Dependencias | **ffmpeg** (convertir audio y vídeo) y **yt-dlp** (YouTube) | unos 80 MB y 35 MB |
 
-Con una tarjeta gráfica NVIDIA las IAs van mucho más rápido.
+No hace falta tener Python: si no lo encuentra, la app descarga **uv**, que trae su propio Python.
+
+**Tarjeta gráfica:** la app detecta la tuya (NVIDIA, AMD, Intel o Apple) e instala el PyTorch que le
+va: CUDA para NVIDIA (Linux y Windows) y ROCm para AMD (Linux). Con ellas las IAs van mucho más
+rápido. En la ventana de herramientas puedes elegir si las IAs usan la **tarjeta gráfica** o el
+**procesador** (o dejarlo en automático).
 
 Sin ffmpeg el editor y el Modo Juego funcionan con audio MP3, AAC (M4A), OGG, WAV y FLAC; para el
 audio Opus y para ver los vídeos (vista previa y Modo Juego) hace falta ffmpeg.
@@ -285,6 +320,9 @@ En Linux el sonido sale por PipeWire, PulseAudio o ALSA (`pw-cat`, `pacat`, `apl
   *Encajar las notas con la voz* y repasa con la *Revisión final*; ajusta el vídeo con *Retraso del vídeo*.
 - **No veo las opciones de abajo o una ventana no cabe:** las herramientas son ventanas aparte que se
   pueden agrandar; en *Preferencias* puedes también reducir el *tamaño de la interfaz*.
+- **Dos micrófonos en un adaptador y los dos jugadores oyen lo mismo:** la entrada llega en mono.
+  Ponla en estéreo en el sistema (en Windows, el botón *Abrir la grabación de Windows* de *Nombres y
+  micrófonos* lleva directo a ese ajuste).
 - **El metrónomo va muy rápido:** no debería: suena al ritmo real aunque el BPM esté multiplicado para tener más resolución. Si no, revisa el BPM.
 
 ## Línea de comandos y depuración
