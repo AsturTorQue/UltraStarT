@@ -71,16 +71,81 @@ fn home() -> PathBuf {
 
 fn find_uv() -> Option<PathBuf> {
     in_path("uv").or_else(|| {
-        [home().join(".local/bin/uv"), home().join(".cargo/bin/uv"), home().join(".local/bin/uv.exe"), home().join(".cargo/bin/uv.exe")]
+        [home().join(".local/bin/uv"), home().join(".cargo/bin/uv"), home().join(".local/bin/uv.exe"), home().join(".cargo/bin/uv.exe"), own_uv()]
             .into_iter()
             .find(|p| p.is_file())
     })
 }
 
+/// The uv the app downloads by itself when there is none (and no Python either).
+fn own_uv() -> PathBuf {
+    data_dir().join("uv").join(exe_name("uv"))
+}
+
+/// Download uv, which installs Python by itself: nothing has to be installed by hand first.
+fn install_uv(log: &Log, progress: &Progress) -> Result<PathBuf, String> {
+    let arm = cfg!(target_arch = "aarch64");
+    let file = if cfg!(windows) {
+        if arm { "uv-aarch64-pc-windows-msvc.zip" } else { "uv-x86_64-pc-windows-msvc.zip" }
+    } else if cfg!(target_os = "macos") {
+        if arm { "uv-aarch64-apple-darwin.tar.gz" } else { "uv-x86_64-apple-darwin.tar.gz" }
+    } else if arm {
+        "uv-aarch64-unknown-linux-gnu.tar.gz"
+    } else {
+        "uv-x86_64-unknown-linux-gnu.tar.gz"
+    };
+    let url = format!("https://github.com/astral-sh/uv/releases/latest/download/{file}");
+    let dl = data_dir().join("uv-download");
+    let _ = std::fs::remove_dir_all(&dl);
+    std::fs::create_dir_all(&dl).map_err(|e| e.to_string())?;
+    push_log(log, t("No hay Python ni uv: se descarga uv, que instala su propio Python (unos 20 MB)…"));
+    let archive = dl.join(file);
+    let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    c.args(["-L", "--fail", "-o"]).arg(&archive).arg(&url);
+    run_streaming(c, log, Some((progress, 0.01, 0.05))).map_err(|_| t("No se pudo descargar uv. Comprueba la conexión a internet.").to_string())?;
+    let mut c = Command::new(if cfg!(windows) { "tar.exe" } else { "tar" });
+    c.arg("-xf").arg(&archive).arg("-C").arg(&dl);
+    run_streaming(c, log, None).map_err(|e| tf("No se pudo descomprimir uv: {}", &[e]))?;
+    let found = find_file(&dl, &exe_name("uv")).ok_or_else(|| t("No se pudo descomprimir uv").to_string())?;
+    let target = own_uv();
+    std::fs::create_dir_all(target.parent().unwrap_or(&dl)).map_err(|e| e.to_string())?;
+    std::fs::copy(&found, &target).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755));
+    }
+    let _ = std::fs::remove_dir_all(&dl);
+    Ok(target)
+}
+
+/// `p` is a Python that really runs. (Windows has fake «python.exe» shortcuts in WindowsApps
+/// that only open the Microsoft Store.)
+fn python_works(p: &Path) -> bool {
+    if p.to_string_lossy().to_lowercase().contains("windowsapps") {
+        return false;
+    }
+    let mut c = Command::new(p);
+    c.arg("--version").stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    c.status().map(|s| s.success()).unwrap_or(false)
+}
+
 fn find_python() -> Option<PathBuf> {
+    // every folder of the PATH, not just the first match: the fake one often comes first
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
     for c in ["python3.12", "python3.11", "python3", "python", "py"] {
-        if let Some(p) = in_path(c) {
-            return Some(p);
+        for dir in &dirs {
+            for cand in [dir.join(c), dir.join(format!("{c}.exe"))] {
+                if cand.is_file() && python_works(&cand) {
+                    return Some(cand);
+                }
+            }
         }
     }
     None
@@ -474,10 +539,18 @@ fn pip_install_in(dir: &Path, pkgs: &[&str], log: &Log, progress: &Progress) -> 
     let _ = std::fs::create_dir_all(data_dir());
     push_log(log, &tf("Carpeta de instalación: {}", &[dir.display().to_string()]));
     progress.set(0.03);
-    if let Some(uv) = find_uv() {
+    // no uv and no Python that works: uv is downloaded, and it brings its own Python
+    let uv = match find_uv() {
+        Some(uv) => Some(uv),
+        None if find_python().is_none() => Some(install_uv(log, progress)?),
+        None => None,
+    };
+    if let Some(uv) = uv {
         push_log(log, t("Usando uv para crear un entorno de Python 3.12…"));
         let mut c = Command::new(&uv);
         c.args(["venv", "--allow-existing", "--python", "3.12"]).arg(&dir);
+        // a Python it has to download goes inside the app's folder too
+        c.env("UV_PYTHON_INSTALL_DIR", data_dir().join("python"));
         run_streaming(c, log, None).map_err(|e| tf("No se pudo crear el entorno: {}", &[e]))?;
         progress.set(0.15);
         push_log(log, &tf("Descargando e instalando {} (puede tardar varios minutos)…", &[pkgs.join(", ")]));

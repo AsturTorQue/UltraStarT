@@ -257,3 +257,43 @@ Tout s'installe dans le dossier de l'application, sans droits administrateur.
 - Phrase : un groupe de notes affichées ensemble.
 - Temps (beat) : l'unité de temps du .txt.
 - Demi-ton : le plus petit écart entre deux notes. Une octave fait 12 demi-tons.
+
+# Pour les curieux : programmes et mots techniques
+Rien de tout cela n'est nécessaire pour créer des chansons ou chanter : c'est pour qui veut savoir ce qu'il y a derrière.
+## L'ordinateur
+- CPU (processeur) : le « cerveau » général de l'ordinateur. Il fait de tout, mais petit à petit : les IA fonctionnent avec lui, seulement plus lentement.
+- GPU (carte graphique) : une puce faite pour réaliser des milliers de petits calculs à la fois. Elle a été créée pour les jeux, mais les IA font justement ce genre de calculs, donc avec elle elles vont bien plus vite.
+- VRAM : la mémoire propre de la carte graphique. Si une IA n'y tient pas, l'app recommence avec le processeur.
+- CUDA : le système de NVIDIA qui permet aux programmes d'utiliser ses cartes pour autre chose que l'affichage. C'est le plus répandu pour l'IA.
+- ROCm : la même chose, chez AMD. Il fonctionne sous Linux avec les cartes Radeon récentes.
+- Vulkan, VA-API, DirectX, Metal : des systèmes pour dessiner à l'écran ou lire la vidéo avec la carte graphique. L'app les utilise pour dessiner sa fenêtre, mais ils ne servent pas aux IA audio.
+- Threads et cœurs : un processeur a plusieurs cœurs et peut faire plusieurs tâches à la fois. Plus de threads dans Demucs va plus vite, mais utilise plus de mémoire.
+## Programmes utilisés par l'app
+- ffmpeg : le « couteau suisse » de l'audio et de la vidéo, libre et gratuit. Il lit presque tous les formats et convertit de l'un à l'autre (par exemple une vidéo YouTube en mp3 et mp4).
+- yt-dlp : un programme libre qui télécharge l'audio et la vidéo de YouTube et de centaines d'autres sites. YouTube change souvent, c'est pourquoi il faut parfois le mettre à jour.
+- Python : un langage de programmation très utilisé en IA. Demucs, Whisper et CREPE sont écrits avec.
+- Environnement Python (venv) : un dossier avec son propre Python et ses bibliothèques, séparé du reste du système. Ainsi ce que l'app installe n'abîme rien sur ton ordinateur et s'efface sans laisser de trace.
+- uv et pip : les programmes qui téléchargent et installent les bibliothèques Python. uv est plus récent et bien plus rapide.
+- PyTorch : la bibliothèque sur laquelle tournent Demucs, Whisper et CREPE. Il en existe une version pour chaque type de carte graphique (NVIDIA, AMD ou processeur seul), et l'app choisit la tienne.
+## Intelligence artificielle
+- Modèle d'IA : un fichier avec ce qu'un réseau de neurones a « appris » en écoutant des milliers de chansons ou des heures de voix. Ce n'est pas un programme en soi : le programme le charge et l'utilise.
+- Modèle local : un modèle qui tourne sur ton propre ordinateur, sans internet et sans envoyer ta musique nulle part. Toutes les IA d'UltraStarT sont locales ; elles ne se téléchargent que la première fois.
+- Entraîner et inférer : entraîner, c'est apprendre au modèle (ses auteurs l'ont fait, avec d'énormes ordinateurs) ; inférer, c'est l'utiliser, ce que fait ton ordinateur.
+- Demucs (de Meta) : sépare une chanson en voix, batterie, basse et le reste.
+- RoFormer (avec audio-separator) : une autre famille de modèles pour séparer la voix ; elle la laisse en général plus propre et sait aussi séparer la voix principale des chœurs.
+- Whisper (d'OpenAI) : reconnaît ce qui est dit ou chanté et l'écrit. Ses modèles vont de « tiny » (rapide, plus d'erreurs) à « large » (lent, plus juste).
+- WhisperX : Whisper plus une seconde étape qui trouve le moment exact de chaque mot.
+- CREPE et RMVPE : détectent la hauteur (la note) de la voix à chaque instant. RMVPE est entraîné sur des voix chantées.
+- Hallucination : quand une IA invente quelque chose qui n'existe pas, comme Whisper qui écrit « Sous-titres par… » sur un silence. L'app retire les plus connues.
+## Audio et vidéo
+- Format et codec : le format est « l'emballage » du fichier (mp3, ogg, m4a, mp4, webm…) et le codec la façon dont le contenu est compressé.
+- WAV : audio non compressé. Il prend beaucoup de place mais ne perd pas en qualité ; l'app l'utilise en interne.
+- Fréquence d'échantillonnage : combien de fois par seconde le son est mesuré (44 100 ou 48 000, c'est normal).
+- Piste (stem) : chaque partie séparée d'une chanson : voix, batterie, basse, instruments…
+- MIDI : un fichier avec des notes et des durées mais sans son enregistré, comme une partition pour ordinateur. L'app peut créer une chanson à partir d'un MIDI.
+- Hz (hertz) : le nombre de vibrations par seconde d'un son. Le La central fait 440 Hz ; plus c'est aigu, plus il y a de hertz.
+- dB (décibels) : la mesure du volume. 0 dB est le maximum avant que le son sature.
+## UltraStar
+- UltraStar, Vocaluxe, Performous, USDX : des jeux de karaoké libres qui lisent les chansons dans le même format texte que crée cette app.
+- Fichier .txt d'UltraStar : le texte avec chaque note (quand elle commence, combien elle dure, quelle hauteur et quelle syllabe) et les données de la chanson (#TITLE, #ARTIST, #BPM, #GAP…).
+- Licence MIT : la licence libre d'UltraStarT. Tu peux utiliser, copier et modifier l'app gratuitement, à condition de garder la mention d'auteur.

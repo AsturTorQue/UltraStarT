@@ -746,6 +746,9 @@ impl App {
                     if ui.button(t("↻ Buscar entradas otra vez")).on_hover_text(t("Por si acabas de conectar un micrófono")).clicked() {
                         self.mic_inputs = crate::mic::list_inputs();
                     }
+                    if cfg!(windows) {
+                        windows_recording_button(ui);
+                    }
                     if self.has_sung() && ui.button(t("Borrar lo cantado")).on_hover_text(t("Empieza las puntuaciones de cero")).clicked() {
                         for s in &mut self.singers {
                             s.sing.clear();
@@ -772,6 +775,23 @@ impl App {
                                 }
                             }
                         });
+                    }
+                }
+                // a player on one side of an input that comes in mono: it can't be split
+                let mono = (0..shown).any(|k| {
+                    let s = &self.singers[k];
+                    s.channel != crate::mic::CH_BOTH && (s.mic.as_ref().is_some_and(|m| m.settings.is_mono()) || self.mic_test.iter().any(|m| m.k == k && m.mic.settings.is_mono()))
+                });
+                if mono {
+                    ui.label(RichText::new(t("⚠ Esta entrada llega en mono (el mismo sonido por los dos canales): así no se pueden separar los dos micrófonos.")).color(crate::theme::warn()));
+                    let how = if cfg!(windows) {
+                        t("En Windows: Configuración → Sistema → Sonido → Más opciones de sonido → pestaña Grabación → el micrófono → Propiedades → Opciones avanzadas, y elige un formato de «2 canales». Luego pulsa «Parar las pruebas» y vuelve a probar.")
+                    } else {
+                        t("En la configuración de sonido del sistema, elige para esta entrada el perfil «Estéreo» (Analog Stereo) en vez de «Mono». Luego pulsa «Parar las pruebas» y vuelve a probar.")
+                    };
+                    ui.label(RichText::new(how).small().color(dim));
+                    if cfg!(windows) {
+                        windows_recording_button(ui);
                     }
                 }
                 if duet && !solo {
@@ -802,6 +822,19 @@ impl App {
             self.toggle_mic();
             self.toggle_mic();
         }
+    }
+}
+
+/// Windows: a button that opens the «Grabación» tab of the system's sound settings, where an
+/// input is changed to 2 channels (Propiedades → Opciones avanzadas).
+fn windows_recording_button(ui: &mut egui::Ui) {
+    let b = ui
+        .button(t("🔧 Abrir la grabación de Windows"))
+        .on_hover_text(t("Abre la pestaña Grabación del sonido de Windows: haz doble clic en el micrófono, ve a «Opciones avanzadas» y elige un formato de «2 canales»"));
+    if b.clicked() {
+        let mut c = std::process::Command::new("control.exe");
+        c.arg("mmsys.cpl,,1");
+        let _ = c.spawn();
     }
 }
 

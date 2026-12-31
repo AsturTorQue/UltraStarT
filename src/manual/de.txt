@@ -257,3 +257,43 @@ Alles wird im Ordner der App installiert, ohne Administratorrechte.
 - Phrase: eine Gruppe von Noten, die zusammen angezeigt wird.
 - Schlag (Beat): die Zeiteinheit der .txt.
 - Halbton: der kleinste Schritt zwischen zwei Noten. Eine Oktave hat 12 Halbtöne.
+
+# Für Neugierige: Programme und Fachbegriffe
+Nichts davon braucht man, um Songs zu erstellen oder zu singen: Es ist für alle, die wissen wollen, was dahintersteckt.
+## Der Computer
+- CPU (Prozessor): das allgemeine «Gehirn» des Computers. Er kann alles, aber nur Stück für Stück: Die KIs laufen auch damit, nur langsamer.
+- GPU (Grafikkarte): ein Chip, der Tausende kleine Rechnungen gleichzeitig ausführt. Er wurde für Spiele gebaut, aber KIs machen genau solche Rechnungen, deshalb laufen sie damit um ein Vielfaches schneller.
+- VRAM: der eigene Speicher der Grafikkarte. Passt eine KI nicht hinein, wiederholt die App die Arbeit mit dem Prozessor.
+- CUDA: das System von NVIDIA, mit dem Programme die Karten für mehr als Grafik nutzen. Es ist für KI am weitesten verbreitet.
+- ROCm: dasselbe von AMD. Es läuft unter Linux mit neueren Radeon-Karten.
+- Vulkan, VA-API, DirectX, Metal: Systeme, um mit der Grafikkarte auf den Bildschirm zu zeichnen oder Videos abzuspielen. Die App zeichnet damit ihr Fenster, aber für die Audio-KIs taugen sie nicht.
+- Threads und Kerne: Ein Prozessor hat mehrere Kerne und kann mehrere Aufgaben gleichzeitig erledigen. Mehr Threads in Demucs geht schneller, braucht aber mehr Speicher.
+## Programme, die die App nutzt
+- ffmpeg: das «Schweizer Taschenmesser» für Audio und Video, frei und kostenlos. Es liest fast jedes Format und wandelt zwischen ihnen um (zum Beispiel ein YouTube-Video in mp3 und mp4).
+- yt-dlp: ein freies Programm, das Audio und Video von YouTube und Hunderten anderer Seiten herunterlädt. YouTube ändert sich oft, deshalb muss es manchmal aktualisiert werden.
+- Python: eine in der KI sehr verbreitete Programmiersprache. Demucs, Whisper und CREPE sind damit geschrieben.
+- Python-Umgebung (venv): ein Ordner mit eigenem Python und eigenen Bibliotheken, getrennt vom übrigen System. So macht nichts, was die App installiert, etwas auf deinem Computer kaputt, und alles lässt sich spurlos löschen.
+- uv und pip: die Programme, die Python-Bibliotheken herunterladen und installieren. uv ist neuer und viel schneller.
+- PyTorch: die Bibliothek, auf der Demucs, Whisper und CREPE laufen. Es gibt eine Version für jede Art von Grafikkarte (NVIDIA, AMD oder nur Prozessor), und die App wählt deine.
+## Künstliche Intelligenz
+- KI-Modell: eine Datei mit dem, was ein neuronales Netz beim Hören Tausender Songs oder Stunden von Sprache «gelernt» hat. Es ist selbst kein Programm: Ein Programm lädt und benutzt es.
+- Lokales Modell: ein Modell, das auf deinem eigenen Computer läuft, ohne Internet und ohne deine Musik irgendwohin zu schicken. Alle KIs von UltraStarT sind lokal; sie werden nur beim ersten Mal heruntergeladen.
+- Trainieren und Inferenz: Trainieren heißt dem Modell etwas beibringen (das haben seine Autoren mit riesigen Computern getan); Inferenz heißt es benutzen, und das macht dein Computer.
+- Demucs (von Meta): zerlegt einen Song in Gesang, Schlagzeug, Bass und den Rest.
+- RoFormer (mit audio-separator): eine weitere Modellfamilie zum Trennen der Stimme; sie lässt sie meist sauberer und kann auch die Hauptstimme vom Chor trennen.
+- Whisper (von OpenAI): erkennt, was gesprochen oder gesungen wird, und schreibt es auf. Seine Modelle reichen von «tiny» (schnell, mehr Fehler) bis «large» (langsam, genauer).
+- WhisperX: Whisper plus ein zweiter Schritt, der den genauen Zeitpunkt jedes Wortes findet.
+- CREPE und RMVPE: erkennen die Tonhöhe (die Note) der Stimme in jedem Moment. RMVPE ist mit Gesangsstimmen trainiert.
+- Halluzination: wenn eine KI etwas erfindet, das nicht da ist, etwa Whisper, das in einer Stille «Untertitel von…» schreibt. Die App entfernt die bekanntesten.
+## Audio und Video
+- Format und Codec: Das Format ist die «Verpackung» der Datei (mp3, ogg, m4a, mp4, webm…), der Codec ist die Art, wie der Inhalt komprimiert ist.
+- WAV: unkomprimiertes Audio. Es ist groß, verliert aber keine Qualität; die App nutzt es intern.
+- Abtastrate: wie oft pro Sekunde der Ton gemessen wird (44.100 oder 48.000 ist normal).
+- Spur (Stem): jeder getrennte Teil eines Songs: Gesang, Schlagzeug, Bass, Instrumente…
+- MIDI: eine Datei mit Noten und Zeiten, aber ohne aufgenommenen Klang, wie eine Partitur für Computer. Die App kann daraus einen Song erstellen.
+- Hz (Hertz): wie viele Schwingungen pro Sekunde ein Ton hat. Das mittlere A hat 440 Hz; je höher der Ton, desto mehr Hertz.
+- dB (Dezibel): das Maß für die Lautstärke. 0 dB ist das Maximum, bevor es verzerrt klingt.
+## UltraStar
+- UltraStar, Vocaluxe, Performous, USDX: freie Karaoke-Spiele, die Songs im selben Textformat lesen, das diese App erstellt.
+- UltraStar-.txt-Datei: der Text mit jeder Note (wann sie beginnt, wie lange sie dauert, welche Tonhöhe und welche Silbe) und den Angaben zum Song (#TITLE, #ARTIST, #BPM, #GAP…).
+- MIT-Lizenz: die freie Lizenz von UltraStarT. Du darfst die App kostenlos nutzen, kopieren und ändern, solange du den Urheberhinweis behältst.

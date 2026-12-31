@@ -268,3 +268,43 @@ Everything is installed inside the app's folder, without admin rights.
 - Beat: the time unit of the .txt.
 - BPM and GAP: speed and start, see step 2.
 - Semitone: the smallest step between two notes (C → C#). An octave is 12 semitones.
+
+# For the curious: programs and technical words
+None of this is needed to create songs or sing: it is for anyone who wants to know what is behind it.
+## The computer
+- CPU (processor): the computer's general «brain». It does everything, but a little at a time: the AIs work with it, only slower.
+- GPU (graphics card): a chip made to do thousands of small sums at once. It was built for games, but AIs do exactly that kind of sum, so with it they run many times faster.
+- VRAM: the graphics card's own memory. If an AI doesn't fit in it, the app redoes the job on the processor.
+- CUDA: NVIDIA's system that lets programs use its cards for things other than graphics. It is the most widespread one for AI.
+- ROCm: the same, from AMD. It works on Linux with recent Radeon cards.
+- Vulkan, VA-API, DirectX, Metal: systems to draw on screen or to play video with the graphics card. The app uses them to draw its window, but they can't be used for the audio AIs.
+- Threads and cores: a processor has several cores and can do several tasks at once. More threads in Demucs is faster, but uses more memory.
+## Programs the app uses
+- ffmpeg: the «Swiss army knife» of audio and video, free and open. It reads almost any format and converts between them (for example a YouTube video to mp3 and mp4).
+- yt-dlp: a free program that downloads audio and video from YouTube and hundreds of other sites. YouTube changes often, which is why it sometimes needs updating.
+- Python: a programming language widely used in AI. Demucs, Whisper and CREPE are made with it.
+- Python environment (venv): a folder with its own Python and libraries, apart from the rest of the system. That way what the app installs breaks nothing on your computer and can be deleted without a trace.
+- uv and pip: the programs that download and install Python libraries. uv is newer and much faster.
+- PyTorch: the library Demucs, Whisper and CREPE run on. There is a version for each kind of graphics card (NVIDIA, AMD or processor only), and the app picks yours.
+## Artificial intelligence
+- AI model: a file with what a neural network «learnt» by listening to thousands of songs or hours of speech. It isn't a program itself: a program loads it and uses it.
+- Local model: a model that runs on your own computer, offline and without sending your music anywhere. All of UltraStarT's AIs are local; they are only downloaded the first time.
+- Training and inference: training is teaching the model (its authors did it, with huge computers); inference is using it, which is what your computer does.
+- Demucs (by Meta): splits a song into vocals, drums, bass and the rest.
+- RoFormer (with audio-separator): another family of models to separate the voice; it usually leaves it cleaner and can also split the lead voice from the backing vocals.
+- Whisper (by OpenAI): recognises what is said or sung and writes it down. Its models go from «tiny» (fast, more mistakes) to «large» (slow, more accurate).
+- WhisperX: Whisper plus a second step that finds the exact moment of each word.
+- CREPE and RMVPE: detect the pitch (the note) of the voice at each moment. RMVPE is trained on singing voices.
+- Hallucination: when an AI makes up something that isn't there, like Whisper writing «Subtitles by…» over silence. The app removes the best-known ones.
+## Audio and video
+- Format and codec: the format is the file's «container» (mp3, ogg, m4a, mp4, webm…) and the codec is how what's inside is compressed.
+- WAV: uncompressed audio. It is big, but loses no quality; the app uses it internally.
+- Sample rate: how many times per second the sound is measured (44,100 or 48,000 is normal).
+- Track (stem): each separate part of a song: vocals, drums, bass, instruments…
+- MIDI: a file with notes and timings but no recorded sound, like a score for computers. The app can create a song from one.
+- Hz (hertz): how many vibrations per second a sound has. The middle A is 440 Hz; the higher the sound, the more hertz.
+- dB (decibels): the measure of loudness. 0 dB is the maximum before it sounds distorted.
+## UltraStar
+- UltraStar, Vocaluxe, Performous, USDX: free karaoke games that read songs in the same text format this app creates.
+- UltraStar .txt file: the text with every note (when it starts, how long it lasts, which pitch and which syllable) and the song's details (#TITLE, #ARTIST, #BPM, #GAP…).
+- MIT licence: UltraStarT's free licence. You can use, copy and change the app for free, as long as you keep the authorship notice.

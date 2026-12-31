@@ -27,6 +27,8 @@ pub struct MicSettings {
     gain: AtomicU32,
     gate: AtomicU32,
     channel: AtomicU32,
+    /// the input brings the same sound on both channels (or only one): it can't be split
+    mono: AtomicBool,
 }
 
 /// Which channel of a stereo input is this player's: both mixed, only the left one or only the
@@ -62,7 +64,7 @@ impl Default for MicSettings {
 
 impl MicSettings {
     pub fn new(gain_db: f32, gate_db: f32) -> Self {
-        let s = MicSettings { gain: AtomicU32::new(0), gate: AtomicU32::new(0), channel: AtomicU32::new(CH_BOTH as u32) };
+        let s = MicSettings { gain: AtomicU32::new(0), gate: AtomicU32::new(0), channel: AtomicU32::new(CH_BOTH as u32), mono: AtomicBool::new(false) };
         s.set(gain_db, gate_db);
         s
     }
@@ -78,6 +80,33 @@ impl MicSettings {
 
     pub fn channel(&self) -> u8 {
         self.channel.load(Ordering::Relaxed) as u8
+    }
+
+    /// The input comes in mono (one channel, or the same sound on both): the two microphones
+    /// of an adapter can't be told apart.
+    pub fn is_mono(&self) -> bool {
+        self.mono.load(Ordering::Relaxed)
+    }
+
+    /// Look at `frames` frames of `n` channels (sample `at(frame, channel)`) to see whether
+    /// the left and right channels really differ. Silence decides nothing.
+    pub fn watch_channels(&self, n: usize, frames: usize, at: impl Fn(usize, usize) -> f32) {
+        if n < 2 {
+            self.mono.store(true, Ordering::Relaxed);
+            return;
+        }
+        let mut loud = false;
+        for f in 0..frames {
+            let (a, b) = (at(f, 0), at(f, 1));
+            if (a - b).abs() > 1e-5 {
+                self.mono.store(false, Ordering::Relaxed);
+                return;
+            }
+            loud |= a.abs() > 0.003;
+        }
+        if loud {
+            self.mono.store(true, Ordering::Relaxed);
+        }
     }
 
     pub fn set(&self, gain_db: f32, gate_db: f32) {
@@ -321,6 +350,8 @@ impl Mic {
                 let whole = whole / frame * frame;
                 let raw: Vec<f32> = rest[..whole].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
                 rest.drain(..whole);
+                let n = channels.max(1);
+                set2.watch_channels(n, raw.len() / n, |f, c| raw[f * n + c]);
                 let sel = set2.channel();
                 let samples: Vec<f32> = raw.chunks(channels.max(1)).map(|f| pick(f, sel)).collect();
                 if !tr.push(&samples) {
@@ -374,6 +405,7 @@ fn native_start(device: &str, settings: Arc<MicSettings>) -> Result<Mic, String>
             dev.build_input_stream(
                 &config,
                 move |data: &[f32], _: &cpal::InputCallbackInfo| {
+                    sel.watch_channels(ch, data.len() / ch.max(1), |f, c| data[f * ch + c]);
                     let sel = sel.channel();
                     let mut it = data.chunks(ch).map(|c| pick(c, sel));
                     if let Ok(f) = f.lock() {
@@ -390,6 +422,7 @@ fn native_start(device: &str, settings: Arc<MicSettings>) -> Result<Mic, String>
             dev.build_input_stream(
                 &config,
                 move |data: &[i16], _: &cpal::InputCallbackInfo| {
+                    sel.watch_channels(ch, data.len() / ch.max(1), |f, c| data[f * ch + c] as f32 / 32768.0);
                     let sel = sel.channel();
                     let mut it = data.chunks(ch).map(|c| pick_by(c.len(), sel, |i| c[i] as f32 / 32768.0));
                     if let Ok(f) = f.lock() {
@@ -406,6 +439,7 @@ fn native_start(device: &str, settings: Arc<MicSettings>) -> Result<Mic, String>
             dev.build_input_stream(
                 &config,
                 move |data: &[u16], _: &cpal::InputCallbackInfo| {
+                    sel.watch_channels(ch, data.len() / ch.max(1), |f, c| (data[f * ch + c] as f32 - 32768.0) / 32768.0);
                     let sel = sel.channel();
                     let mut it = data.chunks(ch).map(|c| pick_by(c.len(), sel, |i| (c[i] as f32 - 32768.0) / 32768.0));
                     if let Ok(f) = f.lock() {
@@ -446,6 +480,16 @@ mod tests {
         assert_eq!(pick(&[0.5], CH_RIGHT), 0.5);
         assert_eq!(pick(&[], CH_LEFT), 0.0);
         assert_eq!(pick_by(2, CH_RIGHT, |i| [100i16, -200][i] as f32), -200.0);
+        // a stereo input with the same sound on both sides is really mono; silence decides nothing
+        let m = MicSettings::default();
+        m.watch_channels(2, 3, |_, _| 0.0);
+        assert!(!m.is_mono());
+        m.watch_channels(2, 3, |f, _| 0.1 * f as f32);
+        assert!(m.is_mono());
+        m.watch_channels(2, 3, |f, c| if c == 0 { 0.1 * f as f32 } else { 0.0 });
+        assert!(!m.is_mono());
+        m.watch_channels(1, 3, |_, _| 0.0);
+        assert!(m.is_mono());
         let s = MicSettings::default().with_channel(CH_RIGHT);
         assert_eq!(s.channel(), CH_RIGHT);
         s.set_channel(9);
