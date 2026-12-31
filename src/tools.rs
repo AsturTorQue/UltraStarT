@@ -95,6 +95,10 @@ fn run_streaming(cmd: Command, log: &Log, progress: Option<(&Progress, f32, f32)
 fn run_streaming_with(mut cmd: Command, log: &Log, progress: Option<(&Progress, f32, f32)>, parse: &dyn Fn(&str) -> Option<f32>, log_progress: bool) -> Result<(), String> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     cmd.env("PYTHONUNBUFFERED", "1");
+    if ai_device() == AiDevice::Cpu {
+        // «Procesador»: the AIs don't see the graphics card at all
+        cmd.env("CUDA_VISIBLE_DEVICES", "").env("HIP_VISIBLE_DEVICES", "");
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -193,7 +197,275 @@ pub fn install_karaoke(log: &Log, progress: &Progress) -> Result<(), String> {
 }
 
 fn pip_install(pkgs: &[&str], log: &Log, progress: &Progress) -> Result<(), String> {
-    pip_install_in(&venv_dir(), pkgs, log, progress)
+    pip_install_in(&venv_dir(), pkgs, log, progress)?;
+    // the PyTorch of PyPI isn't the right one for every card (AMD on Linux, NVIDIA on Windows):
+    // then the one for this computer's card goes in
+    if torch_index().is_some() && torch_kind().is_some_and(|k| Some(k.as_str()) != torch_kind_wanted()) {
+        torch_from(torch_index(), log, progress)?;
+    }
+    remember_torch_kind();
+    Ok(())
+}
+
+// ---------------------------------------------------------------- graphics card
+
+/// Who made the graphics card the AIs could use.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GpuVendor {
+    Nvidia,
+    Amd,
+    Intel,
+    Apple,
+    Unknown,
+}
+
+pub struct GpuInfo {
+    pub vendor: GpuVendor,
+    /// its name, as the system gives it
+    pub name: String,
+}
+
+impl GpuInfo {
+    /// Demucs, Whisper and CREPE can run on it (with the right PyTorch).
+    pub fn usable(&self) -> bool {
+        (self.vendor == GpuVendor::Nvidia && cfg!(any(target_os = "linux", windows))) || (self.vendor == GpuVendor::Amd && cfg!(target_os = "linux"))
+    }
+}
+
+/// The graphics card of this computer (the best one if there are several), looked up once.
+pub fn gpu() -> &'static GpuInfo {
+    static G: std::sync::OnceLock<GpuInfo> = std::sync::OnceLock::new();
+    G.get_or_init(detect_gpu)
+}
+
+fn vendor_of_name(name: &str) -> GpuVendor {
+    let l = name.to_lowercase();
+    if l.contains("nvidia") || l.contains("geforce") || l.contains("quadro") || l.contains("rtx") {
+        GpuVendor::Nvidia
+    } else if l.contains("amd") || l.contains("radeon") || l.contains("ati ") {
+        GpuVendor::Amd
+    } else if l.contains("intel") {
+        GpuVendor::Intel
+    } else if l.contains("apple") {
+        GpuVendor::Apple
+    } else {
+        GpuVendor::Unknown
+    }
+}
+
+fn detect_gpu() -> GpuInfo {
+    let mut found: Vec<GpuInfo> = vec![];
+    if cfg!(target_os = "linux") {
+        // every card the kernel knows: /sys/class/drm/cardN/device/vendor
+        if let Ok(rd) = std::fs::read_dir("/sys/class/drm") {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_string();
+                if !n.starts_with("card") || n.contains('-') {
+                    continue;
+                }
+                let dev = e.path().join("device");
+                let vendor = match std::fs::read_to_string(dev.join("vendor")).unwrap_or_default().trim() {
+                    "0x10de" => GpuVendor::Nvidia,
+                    "0x1002" => GpuVendor::Amd,
+                    "0x8086" => GpuVendor::Intel,
+                    _ => continue,
+                };
+                let name = std::fs::read_to_string(dev.join("product_name")).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+                found.push(GpuInfo { vendor, name: name.unwrap_or_default() });
+            }
+        }
+        // NVIDIA's driver says the model
+        if let Ok(rd) = std::fs::read_dir("/proc/driver/nvidia/gpus") {
+            for e in rd.flatten() {
+                let info = std::fs::read_to_string(e.path().join("information")).unwrap_or_default();
+                if let Some(m) = info.lines().find_map(|l| l.strip_prefix("Model:")) {
+                    if let Some(g) = found.iter_mut().find(|g| g.vendor == GpuVendor::Nvidia && g.name.is_empty()) {
+                        g.name = m.trim().to_string();
+                    }
+                }
+            }
+        }
+    } else if cfg!(windows) {
+        let mut c = Command::new("powershell");
+        c.args(["-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController).Name"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000);
+        }
+        if let Ok(o) = c.output() {
+            for l in String::from_utf8_lossy(&o.stdout).lines().map(str::trim).filter(|l| !l.is_empty()) {
+                found.push(GpuInfo { vendor: vendor_of_name(l), name: l.to_string() });
+            }
+        }
+    } else if cfg!(target_os = "macos") && cfg!(target_arch = "aarch64") {
+        found.push(GpuInfo { vendor: GpuVendor::Apple, name: "Apple Silicon".into() });
+    }
+    // the most useful one first: NVIDIA, AMD, Intel
+    let rank = |v: GpuVendor| match v {
+        GpuVendor::Nvidia => 0,
+        GpuVendor::Amd => 1,
+        GpuVendor::Apple => 2,
+        GpuVendor::Intel => 3,
+        GpuVendor::Unknown => 4,
+    };
+    found.sort_by_key(|g| rank(g.vendor));
+    let mut g = found.into_iter().next().unwrap_or(GpuInfo { vendor: GpuVendor::Unknown, name: String::new() });
+    if g.name.is_empty() {
+        g.name = match g.vendor {
+            GpuVendor::Nvidia => "NVIDIA",
+            GpuVendor::Amd => "AMD",
+            GpuVendor::Intel => "Intel",
+            GpuVendor::Apple => "Apple",
+            GpuVendor::Unknown => "",
+        }
+        .to_string();
+    }
+    g
+}
+
+/// What the AIs run on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AiDevice {
+    /// the graphics card if it can be used, if not the processor
+    Auto,
+    Gpu,
+    Cpu,
+}
+
+impl AiDevice {
+    pub fn key(self) -> &'static str {
+        match self {
+            AiDevice::Auto => "auto",
+            AiDevice::Gpu => "gpu",
+            AiDevice::Cpu => "cpu",
+        }
+    }
+    pub fn from_key(s: &str) -> AiDevice {
+        match s {
+            "gpu" => AiDevice::Gpu,
+            "cpu" => AiDevice::Cpu,
+            _ => AiDevice::Auto,
+        }
+    }
+}
+
+static AI_DEVICE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn set_ai_device(d: AiDevice) {
+    AI_DEVICE.store(d as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn ai_device() -> AiDevice {
+    match AI_DEVICE.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => AiDevice::Gpu,
+        2 => AiDevice::Cpu,
+        _ => AiDevice::Auto,
+    }
+}
+
+/// The device to name to Demucs / Whisper / WhisperX: None = let them choose.
+fn forced_device() -> Option<&'static str> {
+    match ai_device() {
+        AiDevice::Cpu => Some("cpu"),
+        // (PyTorch calls AMD cards «cuda» too)
+        AiDevice::Gpu if gpu().usable() => Some("cuda"),
+        _ => None,
+    }
+}
+
+/// PyTorch for each card. Keep it at the version the other tools need.
+const ROCM_INDEX: &str = "https://download.pytorch.org/whl/rocm6.4";
+const CUDA_INDEX: &str = "https://download.pytorch.org/whl/cu128";
+const TORCH_PINNED: [&str; 2] = ["torch==2.8.*", "torchaudio==2.8.*"];
+
+/// Where this computer's card gets its PyTorch, when PyPI's isn't the right one.
+fn torch_index() -> Option<&'static str> {
+    match gpu().vendor {
+        GpuVendor::Amd if cfg!(target_os = "linux") => Some(ROCM_INDEX),
+        GpuVendor::Nvidia if cfg!(windows) => Some(CUDA_INDEX),
+        _ => None,
+    }
+}
+
+/// The kind of PyTorch this card needs: "hip" (AMD) or "cuda" (NVIDIA); None = any.
+fn torch_kind_wanted() -> Option<&'static str> {
+    match gpu().vendor {
+        GpuVendor::Amd if cfg!(target_os = "linux") => Some("hip"),
+        GpuVendor::Nvidia if cfg!(any(target_os = "linux", windows)) => Some("cuda"),
+        _ => None,
+    }
+}
+
+/// The kind of PyTorch installed: "hip", "cuda" or "cpu" (None: there is none).
+fn torch_kind() -> Option<String> {
+    let mut c = Command::new(venv_python());
+    c.args(["-c", "import torch; print('hip' if torch.version.hip else ('cuda' if torch.version.cuda else 'cpu'))"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    let o = c.output().ok().filter(|o| o.status.success())?;
+    Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
+}
+
+fn torch_kind_file() -> PathBuf {
+    venv_dir().join("pytorch-tipo.txt")
+}
+
+fn remember_torch_kind() {
+    if let Some(k) = torch_kind() {
+        let _ = std::fs::write(torch_kind_file(), k);
+    }
+}
+
+/// The installed PyTorch doesn't fit this computer's card (as last seen): it can be prepared.
+pub fn torch_needs_card() -> bool {
+    let Some(want) = torch_kind_wanted() else { return false };
+    if !venv_python().is_file() {
+        return false;
+    }
+    std::fs::read_to_string(torch_kind_file()).map(|k| k.trim() != want).unwrap_or(true)
+}
+
+/// Put in the PyTorch for this computer's graphics card (Demucs, Whisper and CREPE use it).
+pub fn prepare_torch(log: &Log, progress: &Progress) -> Result<(), String> {
+    if !venv_python().is_file() {
+        return Err(t("Primero instala Demucs, Whisper o CREPE").to_string());
+    }
+    torch_from(torch_index(), log, progress)?;
+    remember_torch_kind();
+    // what PyTorch sees now
+    let mut c = Command::new(venv_python());
+    c.args(["-c", "import torch; ok = torch.cuda.is_available(); print('PyTorch', torch.__version__, '· GPU:', torch.cuda.get_device_name(0) if ok else '— (CPU)')"]);
+    let _ = run_streaming(c, log, None);
+    push_log(log, t("✔ Listo: PyTorch preparado para tu tarjeta gráfica"));
+    Ok(())
+}
+
+/// Reinstall PyTorch from `index` (a card's own) or from PyPI.
+fn torch_from(index: Option<&str>, log: &Log, progress: &Progress) -> Result<(), String> {
+    push_log(log, t("Descargando el PyTorch para tu tarjeta gráfica (varios GB)…"));
+    progress.set(0.05);
+    let mut c = if let Some(uv) = find_uv() {
+        let mut c = Command::new(uv);
+        c.args(["pip", "install", "--python"]).arg(venv_dir()).args(["--reinstall-package", "torch", "--reinstall-package", "torchaudio"]);
+        c
+    } else {
+        let mut c = Command::new(venv_python());
+        c.args(["-m", "pip", "install", "--force-reinstall"]);
+        c
+    };
+    if let Some(i) = index {
+        // uv looks at the extra index first; pip takes the highest version of both
+        // («2.8.0+rocm» is above PyPI's «2.8.0»): PyTorch comes from the card's, the rest from PyPI
+        c.args(["--extra-index-url", i]);
+    }
+    c.args(TORCH_PINNED);
+    run_streaming(c, log, Some((progress, 0.05, 0.95))).map_err(|e| tf("La instalación falló: {}", &[e]))?;
+    progress.set(1.0);
+    Ok(())
 }
 
 /// Create (or reuse) a Python 3.12 environment in `dir` and install `pkgs` there.
@@ -639,6 +911,10 @@ pub fn whisper(audio: &Path, model: &str, lang: &str, x: bool, log: &Log, progre
     };
     if let Some(code) = language_code(lang) {
         cmd.args(["--language", code]);
+    }
+    // the general choice of processor or graphics card (WhisperX only knows NVIDIA's)
+    if let Some(d) = forced_device().filter(|d| !x || *d == "cpu" || gpu().vendor == GpuVendor::Nvidia) {
+        cmd.args(["--device", d]);
     }
     add_ffmpeg_to_path(&mut cmd);
     let name = if x { "WhisperX" } else { "Whisper" };
@@ -1786,8 +2062,9 @@ fn demucs_stems_on(audio: &Path, model: &str, o: &DemucsOpts, out: &Path, log: &
     if let Some(s) = &o.two_stems {
         cmd.args(["--two-stems", s]);
     }
-    if !o.device.is_empty() {
-        cmd.args(["-d", &o.device]);
+    // the general choice (Herramientas de IA) goes before this window's own
+    if let Some(d) = forced_device().filter(|_| o.device != "cpu").or(Some(o.device.as_str()).filter(|d| !d.is_empty())) {
+        cmd.args(["-d", d]);
     }
     cmd.arg("-o").arg(out).arg(audio);
     add_ffmpeg_to_path(&mut cmd);
@@ -1804,6 +2081,7 @@ fn demucs_stems_on(audio: &Path, model: &str, o: &DemucsOpts, out: &Path, log: &
 pub fn separator_stems(audio: &Path, model: &str, cpu: bool, out: &Path, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<Vec<(String, PathBuf)>, String> {
     let exe = find_tool("audio-separator").ok_or_else(|| t("El separador con IA (audio-separator) no está instalado").to_string())?;
     let models = data_dir().join("separator-models");
+    let cpu = cpu || ai_device() == AiDevice::Cpu;
     let make = |cpu: bool| {
         let mut cmd = Command::new(&exe);
         cmd.arg(audio).args(["-m", model, "--output_format", "WAV", "--model_file_dir"]).arg(&models).arg("--output_dir").arg(out);

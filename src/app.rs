@@ -536,6 +536,7 @@ impl App {
         }
         crate::i18n::set_lang(config.get("idioma").and_then(crate::i18n::lang_from_code).unwrap_or_else(crate::i18n::system_lang));
         crate::song::set_notation(config.get("notacion").and_then(|k| crate::song::NOTATION_KEYS.iter().position(|x| *x == k)).unwrap_or(crate::song::NOTATION_AUTO));
+        tools::set_ai_device(tools::AiDevice::from_key(config.get("ia_dispositivo").unwrap_or("")));
         let theme_id = ThemeId::from_key(config.get("tema").unwrap_or("dark"));
         let th = crate::theme::theme(theme_id);
         crate::theme::apply(&cc.egui_ctx, &th);
@@ -974,6 +975,8 @@ impl App {
                         } else if what == "rmvpe" {
                             self.pitch_engine = "rmvpe".into();
                             self.status = t("RMVPE instalado: el análisis detectará el tono con IA").into();
+                        } else if what == "torch" {
+                            self.status = t("Demucs, Whisper y CREPE ya pueden usar tu tarjeta gráfica (mira el registro para ver si la encuentran)").into();
                         } else {
                             self.use_whisperx = true;
                             self.status = t("WhisperX instalado: la letra se reconocerá con WhisperX").into();
@@ -1367,6 +1370,8 @@ impl App {
             self.spawn_job(t("Instalando el diccionario de kanji"), move |p| JobMsg::ExtraInstall(tools::install_kakasi(&log, p), "kakasi"));
         } else if what == "rmvpe" {
             self.spawn_job(t("Instalando RMVPE"), move |p| JobMsg::ExtraInstall(tools::install_rmvpe(&log, p), "rmvpe"));
+        } else if what == "torch" {
+            self.spawn_job(t("Instalando PyTorch"), move |p| JobMsg::ExtraInstall(tools::prepare_torch(&log, p), what));
         } else {
             self.spawn_job(t("Instalando WhisperX"), move |p| JobMsg::ExtraInstall(tools::install_whisperx(&log, p), "whisperx"));
         }
@@ -1423,6 +1428,7 @@ impl App {
         self.config.set("tema", self.theme_id.key());
         self.config.set("modelo_whisper", &self.whisper_model);
         self.config.set("deteccion_tono", &self.pitch_engine);
+        self.config.set("ia_dispositivo", tools::ai_device().key());
         self.config.set("whisperx", if self.use_whisperx { "1" } else { "0" });
         self.config.set("modelo_demucs", &self.demucs_model);
         self.config.set("fuerza_aislado", self.sep_strength);

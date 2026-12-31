@@ -1863,6 +1863,56 @@ impl App {
                 }
             });
             ui.label(RichText::new(t("Con una tarjeta gráfica NVIDIA todo va mucho más rápido. Cada modelo se descarga la primera vez que se usa; los ya descargados no hace falta actualizarlos.")).small().color(self.th.dim));
+            // the graphics card found, and what the AIs run on
+            {
+                ui.add_space(4.0);
+                let g = tools::gpu();
+                let installed = self.has_demucs || self.has_whisper || self.has_crepe;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(t("Tarjeta gráfica:")).strong());
+                    if g.name.is_empty() {
+                        ui.label(t("no se ha encontrado"));
+                    } else {
+                        ui.label(&g.name);
+                    }
+                    if g.usable() {
+                        ui.colored_label(RAP, t("✔ las IAs pueden usarla"));
+                    } else if !g.name.is_empty() {
+                        ui.colored_label(crate::theme::warn(), t("las IAs no pueden usarla: irán con el procesador"));
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(t("Las IAs usan"));
+                    let mut d = tools::ai_device();
+                    let before = d;
+                    ui.radio_value(&mut d, tools::AiDevice::Auto, t("Automático")).on_hover_text(t("La tarjeta gráfica si hay una compatible y tiene memoria libre; si no, el procesador"));
+                    ui.add_enabled_ui(g.usable(), |ui| {
+                        ui.radio_value(&mut d, tools::AiDevice::Gpu, t("Tarjeta gráfica")).on_hover_text(t("Siempre la tarjeta gráfica (si se queda sin memoria, se repite con el procesador)"));
+                    });
+                    ui.radio_value(&mut d, tools::AiDevice::Cpu, t("Procesador")).on_hover_text(t("Siempre el procesador: más lento, pero deja la tarjeta gráfica libre"));
+                    if d != before {
+                        tools::set_ai_device(d);
+                        self.save_config();
+                    }
+                });
+                if installed && tools::torch_needs_card() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(crate::theme::warn(), t("El PyTorch instalado no es el de tu tarjeta gráfica."));
+                        if ui
+                            .add_enabled(!busy, egui::Button::new(t("Preparar PyTorch para tu tarjeta")))
+                            .on_hover_text(t("Cambia el PyTorch de Demucs, Whisper y CREPE por el de tu tarjeta. Son varios GB."))
+                            .clicked()
+                        {
+                            self.start_install_extra("torch");
+                        }
+                    });
+                }
+                ui.label(
+                    RichText::new(t("Al instalar, se pone el PyTorch de tu tarjeta: NVIDIA en Linux y Windows, y AMD recientes (Radeon RX 6000 o más nuevas) en Linux. Intel, Mac y AMD en Windows usan el procesador. WhisperX solo usa tarjetas NVIDIA, y el separador RoFormer siempre el procesador. Vulkan y VA-API no sirven para estas IAs."))
+                        .small()
+                        .color(self.th.dim),
+                );
+            }
             ui.label(RichText::new(tf("Carpeta: {}", &[tools::venv_dir().display().to_string()])).small().color(self.th.dim));
             ui.separator();
             ui.label(RichText::new(t("Dependencias")).strong());

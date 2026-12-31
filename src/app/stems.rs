@@ -458,7 +458,7 @@ impl App {
                         ui.radio_value(&mut st.device, String::new(), t("Automático")).on_hover_text(t("La tarjeta gráfica si hay una compatible y tiene memoria libre; si no, el procesador"));
                         ui.radio_value(&mut st.device, "cpu".to_string(), "CPU");
                         if demucs {
-                            ui.radio_value(&mut st.device, "cuda".to_string(), t("Tarjeta gráfica (NVIDIA)"));
+                            ui.radio_value(&mut st.device, "cuda".to_string(), t("Tarjeta gráfica"));
                         }
                     });
                     if !demucs && st.device == "cuda" {
