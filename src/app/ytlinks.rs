@@ -175,7 +175,7 @@ impl App {
     pub(super) fn offer_yt_download(&mut self, txt: &Path) {
         self.yt_offer = None;
         let links = links_in(&self.song);
-        let dir = txt.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+        let dir = txt.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
         let missing = |f: &str| f.trim().is_empty() || !dir.join(f.trim()).is_file();
         let audio = missing(&self.song.audio_file) && (links.audio.is_some() || links.video.is_some());
         let video = missing(&self.song.video) && links.video.is_some();

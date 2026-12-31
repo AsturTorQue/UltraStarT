@@ -136,10 +136,10 @@ pub(crate) fn clone_block_over(song: &mut Song, player: u8, src: Range<usize>, d
         }
     }
     let mut gone: std::collections::HashSet<usize> = lines[dst].iter().flatten().copied().collect();
-    let (c_lo, c_hi) = (clones.iter().map(|n| n.start).min().unwrap_or(0), clones.iter().map(|n| n.end()).max().unwrap_or(0));
+    let (c_lo, c_hi) = (clones.iter().map(|n| n.start).min().unwrap_or(0), clones.iter().map(super::super::song::Note::end).max().unwrap_or(0));
     let mut cut_before: Vec<(usize, i32)> = vec![];
     if overwrite {
-        let src_set: std::collections::HashSet<usize> = lines[src.clone()].iter().flatten().copied().collect();
+        let src_set: std::collections::HashSet<usize> = lines[src].iter().flatten().copied().collect();
         for (i, n) in song.notes.iter().enumerate() {
             if n.player != player || gone.contains(&i) {
                 continue;
@@ -215,7 +215,7 @@ pub(crate) fn place_block_at(song: &mut Song, player: u8, src: Range<usize>, at:
             m
         })
         .collect();
-    let end = clones.iter().map(|n| n.end()).max().unwrap_or(at);
+    let end = clones.iter().map(super::super::song::Note::end).max().unwrap_or(at);
     let b0 = song.notes[src_notes[0]].start;
     let b1 = src_notes.iter().map(|&i| song.notes[i].end()).max().unwrap_or(b0);
     if b0 < end && at < b1 {
@@ -294,7 +294,7 @@ impl App {
                 let find = |b: i32| lines.iter().position(|l| l.iter().any(|&i| self.song.notes[i].start == b && !self.selected.contains(&i)));
                 let moved = match (find(s_first), find(s_last)) {
                     (Some(x), Some(y)) if y >= x => x..y + 1,
-                    _ => src.clone(),
+                    _ => src,
                 };
                 self.set_clone_src(Some(moved));
                 // the original on top, the copy below, to check it
@@ -334,7 +334,7 @@ impl App {
 
     fn set_clone_src(&mut self, src: Option<Range<usize>>) {
         self.clone_st.src = src.clone();
-        let texts: Vec<String> = song::lyrics_from_notes(&self.song, self.active_player).lines().map(|l| l.to_string()).collect();
+        let texts: Vec<String> = song::lyrics_from_notes(&self.song, self.active_player).lines().map(std::string::ToString::to_string).collect();
         // ticked when every line says the same; the others are offered, to look at first
         self.clone_st.found = src.clone().map(|s| repeats_of(&texts, s.clone()).into_iter().map(|(j, score)| (j, score == s.len(), score)).collect()).unwrap_or_default();
         if let Some(s) = src {
@@ -423,7 +423,7 @@ impl App {
             }
         }
         // done: the window goes; if something didn't fit, it stays and says why
-        self.clone_st.problem = if errors.is_empty() { None } else { Some((errors.join(" · "), retry.clone())) };
+        self.clone_st.problem = if errors.is_empty() { None } else { Some((errors.join(" · "), retry)) };
         if errors.is_empty() && !placed.is_empty() {
             self.clone_st.show = false;
         }
@@ -453,7 +453,7 @@ impl App {
         let warn = crate::theme::warn();
         let mut open = true;
         let lines = self.song.lines(self.active_player);
-        let texts: Vec<String> = song::lyrics_from_notes(&self.song, self.active_player).lines().map(|l| l.to_string()).collect();
+        let texts: Vec<String> = song::lyrics_from_notes(&self.song, self.active_player).lines().map(std::string::ToString::to_string).collect();
         let total = lines.len();
         let text_of = |k: usize| -> String {
             let s = texts.get(k).cloned().unwrap_or_default();

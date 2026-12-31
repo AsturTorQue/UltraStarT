@@ -194,7 +194,7 @@ impl App {
             if self.song.start > 0.0 && self.song.start > first_s {
                 ui.colored_label(crate::theme::warn(), tf("⚠ El inicio ({} s) está después de la primera nota ({} s): esa parte no se cantaría.", &[format!("{:.2}", self.song.start), format!("{:.2}", first_s)]));
             }
-            let last = self.song.notes.iter().map(|n| n.end()).max().unwrap_or(b);
+            let last = self.song.notes.iter().map(super::super::song::Note::end).max().unwrap_or(b);
             let last_s = self.song.beat_to_sec(last as f64);
             if self.song.end > 0.0 && self.song.end / 1000.0 < last_s {
                 ui.colored_label(crate::theme::warn(), tf("⚠ El fin ({} s) está antes de la última nota ({} s).", &[format!("{:.2}", self.song.end / 1000.0), format!("{:.2}", last_s)]));

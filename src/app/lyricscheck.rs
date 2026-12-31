@@ -46,7 +46,7 @@ pub(crate) struct LyricsCheckState {
 fn norm(s: &str) -> String {
     s.chars()
         .filter(|c| c.is_alphanumeric())
-        .flat_map(|c| c.to_lowercase())
+        .flat_map(char::to_lowercase)
         .map(|c| match c {
             'á' | 'à' | 'â' | 'ä' => 'a',
             'é' | 'è' | 'ê' | 'ë' => 'e',
@@ -160,7 +160,7 @@ pub(crate) fn compare(song: &Song, player: u8, heard: &[Word]) -> LyricsReport {
         }
     }
     let mut offs: Vec<f64> = words.iter().filter_map(|w| w.heard.as_ref().map(|h| h.1)).collect();
-    offs.sort_by(|a, b| a.total_cmp(b));
+    offs.sort_by(f64::total_cmp);
     let median_offset = if offs.is_empty() { 0.0 } else { offs[offs.len() / 2] };
     LyricsReport { words, median_offset }
 }

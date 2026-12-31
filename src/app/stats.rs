@@ -69,7 +69,7 @@ impl Stats {
         if let Ok(Value::Array(list)) = serde_json::from_str::<Value>(text) {
             for v in list {
                 let st = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
-                let num = |k: &str| v.get(k).and_then(|x| x.as_u64()).unwrap_or(0);
+                let num = |k: &str| v.get(k).and_then(serde_json::Value::as_u64).unwrap_or(0);
                 let s = SongStat {
                     artist: st("artista"),
                     title: st("titulo"),
@@ -79,7 +79,7 @@ impl Stats {
                     best_day: st("record_dia"),
                     best_diff: num("record_dificultad") as usize,
                     last: num("ultima"),
-                    fav: v.get("favorita").and_then(|x| x.as_bool()).unwrap_or(false),
+                    fav: v.get("favorita").and_then(serde_json::Value::as_bool).unwrap_or(false),
                 };
                 songs.insert(key(&s.artist, &s.title), s);
             }

@@ -86,7 +86,7 @@ fn field_key(i: usize) -> &'static str {
 pub(crate) fn plan_import(songs: &[SongEntry], csv: &[Vec<String>], open: Option<&PathBuf>) -> Result<(Vec<Change>, usize), String> {
     let Some(head) = csv.first() else { return Err(t("El archivo está vacío").into()) };
     let (cols, folder_col) = columns(head);
-    if cols.iter().all(|c| c.is_none()) {
+    if cols.iter().all(std::option::Option::is_none) {
         return Err(t("No se encuentran las columnas (Artista, Título, Idioma, Edición, Género, Año, Autor): usa la lista exportada con «📤 Exportar a Excel (CSV)…»").into());
     }
     let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();

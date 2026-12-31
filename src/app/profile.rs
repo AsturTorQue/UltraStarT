@@ -429,7 +429,7 @@ pub(crate) fn import(file: &Path, settings_dir: &Path, data_dir: &Path, library:
             }
             "palabras_propias.txt" => {
                 let mine = std::fs::read_to_string(&path).unwrap_or_default();
-                let mut words: Vec<String> = mine.lines().map(|l| l.to_string()).filter(|l| !l.trim().is_empty()).collect();
+                let mut words: Vec<String> = mine.lines().map(std::string::ToString::to_string).filter(|l| !l.trim().is_empty()).collect();
                 for w in String::from_utf8_lossy(&bytes).lines() {
                     if !w.trim().is_empty() && !words.iter().any(|x| x == w) {
                         words.push(w.to_string());

@@ -66,7 +66,7 @@ pub(crate) type StemsResult = Vec<(PathBuf, Result<(PathBuf, Vec<PathBuf>), Stri
 /// Interleave and write a float WAV.
 fn write_wav_f32(path: &Path, ch: &[Vec<f32>], sr: u32) -> std::io::Result<()> {
     use std::io::Write;
-    let n = ch.iter().map(|c| c.len()).min().unwrap_or(0);
+    let n = ch.iter().map(std::vec::Vec::len).min().unwrap_or(0);
     let k = ch.len().max(1) as u16;
     let data = (n * k as usize * 4) as u32;
     let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
@@ -98,7 +98,7 @@ fn mix(files: &[PathBuf]) -> Result<(Vec<Vec<f32>>, u32), String> {
         let a = audio::load_audio(f)?;
         sr = a.sr;
         if out.is_empty() {
-            out = a.channels.clone();
+            out = a.channels;
             continue;
         }
         for (o, c) in out.iter_mut().zip(a.channels.iter()) {
@@ -150,7 +150,7 @@ fn separate_one(job: &StemsJob, file: &Path, idx: usize, log: &tools::Log, p: &P
                 }
             }
         }
-        let dest = job.out_dir.clone().unwrap_or_else(|| file.parent().map(|d| d.to_path_buf()).unwrap_or_default()).join(format!("{name} - {}", t("Pistas")));
+        let dest = job.out_dir.clone().unwrap_or_else(|| file.parent().map(std::path::Path::to_path_buf).unwrap_or_default()).join(format!("{name} - {}", t("Pistas")));
         std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
         let mut written = vec![];
         let two = job.opts.two_stems.is_some() && demucs;
@@ -222,7 +222,7 @@ impl Default for StemsState {
             show: false,
             files: vec![],
             model: MODELS[0].0.into(),
-            wanted: MODELS[0].3.iter().map(|s| s.to_string()).collect(),
+            wanted: MODELS[0].3.iter().map(std::string::ToString::to_string).collect(),
             two_stems: None,
             shifts: 1,
             overlap: 0.25,
@@ -247,7 +247,7 @@ impl App {
         if let Some(m) = self.config.get("pistas_modelo") {
             if MODELS.iter().any(|x| x.0 == m) && st.files.is_empty() {
                 st.model = m.to_string();
-                st.wanted = model(m).3.iter().map(|s| s.to_string()).collect();
+                st.wanted = model(m).3.iter().map(std::string::ToString::to_string).collect();
             }
         }
         if let Some(f) = self.config.get("pistas_formato") {
@@ -341,7 +341,7 @@ impl App {
                         for m in MODELS {
                             if ui.selectable_label(st.model == m.0, t(m.1)).clicked() && st.model != m.0 {
                                 st.model = m.0.to_string();
-                                st.wanted = m.3.iter().map(|s| s.to_string()).collect();
+                                st.wanted = m.3.iter().map(std::string::ToString::to_string).collect();
                                 st.mix_without.clear();
                                 st.two_stems = None;
                             }

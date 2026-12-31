@@ -78,7 +78,7 @@ impl App {
                 p.set(0.1);
                 let new_lyrics = match text {
                     Some(text) => {
-                        let lines: Vec<String> = text.split('\n').map(|s| s.to_string()).collect();
+                        let lines: Vec<String> = text.split('\n').map(std::string::ToString::to_string).collect();
                         let lines = if dict { kana_of(lines, true)? } else { lines };
                         Some(romanize::lyrics_to_latin(&lines.join("\n")))
                     }

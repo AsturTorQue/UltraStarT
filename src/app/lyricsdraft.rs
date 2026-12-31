@@ -52,7 +52,7 @@ fn store(file: &Path, txt: &Path, player: u8, draft: Option<(&str, &[String])>) 
 fn load(file: &Path, txt: &Path, player: u8) -> Option<(String, Vec<String>)> {
     let v = all(file).get(&key(txt, player))?.clone();
     let text = v["letra"].as_str()?.to_string();
-    let base = v["base"].as_array()?.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect();
+    let base = v["base"].as_array()?.iter().filter_map(|x| x.as_str().map(std::string::ToString::to_string)).collect();
     Some((text, base))
 }
 

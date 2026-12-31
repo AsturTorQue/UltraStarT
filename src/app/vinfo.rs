@@ -342,7 +342,7 @@ fn avi(b: &[u8]) -> VideoInfo {
         if b.get(p + 8..p + 12) == Some(b"vids") {
             let handler: [u8; 4] = b.get(p + 12..p + 16).and_then(|x| x.try_into().ok()).unwrap_or([0; 4]);
             let comp = b[p..].windows(4).position(|w| w == b"strf").map(|q| q + p + 8 + 16).and_then(|at| b.get(at..at + 4)).and_then(|x| <[u8; 4]>::try_from(x).ok());
-            let cc = comp.filter(|c| c.iter().all(|x| x.is_ascii_graphic())).unwrap_or(handler);
+            let cc = comp.filter(|c| c.iter().all(u8::is_ascii_graphic)).unwrap_or(handler);
             v.codec = codec_name(&cc);
             break;
         }

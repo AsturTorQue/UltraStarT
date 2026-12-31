@@ -122,11 +122,11 @@ pub fn read_entry(txt: &Path) -> Option<SongEntry> {
                     "CREATOR" | "AUTHOR" => creator = v.trim().into(),
                     "COVER" => {
                         cover = v.trim().to_string();
-                        others.push(v.trim().into())
+                        others.push(v.trim().into());
                     }
                     "BACKGROUND" => {
                         background = v.trim().to_string();
-                        others.push(v.trim().into())
+                        others.push(v.trim().into());
                     }
                     "VOCALS" | "INSTRUMENTAL" => others.push(v.trim().into()),
                     "P1" | "P2" | "DUETSINGERP1" | "DUETSINGERP2" => duet = true,

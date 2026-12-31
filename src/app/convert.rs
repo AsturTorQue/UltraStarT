@@ -369,7 +369,7 @@ impl Custom {
     /// The video options for encoder `enc` (quality or bitrate, speed, size, frame rate).
     pub fn video_args(&self, enc: &str) -> Vec<String> {
         let mut a: Vec<String> = vec!["-c:v".into(), enc.into()];
-        let mut add = |xs: &[&str]| a.extend(xs.iter().map(|s| s.to_string()));
+        let mut add = |xs: &[&str]| a.extend(xs.iter().map(std::string::ToString::to_string));
         let s = self.speed.min(2) as usize;
         let v = self.v;
         let crf = self.crf.min(v.crf_range().0);
@@ -471,7 +471,7 @@ impl Custom {
     /// the graphics card encoders that were tried and work).
     pub fn args(&self, encoders: &str) -> Result<Vec<String>, String> {
         let mut a: Vec<String> = vec![];
-        let mut push = |xs: &[&str]| a.extend(xs.iter().map(|s| s.to_string()));
+        let mut push = |xs: &[&str]| a.extend(xs.iter().map(std::string::ToString::to_string));
         if !self.cont.allows_v(self.v) || !self.cont.allows_a(self.a) {
             return Err(t("Esa combinación no cabe en ese tipo de archivo").into());
         }
@@ -721,7 +721,7 @@ impl ConverterState {
             (self.custom.cont.ext(), args, format!("{:?}", self.custom))
         } else {
             let p = &PRESETS[self.preset.min(PRESETS.len() - 1)];
-            (p.ext, p.args.iter().map(|s| s.to_string()).collect::<Vec<_>>(), p.name.to_string())
+            (p.ext, p.args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>(), p.name.to_string())
         };
         let cont = if ext.is_empty() { self.files.first().and_then(|f| f.extension()).map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default() } else { ext.to_string() };
         let extra = self.extras.args(&args, &cont)?;

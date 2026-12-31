@@ -131,7 +131,7 @@ impl App {
             self.song.artist = r.artist.clone();
         }
         if self.song.title.trim().is_empty() {
-            self.song.title = r.title.clone();
+            self.song.title = r.title;
         }
         self.dirty = true;
         self.lrc.show = false;

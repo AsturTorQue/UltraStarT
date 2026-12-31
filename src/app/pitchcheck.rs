@@ -89,7 +89,7 @@ pub(super) fn voice_between(track: &analysis::PitchTrack, t0: f64, t1: f64, min_
     if v.is_empty() || (v.len() as f32) < min_voiced * (b - a) as f32 {
         return None;
     }
-    v.sort_by(|x, y| x.total_cmp(y));
+    v.sort_by(f32::total_cmp);
     Some(v[v.len() / 2])
 }
 

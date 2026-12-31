@@ -72,7 +72,7 @@ impl App {
                 .into_iter()
                 .map(|p| {
                     let (t0, t1, start) = span(&p.notes);
-                    Block { t0, t1, start, verdict: Some(p.verdict()), text: p.text.clone() }
+                    Block { t0, t1, start, verdict: Some(p.verdict()), text: p.text }
                 })
                 .collect(),
             None => phrases(song, self.active_player)

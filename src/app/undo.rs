@@ -119,7 +119,7 @@ fn list(store: &Path) -> Vec<PathBuf> {
 pub(crate) fn last(store: &Path) -> Option<(PathBuf, String, String, usize)> {
     let dir = list(store).pop()?;
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("cambios.json")).ok()?).ok()?;
-    let n = v["items"].as_array().map(|a| a.len()).unwrap_or(0);
+    let n = v["items"].as_array().map(std::vec::Vec::len).unwrap_or(0);
     Some((dir, v["title"].as_str().unwrap_or("").to_string(), v["when"].as_str().unwrap_or("").to_string(), n))
 }
 

@@ -234,7 +234,7 @@ pub(crate) fn find_chorus(song: &crate::song::Song) -> Option<(i32, i32)> {
         *count.entry(t.as_str()).or_default() += 1;
     }
     let rep = |i: usize| texts[i].chars().count() >= 6 && count[texts[i].as_str()] >= 2;
-    let secs = |a: usize, b: usize| song.beat_to_sec(lines[b].iter().map(|&i| song.notes[i].end()).max().unwrap_or(0) as f64) - song.beat_to_sec(song.notes[lines[a][0]].start as f64);
+    let secs = |a: usize, b: usize| song.beat_to_sec(song.line_end(&lines[b]) as f64) - song.beat_to_sec(song.notes[lines[a][0]].start as f64);
     let mut best: Option<(usize, usize)> = None;
     let mut i = 0;
     while i < lines.len() {
@@ -293,7 +293,7 @@ pub(crate) fn audio_tags(path: &Path) -> Vec<(&'static str, String)> {
                 }
             }
             if key == "YEAR" {
-                v = v.chars().filter(|c| c.is_ascii_digit()).take(4).collect();
+                v = v.chars().filter(char::is_ascii_digit).take(4).collect();
                 if v.len() != 4 {
                     continue;
                 }

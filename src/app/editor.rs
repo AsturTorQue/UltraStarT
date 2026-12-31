@@ -214,7 +214,7 @@ impl App {
                 let lo = self.song.notes.iter().map(|n| n.pitch + 60).min().unwrap() as f32;
                 let hi = self.song.notes.iter().map(|n| n.pitch + 60).max().unwrap() as f32;
                 let first = self.song.notes.iter().map(|n| n.start).min().unwrap() as f64;
-                let last = self.song.notes.iter().map(|n| n.end()).max().unwrap() as f64;
+                let last = self.song.notes.iter().map(super::super::song::Note::end).max().unwrap() as f64;
                 self.fit_pitch_rows(lo, hi, roll.height());
                 let w = (full.max.x - x0) as f64;
                 let span = (last - first + 8.0).max(32.0);
@@ -701,7 +701,7 @@ impl App {
                 painter.text(
                     Pos2::new(full.max.x - 6.0, roll.min.y + 4.0),
                     Align2::RIGHT_TOP,
-                    tf("{} · pulso {}", &[(song::midi_name(m)).to_string(), (b).to_string()]),
+                    tf("{} · pulso {}", &[(song::midi_name(m)), (b).to_string()]),
                     FontId::monospace(11.0),
                     th.dim,
                 );

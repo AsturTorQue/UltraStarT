@@ -393,7 +393,7 @@ pub fn kanji_to_kana(lines: &[String], words: bool) -> Result<Vec<String>, Strin
         return Err(String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("").to_string());
     }
     let text = String::from_utf8_lossy(&out.stdout).replace('\r', "");
-    let mut res: Vec<String> = text.split('\n').map(|s| s.to_string()).collect();
+    let mut res: Vec<String> = text.split('\n').map(std::string::ToString::to_string).collect();
     res.truncate(lines.len());
     if res.len() != lines.len() {
         return Err(t("La conversión de los kanji no ha devuelto todas las líneas").to_string());
@@ -1475,7 +1475,7 @@ pub fn convert_video(src: &Path, vc: VCodec, container: Container, kbps: u32, di
     } else {
         (vc.ffmpeg_name().to_string(), vc.ext_in(container).to_string())
     };
-    let label = if vc == VCodec::Original { src_codec.clone() } else { vc.label().to_string() };
+    let label = if vc == VCodec::Original { src_codec } else { vc.label().to_string() };
     let out = dir.join(format!("{base} [VIDEO].{ext}"));
     let tmp = dir.join(format!("{base} [VIDEO].tmp.{ext}"));
     // a bitrate was asked for: make it even if the codec is already the right one
@@ -1518,7 +1518,7 @@ pub fn extract_audio(input: &Path, ac: ACodec, kbps: u32, out_no_ext: &Path, log
     let ffmpeg = find_ffmpeg().ok_or("ffmpeg")?;
     let info = probe(&ffmpeg, input);
     let out = out_no_ext.with_extension(ac.ext());
-    let mut args: Vec<String> = ["-map", "0:a:0", "-vn"].iter().map(|s| s.to_string()).collect();
+    let mut args: Vec<String> = ["-map", "0:a:0", "-vn"].iter().map(std::string::ToString::to_string).collect();
     let copy = kbps == 0 && matches!((ac, info.audio.as_deref()), (ACodec::Opus, Some("opus")) | (ACodec::Aac, Some("aac")) | (ACodec::Mp3, Some("mp3")));
     if copy {
         args.extend(["-c:a".to_string(), "copy".to_string()]);
@@ -1844,7 +1844,7 @@ pub fn to_wav_for_ai(input: &Path, out: &Path) -> Result<(), String> {
     }
     let a = crate::audio::load_audio(input)?;
     let ch = a.channels.len().max(1);
-    let n = a.channels.iter().map(|c| c.len()).min().unwrap_or(0);
+    let n = a.channels.iter().map(std::vec::Vec::len).min().unwrap_or(0);
     let mut inter = Vec::with_capacity(n * ch);
     for i in 0..n {
         for c in &a.channels {

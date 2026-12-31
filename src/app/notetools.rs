@@ -184,7 +184,7 @@ impl App {
         // where you said: the place clicked in the map, else where the pointer is over the map,
         // else the play line
         let at = self.paste_mark.take().or(self.map_hover_beat.map(|b| b.floor() as i32)).unwrap_or_else(|| self.play_beat()).max(0);
-        let span_end = clip.iter().map(|n| n.end()).max().unwrap_or(first) - first + at;
+        let span_end = clip.iter().map(super::super::song::Note::end).max().unwrap_or(first) - first + at;
         self.push_undo();
         let p = self.active_player;
         let before = self.song.notes.len();
@@ -392,7 +392,7 @@ impl App {
             self.status = t("Esta canción no es un dueto con dos cantantes").into();
             return;
         }
-        let start_dir = self.txt_path.as_ref().and_then(|p| p.parent().map(|p| p.to_path_buf())).or_else(|| self.project_dir.clone());
+        let start_dir = self.txt_path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf)).or_else(|| self.project_dir.clone());
         let mut dlg = rfd::FileDialog::new().set_title(t("¿Dónde se guardan las dos canciones? (mejor en la carpeta de la canción, con su audio)"));
         if let Some(d) = &start_dir {
             dlg = dlg.set_directory(d);
@@ -432,7 +432,7 @@ impl App {
     /// Put the notes of another .txt as the second singer (their times are kept even if that
     /// song has another BPM or GAP).
     pub(super) fn join_as_second_singer(&mut self) {
-        let start_dir = self.txt_path.as_ref().and_then(|p| p.parent().map(|p| p.to_path_buf()));
+        let start_dir = self.txt_path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
         let mut dlg = rfd::FileDialog::new().set_title(t("Elige la canción del segundo cantante")).add_filter("UltraStar", &["txt"]);
         if let Some(d) = &start_dir {
             dlg = dlg.set_directory(d);

@@ -92,7 +92,7 @@ impl App {
                     let a = audio::load_audio(&file)?;
                     let wav = std::env::temp_dir().join("ultrastart_transcribir.wav");
                     let ch = a.channels.len().clamp(1, 2);
-                    let n = a.channels.iter().map(|c| c.len()).min().unwrap_or(0);
+                    let n = a.channels.iter().map(std::vec::Vec::len).min().unwrap_or(0);
                     let inter: Vec<f32> = (0..n).flat_map(|i| (0..ch).map(move |c| (i, c))).map(|(i, c)| a.channels[c][i]).collect();
                     audio::write_wav_ch(&wav, &inter, a.sr, ch as u16).map_err(|e| e.to_string())?;
                     tools::demucs(&wav, &demucs_model, &log, p)?.0

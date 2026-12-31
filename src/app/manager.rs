@@ -520,7 +520,7 @@ pub(crate) fn real_name<'a>(files: &'a [String], name: &str) -> Option<&'a Strin
 }
 
 fn upper_ext(name: &str) -> bool {
-    Path::new(name).extension().map(|x| x.to_string_lossy().chars().any(|c| c.is_uppercase())).unwrap_or(false)
+    Path::new(name).extension().map(|x| x.to_string_lossy().chars().any(char::is_uppercase)).unwrap_or(false)
 }
 
 /// Names written with capitals that only work on Windows.

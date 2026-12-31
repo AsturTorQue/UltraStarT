@@ -310,12 +310,12 @@ pub fn line_to_latin(text: &str) -> String {
                     out.push_str(&b);
                     out.push(' ');
                 } else {
-                    if prev_syl && b.chars().all(|c| c.is_alphanumeric()) {
+                    if prev_syl && b.chars().all(char::is_alphanumeric) {
                         out.push('-');
                     }
                     out.push_str(&b);
                 }
-                prev_syl = !b.trim().is_empty() && b.chars().all(|c| c.is_alphanumeric());
+                prev_syl = !b.trim().is_empty() && b.chars().all(char::is_alphanumeric);
             }
         }
     }

@@ -217,7 +217,8 @@ impl App {
         }
         let mut ok = 0;
         let mut errors = vec![];
-        let n = self.players();
+        // «Pasa el micro»: one microphone, the first player's, goes from hand to hand
+        let n = if self.pass_on() { 1 } else { self.players() };
         self.mic_test.clear();
         for s in self.singers.iter_mut().take(n) {
             match crate::mic::Mic::start(&s.device, s.mic_settings()) {
@@ -244,6 +245,12 @@ impl App {
         let now = std::time::Instant::now();
         let pos = self.player.position();
         let lat = self.mic_latency_ms as f64 / 1000.0;
+        // a slowed song (Modo ensayo) moves less than the clock
+        let rate = self.player.speed.max(0.05);
+        // «Pasa el micro»: what the microphone hears goes to whoever's turn it is
+        let turns = if self.pass_on() { self.game.modes.turns.clone() } else { vec![] };
+        let mut handed: Vec<(usize, f64, f32)> = vec![];
+        let song = &self.song;
         let listening = self.player.playing && self.audition.is_none();
         let got: Vec<Vec<crate::mic::Reading>> = self.singers.iter().map(|s| s.mic.as_ref().map(|m| m.rx.try_iter().collect()).unwrap_or_default()).collect();
         // what each microphone hears right now, to spot one singer's voice leaking into another's
@@ -255,7 +262,15 @@ impl App {
                 if !listening || is_bleed(r.db, r.midi, &others) {
                     continue;
                 }
-                let t = pos - now.duration_since(r.at).as_secs_f64() - lat;
+                let t = pos - (now.duration_since(r.at).as_secs_f64() + lat) * rate;
+                if !turns.is_empty() {
+                    if let (Some(midi), 0) = (r.midi, k) {
+                        let b = song.sec_to_beat(t);
+                        let i = turns.partition_point(|x| (x.0 as f64) <= b);
+                        handed.push((i.checked_sub(1).map(|i| turns[i].2).unwrap_or(0), t, midi));
+                    }
+                    continue;
+                }
                 if let Some(&(last, _)) = s.sing.last() {
                     if t < last - 0.3 {
                         // sang over again from an earlier point: forget what came after
@@ -266,6 +281,15 @@ impl App {
                     s.sing.push((t, midi));
                 }
             }
+        }
+        for (k, t, midi) in handed {
+            let Some(s) = self.singers.get_mut(k) else { continue };
+            if let Some(&(last, _)) = s.sing.last() {
+                if t < last - 0.3 {
+                    s.sing.retain(|&(x, _)| x < t);
+                }
+            }
+            s.sing.push((t, midi));
         }
     }
 
@@ -286,6 +310,10 @@ impl App {
 
     /// Does player `k` sing note `n`? (in a duet, only the notes of their part)
     pub(super) fn sings_note(&self, k: usize, n: &song::Note) -> bool {
+        // «Pasa el micro»: only the phrases of their turn
+        if self.pass_on() {
+            return n.player == self.active_player && self.turn_at_beat(n.start) == Some(k);
+        }
         !self.song.duet || self.singers.get(k).map(|s| s.part == n.player).unwrap_or(false)
     }
 
@@ -334,7 +362,7 @@ impl App {
         // a short song in the game: only its notes count
         let window = if self.in_game() { self.game.window } else { None };
         for (i, n) in self.song.notes.iter().enumerate() {
-            if !self.sings_note(k, n) || window.map(|(a, b)| n.start < a || n.start >= b).unwrap_or(false) {
+            if !self.sings_note(k, n) || !game::in_window(window, n.start) {
                 continue;
             }
             let w = match n.kind {
@@ -347,12 +375,13 @@ impl App {
                 got += w * h as f64;
             }
         }
-        (total > 0.0).then(|| (10000.0 * got / total).round() as u32)
+        // «Letra a ciegas»: extra points for the phrases sung from memory
+        (total > 0.0).then(|| (10000.0 * got / total).round() as u32 + self.blind_bonus(k))
     }
 
     /// Colour for something player `k` sang: theirs when in tune; with one player, green / red.
     pub(super) fn sung_color(&self, k: usize, ok: bool) -> Color32 {
-        let c = self.singers.get(k).map(|s| s.col()).unwrap_or(RAP);
+        let c = self.singers.get(k).map(Singer::col).unwrap_or(RAP);
         match (self.players() > 1, ok) {
             (_, true) => c,
             (false, false) => OFF_KEY,
@@ -592,7 +621,7 @@ impl App {
                                         if resp.clicked() {
                                             s.color = c;
                                             changed = true;
-                                            ui.memory_mut(|m| m.close_popup());
+                                            ui.memory_mut(egui::Memory::close_popup);
                                         }
                                         if c % 6 == 5 {
                                             ui.end_row();

@@ -120,7 +120,7 @@ impl App {
             return;
         }
         self.push_undo();
-        let (b0, b1) = (notes[0].start, notes.last().map(|n| n.end()).unwrap_or(0));
+        let (b0, b1) = (notes[0].start, notes.last().map(super::super::song::Note::end).unwrap_or(0));
         let before = self.song.notes.len();
         if phrase_only {
             self.song.notes.retain(|n| n.player != p || n.end() <= b0 || n.start >= b1);

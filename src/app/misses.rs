@@ -131,7 +131,7 @@ impl App {
             let counted: Vec<usize> = (0..self.song.notes.len())
                 .filter(|&i| {
                     let n = &self.song.notes[i];
-                    n.kind != NoteKind::Freestyle && self.sings_note(k, n) && (n.end() as f64) <= until + 0.5 && window.map(|(a, b)| n.start >= a && n.start < b).unwrap_or(true)
+                    n.kind != NoteKind::Freestyle && self.sings_note(k, n) && (n.end() as f64) <= until + 0.5 && super::game::in_window(window, n.start)
                 })
                 .collect();
             if counted.is_empty() {

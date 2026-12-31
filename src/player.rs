@@ -41,8 +41,9 @@ pub struct Player {
     native: Option<native::Native>,
     /// streaming: tells the threads preparing the song to stop
     stream_stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    /// streaming: set when every block of the song has been handed to the output
-    #[allow(dead_code)]
+    /// streaming: set when every block of the song has been handed to the output (only the
+    /// built-in output reads it; on Linux the system player says when it ends)
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
     stream_done: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -91,7 +92,6 @@ impl Player {
     }
 
     /// Play `samples` (mono, `sr`) starting at `from` seconds; `samples` start at 0 s.
-    #[allow(dead_code)]
     pub fn play(&mut self, samples: Vec<f32>, sr: u32, from: f64) {
         self.play_buf(samples, sr, 1, from, 0.0);
     }
@@ -138,7 +138,7 @@ impl Player {
                 ("pw-play", vec![p.clone()]),
                 ("paplay", vec![p.clone()]),
                 ("aplay", vec!["-q".into(), p.clone()]),
-                ("ffplay", vec!["-nodisp".into(), "-autoexit".into(), "-loglevel".into(), "quiet".into(), p.clone()]),
+                ("ffplay", vec!["-nodisp".into(), "-autoexit".into(), "-loglevel".into(), "quiet".into(), p]),
             ];
             for (cmd, args) in candidates {
                 if let Ok(child) = std::process::Command::new(cmd)
@@ -195,8 +195,8 @@ impl Player {
             let candidates: Vec<(&str, Vec<String>)> = vec![
                 ("pw-cat", vec!["--playback".into(), "--raw".into(), "--format".into(), "f32".into(), "--rate".into(), r.clone(), "--channels".into(), c.clone(), "-".into()]),
                 ("pacat", vec!["--playback".into(), "--raw".into(), "--format=float32le".into(), format!("--rate={r}"), format!("--channels={c}")]),
-                ("aplay", vec!["-q".into(), "-t".into(), "raw".into(), "-f".into(), "FLOAT_LE".into(), "-r".into(), r.clone(), "-c".into(), c.clone(), "-".into()]),
-                ("ffplay", vec!["-nodisp".into(), "-autoexit".into(), "-loglevel".into(), "quiet".into(), "-f".into(), "f32le".into(), "-ar".into(), r.clone(), "-ch_layout".into(), layout.into(), "-i".into(), "-".into()]),
+                ("aplay", vec!["-q".into(), "-t".into(), "raw".into(), "-f".into(), "FLOAT_LE".into(), "-r".into(), r.clone(), "-c".into(), c, "-".into()]),
+                ("ffplay", vec!["-nodisp".into(), "-autoexit".into(), "-loglevel".into(), "quiet".into(), "-f".into(), "f32le".into(), "-ar".into(), r, "-ch_layout".into(), layout.into(), "-i".into(), "-".into()]),
             ];
             let mut more = Some(more);
             for (cmd, args) in candidates {

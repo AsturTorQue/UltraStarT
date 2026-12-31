@@ -91,7 +91,7 @@ const LOSSY_EXT: [&str; 6] = ["mp3", "ogg", "opus", "m4a", "aac", "wma"];
 /// The name of an audio format: the codec, and the file type when it says something more.
 fn audio_format(ext: &str, codec: Option<&str>) -> String {
     let file = ext.to_uppercase();
-    let codec = match codec.map(|c| c.to_lowercase()) {
+    let codec = match codec.map(str::to_lowercase) {
         Some(c) if c.starts_with("pcm") => "PCM".to_string(),
         Some(c) if c == "vorbis" => "Vorbis".to_string(),
         Some(c) if c == "opus" => "Opus".to_string(),
@@ -169,7 +169,7 @@ pub(crate) fn analyse(e: &SongEntry) -> Analysis {
             a.secs = Some(secs);
             a.kbps = kbps;
             a.afmt = fmt;
-            let last = song.notes.iter().map(|n| n.end()).max().map(|b| song.beat_to_sec(b as f64)).unwrap_or(0.0);
+            let last = song.notes.iter().map(super::super::song::Note::end).max().map(|b| song.beat_to_sec(b as f64)).unwrap_or(0.0);
             if last > secs + 1.0 {
                 score -= 25;
                 let s = tf("el audio acaba antes que las notas ({} s de {} s)", &[format!("{secs:.0}"), format!("{last:.0}")]);
@@ -299,7 +299,7 @@ pub(crate) fn counts(rows: &[Row], f: impl Fn(&Row) -> String) -> Vec<(String, u
 }
 
 pub(crate) fn decade(year: &str) -> String {
-    let y: String = year.chars().filter(|c| c.is_ascii_digit()).take(4).collect();
+    let y: String = year.chars().filter(char::is_ascii_digit).take(4).collect();
     if y.len() == 4 {
         format!("{}0s", &y[..3])
     } else {

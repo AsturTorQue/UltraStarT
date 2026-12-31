@@ -439,7 +439,7 @@ pub fn words_of(text: &str) -> Vec<String> {
     for raw in text.split(|c: char| c.is_whitespace() || c == '-' || c == '—' || c == '–') {
         let w: String = raw.chars().filter(|c| c.is_alphanumeric() || *c == '\'' || *c == '’').collect();
         let w = w.trim_matches(|c| c == '\'' || c == '’').to_string();
-        if w.chars().any(|c| c.is_alphabetic()) {
+        if w.chars().any(char::is_alphabetic) {
             out.push(w);
         }
     }

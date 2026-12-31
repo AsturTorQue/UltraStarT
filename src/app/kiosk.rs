@@ -174,7 +174,7 @@ pub(super) struct KioskView {
 impl Default for KioskView {
     fn default() -> Self {
         let (tx, rx) = channel();
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7) | 1;
+        let seed = game::clock_seed();
         KioskView {
             sel: 0,
             menu: None,
@@ -325,7 +325,7 @@ pub(super) fn order_songs(mut v: Vec<SongEntry>, sort: KSort, group: bool, playe
         KSort::Title => v.sort_by(|a, b| low(&a.title).cmp(&low(&b.title)).then(low(&a.artist).cmp(&low(&b.artist)))),
         KSort::Year => v.sort_by(|a, b| year(a).is_none().cmp(&year(b).is_none()).then(year(a).cmp(&year(b))).then(at(a).cmp(&at(b)))),
         KSort::Genre | KSort::Language | KSort::Edition => {
-            v.sort_by(|a, b| field(a).trim().is_empty().cmp(&field(b).trim().is_empty()).then(low(&field(a)).cmp(&low(&field(b)))).then(at(a).cmp(&at(b))))
+            v.sort_by(|a, b| field(a).trim().is_empty().cmp(&field(b).trim().is_empty()).then(low(&field(a)).cmp(&low(&field(b)))).then(at(a).cmp(&at(b))));
         }
         KSort::MostSung => v.sort_by(|a, b| plays(b).cmp(&plays(a)).then(at(a).cmp(&at(b)))),
         KSort::Recent => v.sort_by(|a, b| last(b).cmp(&last(a)).then(at(a).cmp(&at(b)))),
@@ -583,7 +583,7 @@ impl App {
             }
             return;
         }
-        let focused = ctx.memory(|m| m.focused());
+        let focused = ctx.memory(egui::Memory::focused);
         let on_bar = focused.and_then(|id| self.game.kv.bar_ids.iter().position(|b| *b == id));
         if let Some(i) = on_bar {
             self.game.kv.bar_last = i;
@@ -593,7 +593,7 @@ impl App {
                 if let Some(id) = m.focused() {
                     m.surrender_focus(id);
                 }
-            })
+            });
         };
         // Select on the controller: to the menu bar and back
         if actions.contains(&Btn::Select) {
@@ -1120,7 +1120,7 @@ impl App {
             }
         }
         // --- a white ring around whatever has the keyboard's (or controller's) focus
-        if let Some(r) = ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id)) {
+        if let Some(r) = ctx.memory(egui::Memory::focused).and_then(|id| ctx.read_response(id)) {
             if r.id != self.game.kv.search_id.unwrap_or(egui::Id::NULL) {
                 let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("kiosk_focus")));
                 p.rect_stroke(r.rect.expand(4.0), 10.0, Stroke::new(3.0_f32, Color32::WHITE), StrokeKind::Outside);
@@ -1651,6 +1651,9 @@ impl App {
         let dim = Color32::from_gray(160);
         let most: Vec<super::stats::SongStat> = self.game.stats.most_sung(15).into_iter().cloned().collect();
         let best: Vec<super::stats::SongStat> = self.game.stats.best_scores(15).into_iter().cloned().collect();
+        ui.label(RichText::new(t("🏅 Medallas")).size(22.0).strong());
+        self.medals_ui(ui);
+        ui.separator();
         if most.is_empty() {
             ui.label(RichText::new(t("Todavía no se ha cantado ninguna canción. Aquí irán apareciendo las más cantadas y los récords de cada una.")).color(dim));
             return;
@@ -1710,7 +1713,7 @@ impl SongInfo {
         let (text, _) = crate::textenc::read(txt).ok()?;
         let song = crate::song::Song::from_txt(&text).ok()?;
         let sung: Vec<&crate::song::Note> = song.notes.iter().filter(|n| n.kind != crate::song::NoteKind::Freestyle).collect();
-        let last = song.notes.iter().map(|n| n.end()).max().unwrap_or(0);
+        let last = song.notes.iter().map(super::super::song::Note::end).max().unwrap_or(0);
         let length = song.beat_to_sec(last as f64);
         // time actually singing: the phrases, from their first note to their last
         let mut singing = 0.0;

@@ -31,7 +31,7 @@ pub(super) fn silent_notes(song: &Song, track: &analysis::PitchTrack, voice_only
     let frame = |t: f64| analysis::frame_at(t, track.db.len());
     // how loud the voice usually is when it sings
     let mut sung: Vec<f32> = track.midi.iter().zip(&track.db).filter(|(m, _)| !m.is_nan()).map(|x| *x.1).collect();
-    sung.sort_by(|a, b| a.total_cmp(b));
+    sung.sort_by(f32::total_cmp);
     let typical = sung.get(sung.len() / 2).copied();
     // the last note with a syllable of each phrase
     let last_words: HashSet<usize> = phrases(&song.notes).iter().filter_map(|ph| ph.iter().rev().find(|&&i| has_words(&song.notes[i].text)).copied()).collect();
@@ -290,7 +290,7 @@ pub(crate) fn syllables_of(text: &str, lang: crate::song::SyllableLang) -> Vec<S
     let mut out = vec![];
     for w in text.split_whitespace() {
         let parts: Vec<String> = if crate::song::has_syllable_marks(w) && w.chars().count() > 1 {
-            crate::song::split_marked(w).into_iter().map(|p| p.to_string()).collect()
+            crate::song::split_marked(w).into_iter().map(std::string::ToString::to_string).collect()
         } else {
             crate::song::split_word(w, lang)
         };

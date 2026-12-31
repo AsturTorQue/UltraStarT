@@ -118,7 +118,7 @@ impl App {
 
     fn song_issues(&self) -> Vec<Issue> {
         let mut v = check::check(&self.song);
-        let dir = self.txt_path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())).or(self.project_dir.clone());
+        let dir = self.txt_path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf)).or(self.project_dir.clone());
         if let Some(d) = dir {
             // files the app copies itself when saving aren't missing
             v.extend(check::check_files(&self.song, &d).into_iter().filter(|i| {

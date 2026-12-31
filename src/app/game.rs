@@ -144,6 +144,38 @@ pub(super) struct GameState {
     pub ended_at: f64,
     /// that report, worked out once per song (None: not asked for yet)
     pub misses: Option<Vec<super::misses::MissReport>>,
+    /// «Pasa el micro», «Modo ensayo», «Letra a ciegas», medals and «Seguir sin parar»
+    pub modes: super::gamemodes::Modes,
+}
+
+/// A seed for `Rng` from the clock (never 0).
+pub(super) fn clock_seed() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7) | 1
+}
+
+/// A small random-number generator (xorshift): enough to pick and shuffle songs.
+pub(super) struct Rng(u64);
+
+impl Rng {
+    pub fn from_clock() -> Rng {
+        Rng(clock_seed())
+    }
+
+    /// A number from 0 to `n - 1`.
+    pub fn below(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % n.max(1) as u64) as usize
+    }
+
+    /// Put `v` in a random order.
+    pub fn shuffle<T>(&mut self, v: &mut [T]) {
+        for i in (1..v.len()).rev() {
+            let j = self.below(i + 1);
+            v.swap(i, j);
+        }
+    }
 }
 
 /// How long the little listen of a song lasts.
@@ -269,12 +301,17 @@ pub(super) fn short_window(song: &crate::song::Song, dur: f64) -> Option<(i32, i
     let start = song.notes[*lines.get(first)?.first()?].start;
     let mut end = start;
     for l in &lines[first..] {
-        end = l.iter().map(|&i| song.notes[i].end()).max().unwrap_or(end);
+        end = song.line_end_or(l, end);
         if song.beat_to_sec(end as f64) - song.beat_to_sec(start as f64) >= SHORT_S {
             break;
         }
     }
     Some((start, end))
+}
+
+/// In a short song (`window`, in beats), only the notes starting inside it count.
+pub(super) fn in_window(window: Option<(i32, i32)>, start: i32) -> bool {
+    window.map(|(a, b)| start >= a && start < b).unwrap_or(true)
 }
 
 /// Where a song's listen starts: its #PREVIEWSTART, else its medley (usually the chorus),
@@ -446,7 +483,7 @@ impl App {
         self.game.current = i;
         self.game.phase = Phase::Loading;
         self.preview = false;
-        self.open_txt_path(e.txt.clone());
+        self.open_txt_path(e.txt);
         self.screen = Screen::Game;
     }
 
@@ -481,6 +518,7 @@ impl App {
                     }
                     return;
                 }
+                self.modes_song_start();
                 // listening only: no microphones; singing: switch them on
                 if self.singing() == self.game.listen {
                     self.toggle_mic();
@@ -512,6 +550,10 @@ impl App {
                         self.player.pause();
                     }
                 }
+                // «Modo ensayo»: a slowed song goes on piece by piece, and a phrase can repeat
+                if self.practice_tick(end) {
+                    return;
+                }
                 // when the audio runs out by itself the player goes back to 0, so use where it ended
                 let pos_now = if self.player.playing { self.player.position() } else { self.player.ended_at.unwrap_or(self.player.position()) };
                 let finished = !self.player.playing && (pos_now >= end - 0.3 || self.player.ended_at.is_some());
@@ -538,13 +580,17 @@ impl App {
                     let title = format!("{} — {}", self.song.artist, self.song.title);
                     // it counts as sung from half the song on
                     let mut record = None;
-                    if pos >= end * 0.5 {
+                    let practice = self.practice_on();
+                    self.award_medals(pos, end);
+                    if pos >= end * 0.5 && !practice {
                         let named: Vec<(String, u32)> = scores.iter().map(|(n, _, p)| (n.clone(), *p)).collect();
                         if self.game.stats.record(&self.song.artist, &self.song.title, &named, self.game.difficulty.index()) {
                             record = named.iter().max_by_key(|x| x.1).map(|x| x.0.clone());
                         }
                     }
                     let teams = if self.game.party.active { self.party_round_points(&scores) } else { vec![] };
+                    let title = if practice { format!("{title} · {}", t("🎓 ensayo")) } else { title };
+                    self.modes_song_end();
                     self.game.rounds.push(Round { title, scores, teams, record });
                     self.game.ended_at = pos;
                     self.game.misses = None;
@@ -610,6 +656,7 @@ impl App {
                     }
                     if ui.button(t("Cancelar")).clicked() {
                         self.player.stop();
+                        self.modes_song_end();
                         self.game.phase = Phase::Setup;
                     }
                 }
@@ -685,12 +732,9 @@ impl App {
         if list.is_empty() {
             return;
         }
-        let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7);
+        let mut rng = Rng::from_clock();
         for _ in 0..3 {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            let e = &list[(seed % list.len() as u64) as usize];
+            let e = &list[rng.below(list.len())];
             if !self.game.playlist.iter().any(|x| x.txt == e.txt) {
                 self.game.playlist.push(e.clone());
             }
@@ -737,14 +781,7 @@ impl App {
         if self.game.playlist.len() > 1 {
             ui.horizontal(|ui| {
                 if ui.small_button(t("🔀 Mezclar")).clicked() {
-                    let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7);
-                    for i in (1..self.game.playlist.len()).rev() {
-                        seed ^= seed << 13;
-                        seed ^= seed >> 7;
-                        seed ^= seed << 17;
-                        let j = (seed % (i as u64 + 1)) as usize;
-                        self.game.playlist.swap(i, j);
-                    }
+                    Rng::from_clock().shuffle(&mut self.game.playlist);
                 }
                 if ui.small_button(t("Vaciar")).clicked() {
                     self.game.playlist.clear();
@@ -757,7 +794,7 @@ impl App {
     /// Who asked for song number `i` of the list, if somebody did.
     pub(super) fn requested_by(&self, i: usize) -> Option<&str> {
         let e = self.game.playlist.get(i)?;
-        self.game.requests.get(&e.txt).map(|s| s.as_str()).filter(|s| !s.trim().is_empty())
+        self.game.requests.get(&e.txt).map(std::string::String::as_str).filter(|s| !s.trim().is_empty())
     }
 
     /// A duel is on: two players singing in the game.
@@ -859,6 +896,7 @@ impl App {
                 self.save_config();
             }
         });
+        self.game_modes_ui(ui);
     }
 
     /// Videos need ffmpeg: when it is missing, say so and offer to install it right here.
@@ -1023,6 +1061,7 @@ impl App {
                 super::ui::card(ui, t("🎯 Dificultad y sonido"), Some(t("Cuanto más cerca de la nota cantes, más puntos; la dificultad decide cuánto fallo se perdona.")), dim, |ui| {
                     self.game_rules_ui(ui);
                 });
+                egui::CollapsingHeader::new(RichText::new(t("🏅 Medallas")).strong()).id_salt("game_medals").show(ui, |ui| self.medals_ui(ui));
                 self.game_dirty_ui(ui);
                 // the look settings open in their own window, so nothing here moves
                 ui.horizontal(|ui| {
@@ -1086,6 +1125,10 @@ impl App {
             if let Some(who) = &r.record {
                 ui.label(RichText::new(tf("🏆 ¡Nuevo récord de esta canción: {}!", std::slice::from_ref(who))).size(22.0).strong().color(GOLD));
             }
+            self.new_medals_ui(ui);
+            if self.game.modes.blind {
+                ui.label(RichText::new(t("🙈 Letra a ciegas: los puntos incluyen hasta 1000 extra por las frases de memoria.")).small().color(dim));
+            }
             ui.label(RichText::new(tf("Dificultad: {}", &[self.game.difficulty.label().to_string()])).color(dim));
             ui.add_space(6.0);
             let mut sc = r.scores.clone();
@@ -1146,6 +1189,7 @@ impl App {
                 self.game.phase = Phase::Setup;
             }
         });
+        self.queue_ui(ui);
         ui.label(RichText::new(t("La puntuación sigue el estilo de UltraStar: hasta 10000 puntos por canción; las notas doradas valen el doble y afinar más da más puntos.")).small().color(dim));
     }
 }

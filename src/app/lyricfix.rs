@@ -156,7 +156,7 @@ impl App {
             self.song.notes[ni].text = p.get(k).cloned().unwrap_or_else(|| "~".into());
         }
         if p.len() > nl.len() {
-            let extra: String = p[nl.len()..].iter().filter(|x| x.trim() != "~").map(|x| x.as_str()).collect();
+            let extra: String = p[nl.len()..].iter().filter(|x| x.trim() != "~").map(std::string::String::as_str).collect();
             if let Some(&last) = nl.last() {
                 self.song.notes[last].text.push_str(&extra);
             }

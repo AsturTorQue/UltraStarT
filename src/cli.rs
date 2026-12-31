@@ -97,7 +97,7 @@ fn console() {
 
 /// The value after an option like `--output x`.
 fn value_of<'a>(args: &'a [String], names: &[&str]) -> Option<&'a str> {
-    args.iter().position(|a| names.contains(&a.as_str())).and_then(|k| args.get(k + 1)).map(|s| s.as_str())
+    args.iter().position(|a| names.contains(&a.as_str())).and_then(|k| args.get(k + 1)).map(std::string::String::as_str)
 }
 
 /// Every .txt under `paths` (folders are searched inside).
@@ -133,7 +133,7 @@ fn json_str(s: &str) -> String {
 /// `--check`: read each song (never changes it) and list its problems.
 fn check_cmd(args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
-    let paths: Vec<&str> = args.iter().map(|s| s.as_str()).filter(|a| !a.starts_with("--")).collect();
+    let paths: Vec<&str> = args.iter().map(std::string::String::as_str).filter(|a| !a.starts_with("--")).collect();
     if paths.is_empty() {
         eprintln!("Falta qué comprobar: --check <archivo.txt o carpeta>");
         return 2;

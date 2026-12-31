@@ -58,7 +58,7 @@ impl Party {
     pub fn from_config(c: &crate::config::Config) -> Party {
         let mut p = Party::default();
         if let Some(v) = c.get("fiesta_equipos").filter(|v| !v.is_empty()) {
-            let names: Vec<String> = v.split('|').map(|s| s.to_string()).take(MAX_TEAMS).collect();
+            let names: Vec<String> = v.split('|').map(std::string::ToString::to_string).take(MAX_TEAMS).collect();
             if names.len() >= 2 {
                 p.teams = names;
             }
@@ -221,13 +221,7 @@ impl App {
     fn party_start(&mut self, shown: &[SongEntry]) {
         if self.game.party.random {
             let mut idx: Vec<usize> = (0..shown.len()).collect();
-            let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7) | 1;
-            for i in (1..idx.len()).rev() {
-                seed ^= seed << 13;
-                seed ^= seed >> 7;
-                seed ^= seed << 17;
-                idx.swap(i, (seed % (i as u64 + 1)) as usize);
-            }
+            game::Rng::from_clock().shuffle(&mut idx);
             self.game.playlist = idx.into_iter().take(self.game.party.rounds).map(|i| shown[i].clone()).collect();
         }
         if self.game.playlist.is_empty() {

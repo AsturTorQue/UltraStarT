@@ -153,7 +153,7 @@ pub(crate) fn phrase_best_shift(song: &Song, track: &analysis::PitchTrack, notes
     let (a, b) = (song.notes[first].start, notes.iter().map(|&i| song.notes[i].end()).max()?);
     let player = song.notes[first].player;
     let others = (0..song.notes.len()).filter(|i| !notes.contains(i) && song.notes[*i].player == player);
-    let prev_end = others.clone().map(|i| &song.notes[i]).filter(|n| n.start < a).map(|n| n.end()).max();
+    let prev_end = others.clone().map(|i| &song.notes[i]).filter(|n| n.start < a).map(super::super::song::Note::end).max();
     let next_start = others.map(|i| &song.notes[i]).filter(|n| n.start >= song.notes[last].start).map(|n| n.start).min();
     let reach = (2.5 / song.beat_secs()).round() as i32;
     let lo = prev_end.map(|e| (e - a).max(-reach)).unwrap_or(-reach).min(0);

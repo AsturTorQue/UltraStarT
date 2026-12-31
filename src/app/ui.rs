@@ -1221,7 +1221,7 @@ impl App {
                 if self.lyrics_live && box_lines != phrases && box_lines > 0 {
                     ui.label(RichText::new(tf("La caja tiene {} líneas y las notas {} frases: hasta que coincidan, usa «Poner letra en las notas».", &[box_lines.to_string(), phrases.to_string()])).small().color(crate::theme::warn()));
                 }
-                let marked = self.lyrics_sel.as_ref().map(|s| song::syllables_from_hyphenated(s).iter().map(|l| l.len()).sum::<usize>()).unwrap_or(0);
+                let marked = self.lyrics_sel.as_ref().map(|s| song::syllables_from_hyphenated(s).iter().map(std::vec::Vec::len).sum::<usize>()).unwrap_or(0);
                 let tip = t("Marca un trozo de la letra en la caja y pulsa aquí: sus sílabas van a las notas seleccionadas (o, si no hay, desde la nota donde estás). El resto de la canción no cambia");
                 if ui.add_enabled(marked > 0, egui::Button::new(t("✏ Poner solo lo marcado"))).on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
                     self.assign_marked_lyrics();
@@ -1353,7 +1353,7 @@ impl App {
             let choices = |f: usize| super::manager::values_of(known.iter().copied(), f);
             let (genres, editions, creators) = (choices(4), choices(3), choices(6));
             // the languages are written to the file in English
-            let mut langs: Vec<String> = ["Spanish", "English", "Portuguese", "French", "German", "Italian", "Catalan", "Japanese", "Korean"].iter().map(|s| s.to_string()).collect();
+            let mut langs: Vec<String> = ["Spanish", "English", "Portuguese", "French", "German", "Italian", "Catalan", "Japanese", "Korean"].iter().map(std::string::ToString::to_string).collect();
             for l in choices(2) {
                 if !langs.iter().any(|x| x.eq_ignore_ascii_case(&l)) {
                     langs.push(l);
@@ -1758,10 +1758,7 @@ impl App {
     pub(super) fn karaoke_strip(&mut self, ui: &mut egui::Ui) {
         let beat = self.song.sec_to_beat(self.player.position());
         let lines = self.song.lines(self.active_player);
-        let cur = lines
-            .iter()
-            .position(|l| l.last().map(|&i| self.song.notes[i].end() as f64 > beat).unwrap_or(false))
-            .unwrap_or(lines.len().saturating_sub(1));
+        let cur = self.song.line_at(&lines, beat);
         egui::Frame::new().fill(self.th.karaoke_bg).inner_margin(egui::Margin::symmetric(14, 6)).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             for (k, li) in [cur, cur + 1].iter().enumerate() {

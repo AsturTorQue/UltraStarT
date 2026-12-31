@@ -96,6 +96,8 @@ mod tests {
             include_str!("app/videosync.rs"),
             include_str!("app/insttracks.rs"),
             include_str!("app/blockclone.rs"),
+            include_str!("app/gamemodes.rs"),
+            include_str!("app/medals.rs"),
             include_str!("app/lyricfix.rs"),
             include_str!("app/lyricsdraft.rs"),
             include_str!("app/scenes.rs"),

@@ -287,7 +287,7 @@ pub fn difficulty(song: &Song) -> Option<Difficulty> {
         return None;
     }
     let mut rates: Vec<f64> = phrases(song, &idx).iter().map(|ph| phrase_rate(song, ph)).filter(|r| *r > 0.0).collect();
-    rates.sort_by(|a, b| a.total_cmp(b));
+    rates.sort_by(f64::total_cmp);
     let avg = if rates.is_empty() { 0.0 } else { rates.iter().sum::<f64>() / rates.len() as f64 };
     let fastest = rates.last().copied().unwrap_or(0.0);
     let lo = sung.iter().map(|n| n.pitch).min().unwrap_or(0);

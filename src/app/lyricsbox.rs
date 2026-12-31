@@ -129,7 +129,7 @@ fn merge_box(text: &str, base: &[String], new: &[String]) -> String {
     for (x, y) in lcs_pairs(base, new).into_iter().chain(std::iter::once((base.len(), new.len()))) {
         let (os, ns) = (oi..x, nj..y);
         let ks: Vec<Option<usize>> = os.clone().map(|o| box_of_base[o]).collect();
-        let all_there = !ks.is_empty() && ks.iter().all(|k| k.is_some()) && ks.windows(2).all(|w| w[1] == w[0].map(|k| k + 1));
+        let all_there = !ks.is_empty() && ks.iter().all(std::option::Option::is_some) && ks.windows(2).all(|w| w[1] == w[0].map(|k| k + 1));
         if os.len() == ns.len() {
             // the same phrases with other syllables: each untouched line follows its phrase
             for (o, n) in os.zip(ns) {
@@ -240,7 +240,7 @@ impl App {
                 };
                 return Some((li, k.filter(|&k| k < lines[li].len())));
             }
-            if map.iter().any(|p| p.is_some()) {
+            if map.iter().any(std::option::Option::is_some) {
                 // its phrase has no line in the box (yet)
                 return None;
             }
@@ -270,7 +270,7 @@ impl App {
         let text_color = ui.visuals().text_color();
         let mut layouter = |ui: &egui::Ui, text: &str, wrap: f32| {
             let font = egui::TextStyle::Monospace.resolve(ui.style());
-            let plain = TextFormat { font_id: font.clone(), color: text_color, ..Default::default() };
+            let plain = TextFormat { font_id: font, color: text_color, ..Default::default() };
             let line_fmt = TextFormat { background: accent.linear_multiply(0.14), ..plain.clone() };
             let syl_fmt = TextFormat { background: accent.linear_multiply(0.55), color: Color32::WHITE, ..plain.clone() };
             let mut job = LayoutJob::default();

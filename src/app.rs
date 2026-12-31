@@ -38,6 +38,8 @@ mod game;
 mod look;
 mod kiosk;
 mod stats;
+mod medals;
+mod gamemodes;
 mod misses;
 mod manager;
 mod batch;
@@ -126,7 +128,7 @@ fn ripple_limit(notes: &[Note], beat: i32, d: i32) -> i32 {
     for p in 0..=1u8 {
         let Some(first) = notes.iter().filter(|n| n.player == p && n.start >= beat).map(|n| n.start).min() else { continue };
         any = true;
-        let before = notes.iter().filter(|n| n.player == p && n.start < beat).map(|n| n.end()).max().unwrap_or(0);
+        let before = notes.iter().filter(|n| n.player == p && n.start < beat).map(super::song::Note::end).max().unwrap_or(0);
         d = d.max((before - first).min(0));
     }
     if any { d } else { 0 }
@@ -689,6 +691,7 @@ impl App {
                 kv: kiosk::KioskView::from_config(&config),
                 stats: stats::Stats::load(),
                 party: party::Party::from_config(&config),
+                modes: gamemodes::Modes::from_config(&config),
                 pad: if screenshot.is_none() { kiosk::PadState::start(&cc.egui_ctx) } else { Default::default() },
                 ..Default::default()
             },
@@ -893,7 +896,7 @@ impl App {
                         }
                     }
                 }
-                self.status = tf("Audio cargado: {} ({}, {} Hz)", &[(name).to_string(), (fmt_time(a.duration())).to_string(), (a.sr).to_string()]);
+                self.status = tf("Audio cargado: {} ({}, {} Hz)", &[(name), (fmt_time(a.duration())), (a.sr).to_string()]);
                 self.audio = Some(Arc::new(a));
                 self.vocal = None;
                 self.voice_full = None;
@@ -917,7 +920,7 @@ impl App {
                 self.skip_analyze_once = false;
                 self.pending_auto = false;
                 self.auto_failed();
-                self.status = tf("Error: {}", std::slice::from_ref(&(e)))
+                self.status = tf("Error: {}", std::slice::from_ref(&(e)));
             }
             JobMsg::Separated(Ok((v, inst))) => {
                 self.status = t("Voz aislada. Se usará al analizar; pulsa «Analizar audio».").into();
@@ -1021,7 +1024,7 @@ impl App {
             }
             JobMsg::YtDone(Ok((dir, info, files))) => {
                 let audio = files.audio.clone().unwrap();
-                self.setup_new_project(dir, &info.artist, &info.title, audio, files.video.clone(), files.cover.clone());
+                self.setup_new_project(dir, &info.artist, &info.title, audio, files.video.clone(), files.cover);
                 self.song.year = info.year;
             }
             JobMsg::YtDone(Err(e)) | JobMsg::NewProject(Err(e)) => {
@@ -1471,6 +1474,7 @@ impl App {
         self.config.set("juego_desde_inicio", if self.game.from_start { "1" } else { "0" });
         self.config.set("juego_cortas", if self.game.short { "1" } else { "0" });
         self.config.set("juego_duelo", if self.game.duel { "1" } else { "0" });
+        self.game.modes.to_config(&mut self.config);
         self.config.set("volumen_juego", format!("{:.2}", self.game.volume));
         self.config.set("juego_kiosko", if self.game.kiosk { "1" } else { "0" });
         self.config.set("anchos_gestor", manager::col_widths_to_text(&self.manager.col_w));
@@ -1820,7 +1824,7 @@ impl App {
                 self.lyrics_player = 0;
                 self.draft_written = None;
                 self.txt_path = Some(p.clone());
-                self.project_dir = p.parent().map(|d| d.to_path_buf());
+                self.project_dir = p.parent().map(std::path::Path::to_path_buf);
                 // the words Whisper heard, if they were kept with the song
                 self.whisper_words = fixes::load_words(&p);
                 self.words_before_fit = None;
@@ -1847,7 +1851,7 @@ impl App {
                     }
                     crate::textenc::Encoding::Utf8 => {}
                 }
-                let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+                let dir = p.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
                 let ap = dir.join(&self.song.audio_file);
                 self.audio = None;
                 self.vocal = None;
@@ -1949,15 +1953,15 @@ impl App {
             match which {
                 0 => {
                     self.song.cover = name;
-                    self.cover_src = Some(p)
+                    self.cover_src = Some(p);
                 }
                 1 => {
                     self.song.background = name;
-                    self.background_src = Some(p)
+                    self.background_src = Some(p);
                 }
                 _ => {
                     self.song.video = name;
-                    self.video_src = Some(p)
+                    self.video_src = Some(p);
                 }
             }
             self.dirty = true;
@@ -2388,9 +2392,9 @@ impl App {
                     egui::Event::Cut => self.copy_notes(ctx, true),
                     egui::Event::Paste(text) => {
                         if shift {
-                            self.paste_melody(Some(text))
+                            self.paste_melody(Some(text));
                         } else {
-                            self.paste_notes(Some(text))
+                            self.paste_notes(Some(text));
                         }
                     }
                     _ => {}
@@ -2407,9 +2411,9 @@ impl App {
             }
             if pressed(Key::Z) {
                 if shift {
-                    self.do_redo()
+                    self.do_redo();
                 } else {
-                    self.do_undo()
+                    self.do_undo();
                 }
             }
             if pressed(Key::Y) {
@@ -2489,22 +2493,22 @@ impl App {
         }
         if !self.tap_mode {
             if pressed(Key::G) {
-                self.set_kind(NoteKind::Golden)
+                self.set_kind(NoteKind::Golden);
             }
             if pressed(Key::F) {
-                self.set_kind(NoteKind::Freestyle)
+                self.set_kind(NoteKind::Freestyle);
             }
             if pressed(Key::R) {
-                self.set_kind(NoteKind::Rap)
+                self.set_kind(NoteKind::Rap);
             }
             if pressed(Key::N) {
-                self.set_kind(NoteKind::Normal)
+                self.set_kind(NoteKind::Normal);
             }
             if pressed(Key::L) {
-                self.toggle_break()
+                self.toggle_break();
             }
             if pressed(Key::S) {
-                self.split_selected()
+                self.split_selected();
             }
             if pressed(Key::O) {
                 self.toggle_loop();
@@ -2519,16 +2523,16 @@ impl App {
                 self.cut_at_playhead();
             }
             if pressed(Key::M) {
-                self.merge_selected()
+                self.merge_selected();
             }
             if pressed(Key::P) {
-                self.repitch(true)
+                self.repitch(true);
             }
             if pressed(Key::E) {
-                self.audition_selected(Listen::Both)
+                self.audition_selected(Listen::Both);
             }
             if pressed(Key::B) {
-                self.audition_selected(Listen::Alternate)
+                self.audition_selected(Listen::Alternate);
             }
             // quick review: next / previous suspicious spot, fix it, it's fine
             if self.screen == Screen::Editor {
@@ -2774,7 +2778,7 @@ impl App {
         });
         if let Some(img) = shot {
             let [w, h] = img.size;
-            let raw: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+            let raw: Vec<u8> = img.pixels.iter().flat_map(egui::Color32::to_array).collect();
             if let Some(dir) = path.parent() {
                 if !dir.as_os_str().is_empty() {
                     let _ = std::fs::create_dir_all(dir);

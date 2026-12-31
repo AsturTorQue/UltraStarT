@@ -245,7 +245,7 @@ pub fn cjk_fonts() -> Vec<(Vec<u8>, u32)> {
             "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
         ]
         .iter()
-        .map(|p| p.into())
+        .map(std::convert::Into::into)
         .collect()]
     };
     groups.iter().filter_map(|g| g.iter().find_map(|p| std::fs::read(p).ok().filter(|d| d.len() > 1000)).map(|d| (d, 0))).collect()

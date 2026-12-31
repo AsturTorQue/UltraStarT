@@ -144,7 +144,7 @@ impl App {
         self.draft_written = None;
         self.txt_path = txt_path.clone();
         self.load_draft_into_box();
-        self.project_dir = project_dir.clone().or_else(|| txt_path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())));
+        self.project_dir = project_dir.or_else(|| txt_path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf)));
         self.analysis = None;
         self.audio = None;
         self.vocal = None;

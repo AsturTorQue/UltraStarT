@@ -253,6 +253,24 @@ impl Song {
         out
     }
 
+    /// The beat where the last note of `line` ends (`or` when it has no notes).
+    pub fn line_end_or(&self, line: &[usize], or: i32) -> i32 {
+        line.iter().map(|&i| self.notes[i].end()).max().unwrap_or(or)
+    }
+
+    /// The beat where the last note of `line` ends (0 when it has no notes).
+    pub fn line_end(&self, line: &[usize]) -> i32 {
+        self.line_end_or(line, 0)
+    }
+
+    /// The phrase being sung at `beat`: the first one that hasn't ended yet (else the last one).
+    pub fn line_at(&self, lines: &[Vec<usize>], beat: f64) -> usize {
+        lines
+            .iter()
+            .position(|l| l.last().map(|&i| self.notes[i].end() as f64 > beat).unwrap_or(false))
+            .unwrap_or(lines.len().saturating_sub(1))
+    }
+
     pub fn to_txt(&self, version: FormatVersion) -> String {
         let mut s = String::new();
         let mut tag = |k: &str, v: &str| {
@@ -313,7 +331,7 @@ impl Song {
             if self.duet {
                 s.push_str(&format!("P{}\n", p + 1));
             }
-            let mut sorted = idx.clone();
+            let mut sorted = idx;
             sorted.sort_by_key(|&i| self.notes[i].start);
             for (k, &i) in sorted.iter().enumerate() {
                 let n = &self.notes[i];
@@ -365,7 +383,7 @@ impl Song {
                     "ARTIST" => song.artist = v,
                     "MP3" => {
                         if song.audio_file.is_empty() {
-                            song.audio_file = v
+                            song.audio_file = v;
                         }
                     }
                     "AUDIO" => song.audio_file = v,
@@ -393,11 +411,11 @@ impl Song {
                     "RELATIVE" => relative = v.to_lowercase() == "yes",
                     "P1" | "DUETSINGERP1" => {
                         song.p1_name = v;
-                        song.duet = true
+                        song.duet = true;
                     }
                     "P2" | "DUETSINGERP2" => {
                         song.p2_name = v;
-                        song.duet = true
+                        song.duet = true;
                     }
                     "VERSION" | "ENCODING" => {}
                     _ => song.extra_tags.push((key, v)),
@@ -409,7 +427,7 @@ impl Song {
                 break;
             }
             if first == 'P' {
-                let n: String = line[1..].trim().chars().take_while(|c| c.is_ascii_digit()).collect();
+                let n: String = line[1..].trim().chars().take_while(char::is_ascii_digit).collect();
                 player = if n == "2" { 1 } else { 0 };
                 song.duet = true;
                 offset = 0;
@@ -607,7 +625,7 @@ fn split_spanish(word: &str) -> Vec<String> {
 
 fn split_english(word: &str) -> Vec<String> {
     let chars: Vec<char> = word.chars().collect();
-    let lower: Vec<char> = chars.iter().map(|c| c.to_ascii_lowercase()).collect();
+    let lower: Vec<char> = chars.iter().map(char::to_ascii_lowercase).collect();
     let n = chars.len();
     let isv = |i: usize| -> bool {
         let c = lower[i];

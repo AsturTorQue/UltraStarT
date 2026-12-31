@@ -61,6 +61,12 @@ pub(super) struct Look {
     pub scene: u8,
     /// with no background picture, show the cover instead of the moving background
     pub cover_bg: bool,
+    /// a shaded strip across the whole screen behind the lyrics: 0 none, 1 soft, 2 dark
+    pub band: u8,
+    /// the singing line slides in from the left before each phrase, so you see it coming
+    pub lead_in: bool,
+    /// «contraste al revés»: notes pale and whitish, the sung part in strong colour
+    pub pale: bool,
 }
 
 /// Colours for the sung part of the lyrics (the first one is the app's own colour).
@@ -104,6 +110,9 @@ impl Default for Look {
             rating: true,
             scene: 0,
             cover_bg: false,
+            band: 0,
+            lead_in: false,
+            pale: false,
         }
     }
 }
@@ -118,7 +127,7 @@ impl Look {
             match k {
                 "oscuro" => l.dim = f.unwrap_or(l.dim).clamp(0.0, 0.95),
                 "notas" => l.notes = f.unwrap_or(l.notes).clamp(0.1, 1.0),
-                "letra" => l.lyrics = f.unwrap_or(l.lyrics).clamp(0.6, 1.6),
+                "letra" => l.lyrics = f.unwrap_or(l.lyrics).clamp(0.6, 2.5),
                 "carril" => l.lane_low = f.unwrap_or(l.lane_low).clamp(0.0, 1.0),
                 "siguiente" => l.next_line = b,
                 "voz" => l.voice = b,
@@ -145,6 +154,9 @@ impl Look {
                 "valoracion" => l.rating = b,
                 "escena" => l.scene = v.parse().unwrap_or(l.scene).min(super::scenes::SCENES.len() as u8 - 1),
                 "portada_fondo" => l.cover_bg = b,
+                "franja_letra" => l.band = v.parse().unwrap_or(l.band).min(2),
+                "llegada" => l.lead_in = b,
+                "apagadas" => l.pale = b,
                 _ => {}
             }
         }
@@ -154,7 +166,7 @@ impl Look {
     pub fn to_config(&self) -> String {
         let b = |x: bool| if x { "1" } else { "0" };
         format!(
-            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={};aviso={};chispas={};destellos={};valoracion={};escena={};portada_fondo={}",
+            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={};aviso={};chispas={};destellos={};valoracion={};escena={};portada_fondo={};franja_letra={};llegada={};apagadas={}",
             self.dim,
             self.notes,
             self.lyrics,
@@ -183,7 +195,10 @@ impl Look {
             b(self.bursts),
             b(self.rating),
             self.scene,
-            b(self.cover_bg)
+            b(self.cover_bg),
+            self.band,
+            b(self.lead_in),
+            b(self.pale)
         )
     }
 
@@ -217,7 +232,7 @@ impl App {
                 .on_hover_text(t("Bájalo para que las notas sean más transparentes y se vea más el vídeo"));
             ui.end_row();
             ui.label(t("Tamaño de la letra"));
-            ui.add(egui::Slider::new(&mut self.look.lyrics, 0.6..=1.6).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
+            ui.add(egui::Slider::new(&mut self.look.lyrics, 0.6..=2.5).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
             ui.end_row();
             ui.label(t("Altura de las notas"));
             ui.add(egui::Slider::new(&mut self.look.lane_low, 0.0..=1.0).custom_formatter(|v, _| if v < 0.5 { t("arriba").to_string() } else { t("cerca de la letra").to_string() }))
@@ -245,6 +260,10 @@ impl App {
             ui.add(egui::Slider::new(&mut self.look.note_size, 0.5..=1.8).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
             ui.end_row();
         });
+        ui.checkbox(&mut self.look.pale, t("Notas apagadas que se encienden al cantarlas"))
+            .on_hover_text(t("Contraste al revés: las notas se ven blanquecinas y apagadas, y lo que cantas bien se pinta con el color fuerte"));
+        ui.checkbox(&mut self.look.lead_in, t("La línea de canto va llegando antes de cada frase"))
+            .on_hover_text(t("Antes de que empiece una frase, la línea que marca por dónde vas entra desde la izquierda y llega a la primera nota justo cuando hay que cantar"));
         ui.checkbox(&mut self.look.guides, t("Líneas de guía detrás de las notas")).on_hover_text(t("Una línea cada dos semitonos, para ver mejor cuánto sube o baja cada nota"));
         ui.horizontal_wrapped(|ui| {
             ui.label(t("Notas con varios jugadores"));
@@ -261,6 +280,14 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 for (v, name) in [(0u8, t("Nada")), (1, t("Sombra")), (2, t("Contorno")), (3, t("Banda oscura"))] {
                     ui.selectable_value(&mut self.look.backdrop, v, name);
+                }
+            });
+            ui.end_row();
+            ui.label(t("Franja detrás de la letra"));
+            ui.horizontal_wrapped(|ui| {
+                for (v, name) in [(0u8, t("Sin franja")), (1, t("Suave")), (2, t("Oscura"))] {
+                    ui.selectable_value(&mut self.look.band, v, name)
+                        .on_hover_text(t("Una franja sombreada de lado a lado de la pantalla detrás de la letra (y de la línea siguiente), para leerla bien sobre cualquier vídeo o imagen"));
                 }
             });
             ui.end_row();
@@ -336,7 +363,7 @@ mod tests {
 
     #[test]
     fn look_is_saved_and_read_back() {
-        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true, countdown: false, sparks: false, bursts: true, rating: false, scene: 3, cover_bg: true };
+        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true, countdown: false, sparks: false, bursts: true, rating: false, scene: 3, cover_bg: true, band: 2, lead_in: true, pale: true };
         assert!(Look::from_config(Some(&l.to_config())) == l);
         assert!(Look::from_config(None) == Look::default());
         assert!(Look::from_config(Some("oscuro=5;notas=x")) == Look { dim: 0.95, ..Look::default() });

@@ -95,7 +95,7 @@ impl Progress {
         Arc::new(Progress { value: AtomicU32::new(0) })
     }
     pub fn set(&self, f: f32) {
-        self.value.store((f.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed)
+        self.value.store((f.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
     }
     pub fn get(&self) -> f32 {
         self.value.load(Ordering::Relaxed) as f32 / 1000.0
@@ -164,7 +164,7 @@ pub fn resample_to(input: &[f32], sr: u32, target: u32) -> Vec<f32> {
 
 /// Emphasise the singing voice: centre of stereo image, 100 Hz..3 kHz band.
 pub fn vocal_focus(channels: &[Vec<f32>], sr: u32) -> Vec<f32> {
-    let len = channels.iter().map(|c| c.len()).min().unwrap_or(0);
+    let len = channels.iter().map(std::vec::Vec::len).min().unwrap_or(0);
     let mut x: Vec<f32> = if channels.len() >= 2 {
         // centre minus a little of the side signal reduces wide-panned instruments
         (0..len)
@@ -301,7 +301,7 @@ pub fn track_pitch(x: &[f32], s: &AnalysisSettings, progress: &Progress, p0: f32
             continue;
         }
         let mut v: Vec<f32> = (i.saturating_sub(2)..(i + 3).min(frames)).map(|k| raw[k]).filter(|x| !x.is_nan()).collect();
-        v.sort_by(|a, b| a.total_cmp(b));
+        v.sort_by(f32::total_cmp);
         let med = v[v.len() / 2];
         let mut val = raw[i];
         if (val - med).abs() > 9.0 {
@@ -567,7 +567,7 @@ pub fn filter_false_notes(track: &PitchTrack, segs: Vec<Segment>, strictness: f3
     if voiced_db.len() < 10 {
         return segs;
     }
-    voiced_db.sort_by(|a, b| a.total_cmp(b));
+    voiced_db.sort_by(f32::total_cmp);
     let loud = voiced_db[voiced_db.len() * 9 / 10];
     let quiet_limit = loud - (34.0 - 24.0 * st);
     let wobble_limit = 0.8 + (1.0 - st) * 1.8;
@@ -634,7 +634,7 @@ fn median(v: &[f32]) -> f32 {
     if x.is_empty() {
         return f32::NAN;
     }
-    x.sort_by(|a, b| a.total_cmp(b));
+    x.sort_by(f32::total_cmp);
     x[x.len() / 2]
 }
 
@@ -653,7 +653,7 @@ pub fn quantize(segs: &[Segment], bpm: f64, gap_ms: f64, s: &AnalysisSettings) -
         }
         let len = b1 - b0;
         if len < 1 {
-            if b1 - b0 == 0 && b0 >= notes.last().map(|n| n.end()).unwrap_or(i32::MIN) {
+            if b1 - b0 == 0 && b0 >= notes.last().map(super::song::Note::end).unwrap_or(i32::MIN) {
                 notes.push(Note::new(b0, 1, sg.midi.round() as i32 - 60, "~"));
             }
             continue;
@@ -730,7 +730,6 @@ pub fn estimate_key(track: &PitchTrack) -> String {
     format!("{} {}", crate::song::note_name(best.1), if best.2 { crate::i18n::t("mayor") } else { crate::i18n::t("menor") })
 }
 
-#[allow(dead_code)]
 pub fn analyze(
     channels: &[Vec<f32>],
     sr: u32,
@@ -773,14 +772,14 @@ pub fn analyze_with(
 ) -> AnalysisResult {
     progress.set(0.02);
     let mono: Vec<f32> = {
-        let len = channels.iter().map(|c| c.len()).min().unwrap_or(0);
+        let len = channels.iter().map(std::vec::Vec::len).min().unwrap_or(0);
         (0..len).map(|i| channels.iter().map(|c| c[i]).sum::<f32>() / channels.len() as f32).collect()
     };
     let mix16 = resample_to(&mono, sr, ANALYSIS_SR);
     progress.set(0.1);
     let voice16 = match vocal {
         Some((vch, vsr)) => {
-            let len = vch.iter().map(|c| c.len()).min().unwrap_or(0);
+            let len = vch.iter().map(std::vec::Vec::len).min().unwrap_or(0);
             let m: Vec<f32> = (0..len).map(|i| vch.iter().map(|c| c[i]).sum::<f32>() / vch.len() as f32).collect();
             resample_to(&m, vsr, ANALYSIS_SR)
         }
@@ -866,7 +865,7 @@ pub fn best_shift(track: &PitchTrack, notes: &[(f64, f64, f32)], range: f64) -> 
 
 /// Only the pitch of the voice (no tempo, no notes): used to line up notes that already exist.
 pub fn voice_track(channels: &[Vec<f32>], sr: u32, s: &AnalysisSettings, progress: &Progress) -> PitchTrack {
-    let len = channels.iter().map(|c| c.len()).min().unwrap_or(0);
+    let len = channels.iter().map(std::vec::Vec::len).min().unwrap_or(0);
     let x = if s.vocal_focus && channels.len() > 1 {
         resample_to(&vocal_focus(channels, sr), sr, ANALYSIS_SR)
     } else {

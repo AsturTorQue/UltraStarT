@@ -59,7 +59,7 @@ impl Config {
         Config { values }
     }
     pub fn get(&self, k: &str) -> Option<&str> {
-        self.values.get(k).map(|s| s.as_str())
+        self.values.get(k).map(std::string::String::as_str)
     }
     pub fn get_f32(&self, k: &str, d: f32) -> f32 {
         self.get(k).and_then(|v| v.parse().ok()).unwrap_or(d)

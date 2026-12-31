@@ -270,7 +270,7 @@ impl Mic {
             pw.push("-".into());
             let mut candidates: Vec<(&str, Vec<String>)> = vec![("parec", parec), ("pw-record", pw)];
             if device.is_empty() {
-                candidates.push(("arecord", vec!["-q".into(), "-f".into(), "FLOAT_LE".into(), "-r".into(), rate.clone(), "-c".into(), "2".into(), "-t".into(), "raw".into()]));
+                candidates.push(("arecord", vec!["-q".into(), "-f".into(), "FLOAT_LE".into(), "-r".into(), rate, "-c".into(), "2".into(), "-t".into(), "raw".into()]));
             }
             for (cmd, args) in candidates {
                 let mut c = std::process::Command::new(cmd);

@@ -24,7 +24,7 @@ pub struct AudioData {
 
 impl AudioData {
     pub fn from_channels(sr: u32, channels: Vec<Vec<f32>>, path: Option<PathBuf>) -> AudioData {
-        let len = channels.iter().map(|c| c.len()).min().unwrap_or(0);
+        let len = channels.iter().map(std::vec::Vec::len).min().unwrap_or(0);
         let mut mono = vec![0.0f32; len];
         let k = channels.len().max(1) as f32;
         for ch in &channels {

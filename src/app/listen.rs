@@ -530,7 +530,7 @@ impl App {
     /// Time span of some notes.
     fn notes_span(&self, notes: &[usize]) -> Option<(f64, f64)> {
         let a = notes.iter().filter_map(|&i| self.song.notes.get(i)).map(|n| n.start).min()?;
-        let b = notes.iter().filter_map(|&i| self.song.notes.get(i)).map(|n| n.end()).max()?;
+        let b = notes.iter().filter_map(|&i| self.song.notes.get(i)).map(super::super::song::Note::end).max()?;
         Some((self.song.beat_to_sec(a as f64), self.song.beat_to_sec(b as f64)))
     }
 

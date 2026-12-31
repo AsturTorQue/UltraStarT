@@ -82,7 +82,7 @@ pub fn lrclib_search(artist: &str, title: &str) -> Result<Vec<LrcResult>, String
     }
     let body = http_get(&format!("https://lrclib.net/api/search?{}", q.join("&")))?;
     let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
-    let s = |x: &serde_json::Value| x.as_str().map(|s| s.to_string()).filter(|s| !s.trim().is_empty());
+    let s = |x: &serde_json::Value| x.as_str().map(std::string::ToString::to_string).filter(|s| !s.trim().is_empty());
     Ok(v.as_array()
         .map(|a| {
             a.iter()
@@ -153,7 +153,7 @@ pub fn newer_release() -> Option<(String, String)> {
     let body = http_get(&format!("https://api.github.com/repos/{REPO}/releases/latest")).ok()?;
     let v: serde_json::Value = serde_json::from_str(&body).ok()?;
     let tag = v["tag_name"].as_str()?.to_string();
-    let url = v["html_url"].as_str().map(|s| s.to_string()).unwrap_or_else(|| format!("https://github.com/{REPO}/releases/latest"));
+    let url = v["html_url"].as_str().map(std::string::ToString::to_string).unwrap_or_else(|| format!("https://github.com/{REPO}/releases/latest"));
     is_newer(&tag, VERSION).then_some((tag, url))
 }
 
