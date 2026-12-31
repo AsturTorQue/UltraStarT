@@ -451,23 +451,28 @@ impl App {
             // every player's score, top right, in their colour
             let many = self.players() > 1;
             let mut sy = full.min.y + 24.0;
+            // big, to be read from the sofa: and bigger still on big screens
+            let grow = (full.height() / 900.0).clamp(1.0, 1.8);
+            // with many players, smaller: the column stays in about the top quarter of the
+            // screen so it doesn't cover the notes (a box is about 1.56 × its letter size high)
+            let n_scores = self.players().max(1) as f32;
+            let fit = ((full.height() * 0.26 / n_scores - 10.0) / 1.56).max(22.0);
+            // where the column of scores starts: the notes end before it, never under it
+            let mut score_left = f32::INFINITY;
             for k in 0..if duel { 0 } else { self.players() } {
                 if let Some(s) = self.score_of(k) {
-                    let (txt, col, size) = if many { (format!("{}  {s}", self.singers[k].name), self.singers[k].col(), 28.0) } else { (format!("{s}"), GOLD, 40.0) };
-                    let at = Pos2::new(full.max.x - 30.0, sy);
-                    let font = FontId::proportional(size);
-                    // a dark shadow and the text drawn twice, a pixel apart, so it reads as bold
-                    // over any video
-                    p.text(at + Vec2::new(2.0, 2.5), Align2::RIGHT_TOP, &txt, font.clone(), Color32::from_black_alpha(200));
-                    p.text(at + Vec2::new(1.0, 0.0), Align2::RIGHT_TOP, &txt, font.clone(), col);
-                    let r = p.text(at, Align2::RIGHT_TOP, &txt, font, col);
-                    sy = r.max.y + 6.0;
+                    let (txt, col, size) = if many { (format!("{}  {s}", self.singers[k].name), self.singers[k].col(), (40.0 * grow).min(fit)) } else { (format!("{s}"), GOLD, 56.0 * grow) };
+                    let r = paint_score_box(&p, Pos2::new(full.max.x - 30.0, sy), Align2::RIGHT_TOP, &txt, size * look.score_size, col);
+                    sy = r.max.y + 10.0 * look.score_size;
+                    if many && look.score_room {
+                        score_left = score_left.min(r.min.x);
+                    }
                 }
             }
             // the notes of the current phrase: shared by everybody, or one lane per player
             let down = look.lane_low * 0.06;
             let margin = (1.0 - look.box_w) / 2.0;
-            let (left, right) = (full.min.x + full.width() * margin, full.max.x - full.width() * margin);
+            let (left, right) = (full.min.x + full.width() * margin, (full.max.x - full.width() * margin).min(score_left - 24.0));
             let n_s = self.players();
             // the notes' area, taller or shorter around its middle
             let span = |a: f32, b: f32| {
@@ -537,7 +542,7 @@ impl App {
             let base_y = 0.72 + look.lyric_y * 0.17;
             // where each of the two lines goes and how big: a long line at a big size shrinks to
             // fit the width, and big lyrics move up so they never leave the screen
-            let mut rows: Vec<(usize, f32, f32)> = vec![];
+            let mut rows: Vec<(usize, f32, f32, f32)> = vec![];
             for (k, li) in [cur, cur + 1].iter().enumerate() {
                 let Some(line) = lines.get(*li) else { continue };
                 if k == 1 && !look.next_line {
@@ -546,14 +551,15 @@ impl App {
                 let mut size = if k == 0 { 46.0 } else { 30.0 } * look.lyrics;
                 let txt: String = line.iter().map(|&i| lyric_text(&self.song.notes[i])).collect();
                 let txt = if look.upper { txt.to_uppercase() } else { txt };
-                let w = ui.fonts(|f| f.layout_no_wrap(txt, FontId::proportional(size), Color32::WHITE).size().x);
+                let mut w = ui.fonts(|f| f.layout_no_wrap(txt, FontId::proportional(size), Color32::WHITE).size().x);
                 let room = full.width() * 0.92;
                 if w > room {
                     size *= room / w;
+                    w = room;
                 }
                 let gap = (0.10 * look.lyrics).clamp(0.07, 0.14);
                 let yy = full.min.y + full.height() * if k == 0 { base_y } else { (base_y + gap).min(0.965) };
-                rows.push((*li, size, yy));
+                rows.push((*li, size, yy, w));
             }
             // the next line must clear the current one, then the whole block stays on screen
             if rows.len() == 2 {
@@ -578,7 +584,7 @@ impl App {
                 p.line_segment([band.left_bottom(), band.right_bottom()], Stroke::new(1.0_f32, edge));
             }
             let lyr_top = rows.first().map(|r| r.2).unwrap_or(full.min.y + full.height() * base_y);
-            for (k, &(li, size, yy)) in rows.iter().enumerate() {
+            for (k, &(li, size, yy, w)) in rows.iter().enumerate() {
                 let line = &lines[li];
                 let slide = (1.0 - appear) * 18.0;
                 let yy = yy + slide;
@@ -594,6 +600,9 @@ impl App {
                     p.text(Pos2::new(full.center().x + 2.0, yy + 2.0), Align2::CENTER_CENTER, txt, font.clone(), Color32::from_black_alpha(210));
                     p.text(Pos2::new(full.center().x, yy), Align2::CENTER_CENTER, txt, font, col.gamma_multiply(appear.max(0.05)));
                     continue;
+                }
+                if k == 0 && look.lyric_lead {
+                    self.paint_lyric_lead(&p, full, line, beat, full.center().x - w / 2.0, yy, size);
                 }
                 self.paint_lyric_line(ui, &p, line, b, size, full.center().x, yy, true, colors, true);
             }
@@ -613,6 +622,31 @@ impl App {
             }
             self.preview_video_bar(ui, full);
         });
+    }
+
+    /// «En la letra, una línea va llegando»: before phrase `line` starts, a line slides along the
+    /// lyrics row from the left edge and reaches its first syllable (at `x0`) just on time.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_lyric_lead(&self, p: &egui::Painter, full: Rect, line: &[usize], beat: f64, x0: f32, y: f32, size: f32) {
+        let Some(&first) = line.first() else { return };
+        let b0 = self.song.notes[first].start as f64;
+        let spb = (self.song.beat_to_sec(b0) - self.song.beat_to_sec(b0 - 1.0)).max(1e-3);
+        let lead_b = (LEAD_IN_S / spb).max(1.0);
+        if beat >= b0 || beat < b0 - lead_b {
+            return;
+        }
+        let k = (1.0 - (b0 - beat) / lead_b) as f32;
+        let from = full.min.x + 24.0;
+        let to = (x0 - size * 0.25).max(from);
+        let x = from + (to - from) * k;
+        let h = size * 0.5;
+        let col = self.look.sung_color(self.th.accent);
+        let a = 0.35 + 0.65 * k;
+        // a soft trail behind it and the line itself, brighter as it arrives
+        let t = (size / 46.0).clamp(0.8, 2.5);
+        p.line_segment([Pos2::new(from, y), Pos2::new(x, y)], Stroke::new(5.0 * t, col.gamma_multiply(0.3 * a)));
+        p.line_segment([Pos2::new(x, y - h), Pos2::new(x, y + h)], Stroke::new(20.0 * t, col.gamma_multiply(0.3 * a)));
+        p.line_segment([Pos2::new(x, y - h), Pos2::new(x, y + h)], Stroke::new(7.0 * t, Color32::WHITE.gamma_multiply(a)));
     }
 
     /// Warn that the lyrics are about to start (at the beginning or after a long pause): how many
@@ -655,6 +689,27 @@ impl App {
         p.text(at, Align2::CENTER_CENTER, n.to_string(), font, Color32::WHITE);
     }
 
+    }
+
+/// A score on a dark, rounded box edged in the player's colour, so it reads over any video.
+/// `at` is the box's corner (or edge) given by `align`; returns the box.
+fn paint_score_box(p: &egui::Painter, at: Pos2, align: Align2, txt: &str, size: f32, col: Color32) -> Rect {
+    let font = FontId::proportional(size);
+    let g = p.layout_no_wrap(txt.to_string(), font.clone(), col);
+    let pad = Vec2::new(size * 0.45, size * 0.18);
+    let boxr = align.anchor_size(at, g.size() + pad * 2.0);
+    p.rect_filled(boxr.translate(Vec2::new(0.0, 3.0)), size * 0.35, Color32::from_black_alpha(90));
+    p.rect_filled(boxr, size * 0.35, Color32::from_black_alpha(185));
+    p.rect_stroke(boxr, size * 0.35, Stroke::new(2.0_f32, col.gamma_multiply(0.8)), egui::StrokeKind::Inside);
+    let tp = boxr.min + pad;
+    // drawn twice, a pixel apart, so it reads as bold
+    p.text(tp + Vec2::new(2.0, 2.0), Align2::LEFT_TOP, txt, font.clone(), Color32::from_black_alpha(220));
+    p.text(tp + Vec2::new(1.0, 0.0), Align2::LEFT_TOP, txt, font.clone(), col);
+    p.text(tp, Align2::LEFT_TOP, txt, font, col);
+    boxr
+}
+
+impl App {
     /// The duel's scoreboard: both names and scores, and a bar split by who is ahead.
     fn paint_duel(&self, p: &egui::Painter, full: Rect) {
         let (s0, s1) = (self.score_of(0).unwrap_or(0) as f32, self.score_of(1).unwrap_or(0) as f32);
@@ -668,14 +723,12 @@ impl App {
         p.rect_filled(Rect::from_min_max(bar.min, Pos2::new(mid, bar.max.y)), 8.0, c0);
         p.rect_filled(Rect::from_min_max(Pos2::new(mid, bar.min.y), bar.max), 8.0, c1);
         p.line_segment([Pos2::new(mid, bar.min.y - 6.0), Pos2::new(mid, bar.max.y + 6.0)], Stroke::new(3.0_f32, Color32::WHITE));
-        let font = FontId::proportional(26.0);
         let name = |k: usize, s: f32| format!("{}  {}", self.singers[k].name, s as u32);
         for (txt, at, align, col) in [
-            (name(0, s0), Pos2::new(bar.min.x, bar.min.y - 8.0), Align2::LEFT_BOTTOM, c0),
-            (name(1, s1), Pos2::new(bar.max.x, bar.min.y - 8.0), Align2::RIGHT_BOTTOM, c1),
+            (name(0, s0), Pos2::new(bar.min.x, bar.min.y - 14.0), Align2::LEFT_BOTTOM, c0),
+            (name(1, s1), Pos2::new(bar.max.x, bar.min.y - 14.0), Align2::RIGHT_BOTTOM, c1),
         ] {
-            p.text(at + Vec2::new(2.0, 2.5), align, &txt, font.clone(), shadow);
-            p.text(at, align, &txt, font.clone(), col);
+            paint_score_box(p, at, align, &txt, 36.0 * (full.height() / 900.0).clamp(1.0, 1.8) * self.look.score_size, col);
         }
         p.text(Pos2::new(bar.center().x, bar.min.y - 8.0), Align2::CENTER_BOTTOM, "🔥", FontId::proportional(24.0), GOLD);
     }
@@ -916,8 +969,8 @@ impl App {
                     (x(beat), 200)
                 };
                 let col = look.sung_color(self.th.accent);
-                p.line_segment([Pos2::new(px, lane.min.y), Pos2::new(px, lane.max.y)], Stroke::new(5.0_f32, col.gamma_multiply(0.25 * a as f32 / 200.0)));
-                p.line_segment([Pos2::new(px, lane.min.y), Pos2::new(px, lane.max.y)], Stroke::new(2.0_f32, Color32::from_white_alpha(a)));
+                p.line_segment([Pos2::new(px, lane.min.y), Pos2::new(px, lane.max.y)], Stroke::new(12.0_f32, col.gamma_multiply(0.3 * a as f32 / 200.0)));
+                p.line_segment([Pos2::new(px, lane.min.y), Pos2::new(px, lane.max.y)], Stroke::new(4.0_f32, Color32::from_white_alpha(a)));
             }
         } else if beat >= b0 - 4.0 && beat <= b1 {
             let px = x(beat.max(b0));

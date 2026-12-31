@@ -548,25 +548,35 @@ impl App {
     /// Window to set up the players: name, microphone, colour and duet part.
     pub(super) fn singers_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_singers;
+        // in the editor there is one microphone; players are for the game
+        let solo = self.screen != Screen::Game;
+        Win::new(if solo { t("🎤 Micrófono") } else { t("🎤 Jugadores") })
+            .id(egui::Id::new("singers_window"))
+            .open(&mut open)
+            .default_width(if solo { 560.0 } else { 760.0 }).min_width(if solo { 480.0 } else { 700.0 })
+            .show(ctx, |ui| self.singers_ui(ui));
+        self.show_singers = open;
+        if !open {
+            self.mic_test.clear();
+        }
+    }
+
+    /// What the players' window shows (the kiosk shows it inside its «Jugadores» menu).
+    pub(super) fn singers_ui(&mut self, ui: &mut egui::Ui) {
         let mut changed = false;
         let mut restart = false;
         let dim = self.th.dim;
-        // in the editor there is one microphone; players are for the game
         let solo = self.screen != Screen::Game;
         if self.singers.is_empty() {
             self.singers.push(next_singer(&self.singers, ""));
         }
         let shown = if solo { 1 } else { self.singers.len() };
-        self.drain_tests(ctx);
+        self.drain_tests(&ui.ctx().clone());
         let levels: Vec<_> = (0..self.singers.len()).map(|k| self.live_level(k)).collect();
         let extreme = self.th.extreme;
         let mut retest = vec![];
         let used_colors: Vec<usize> = self.singers.iter().take(shown).map(|s| s.color % SINGER_COLORS.len()).collect();
-        Win::new(if solo { t("🎤 Micrófono") } else { t("🎤 Jugadores") })
-            .id(egui::Id::new("singers_window"))
-            .open(&mut open)
-            .default_width(if solo { 560.0 } else { 760.0 }).min_width(if solo { 480.0 } else { 700.0 })
-            .show(ctx, |ui| {
+        {
                 if solo {
                     ui.label(RichText::new(t("Elige el micrófono con el que cantas para probar la canción. Para jugar con varios jugadores, usa el Modo Juego.")).small().color(dim));
                 } else {
@@ -778,10 +788,6 @@ impl App {
                         ui.label(RichText::new(format!("{}. {} — {}", pos + 1, s.name, sc)).color(s.col()).strong());
                     }
                 }
-            });
-        self.show_singers = open;
-        if !open {
-            self.mic_test.clear();
         }
         for k in retest {
             if self.testing(k) {

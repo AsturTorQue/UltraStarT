@@ -995,11 +995,14 @@ impl App {
                     }
                 });
                 egui::CentralPanel::default().frame(egui::Frame::default()).show_inside(ui, |ui| self.manager_table(ui));
+                // its questions open over the manager, not over the main window: when the manager
+                // is a window of its own, this is its context
+                let here = ui.ctx().clone();
+                self.manager_pending_window(&here);
+                self.manager_undo_window(&here);
+                self.manager_quick_window(&here);
             });
         self.manager.show = open;
-        self.manager_pending_window(ctx);
-        self.manager_undo_window(ctx);
-        self.manager_quick_window(ctx);
     }
 
     /// Which songs to show by their problems: all, those with any, or those with one kind

@@ -380,8 +380,7 @@ impl App {
 
     /// The game's extra modes, with the difficulty (in the normal screen and in the kiosk).
     pub(super) fn game_modes_ui(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.label(RichText::new(t("🎲 Modos de juego")).strong());
+        self.menu_section(ui, t("🎲 Modos de juego"));
         let m = &mut self.game.modes;
         let mut changed = false;
         changed |= ui

@@ -196,7 +196,8 @@ impl App {
         if self.game.party.random {
             ui.horizontal(|ui| {
                 ui.label(t("Rondas"));
-                changed |= ui.add(egui::Slider::new(&mut self.game.party.rounds, 1..=20)).changed();
+                let kiosk = self.kiosk_on();
+                changed |= super::look::value_slider(ui, kiosk, &mut self.game.party.rounds, 1..=20, |v| format!("{v:.0}")).changed();
             });
             ui.label(RichText::new(t("Se eligen entre las canciones que se ven ahora en la rejilla (con la búsqueda y el orden que tengas).")).small().color(dim));
         }

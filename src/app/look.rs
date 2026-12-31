@@ -65,8 +65,14 @@ pub(super) struct Look {
     pub band: u8,
     /// the singing line slides in from the left before each phrase, so you see it coming
     pub lead_in: bool,
+    /// the same in the lyrics: a line slides in towards the first syllable before each phrase
+    pub lyric_lead: bool,
     /// «contraste al revés»: notes pale and whitish, the sung part in strong colour
     pub pale: bool,
+    /// size of the scores while singing (1 = normal)
+    pub score_size: f32,
+    /// the notes end before the column of scores (several players), so it never covers them
+    pub score_room: bool,
 }
 
 /// Colours for the sung part of the lyrics (the first one is the app's own colour).
@@ -112,7 +118,10 @@ impl Default for Look {
             cover_bg: false,
             band: 0,
             lead_in: false,
+            lyric_lead: false,
             pale: false,
+            score_size: 1.0,
+            score_room: false,
         }
     }
 }
@@ -156,7 +165,10 @@ impl Look {
                 "portada_fondo" => l.cover_bg = b,
                 "franja_letra" => l.band = v.parse().unwrap_or(l.band).min(2),
                 "llegada" => l.lead_in = b,
+                "llegada_letra" => l.lyric_lead = b,
                 "apagadas" => l.pale = b,
+                "puntos_tam" => l.score_size = f.unwrap_or(l.score_size).clamp(0.5, 1.5),
+                "puntos_sitio" => l.score_room = b,
                 _ => {}
             }
         }
@@ -166,7 +178,7 @@ impl Look {
     pub fn to_config(&self) -> String {
         let b = |x: bool| if x { "1" } else { "0" };
         format!(
-            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={};aviso={};chispas={};destellos={};valoracion={};escena={};portada_fondo={};franja_letra={};llegada={};apagadas={}",
+            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={};aviso={};chispas={};destellos={};valoracion={};escena={};portada_fondo={};franja_letra={};llegada={};llegada_letra={};apagadas={};puntos_tam={:.2};puntos_sitio={}",
             self.dim,
             self.notes,
             self.lyrics,
@@ -198,7 +210,10 @@ impl Look {
             b(self.cover_bg),
             self.band,
             b(self.lead_in),
-            b(self.pale)
+            b(self.lyric_lead),
+            b(self.pale),
+            self.score_size,
+            b(self.score_room)
         )
     }
 
@@ -217,31 +232,67 @@ impl Look {
     }
 }
 
+/// A slider. In the kiosk (`kiosk`) its value is shown as plain text: the box with the number
+/// could be reached with the arrows and turn into a text box, which makes no sense with a
+/// controller. The bar itself moves with ← →.
+pub(super) fn value_slider<N: egui::emath::Numeric>(ui: &mut egui::Ui, kiosk: bool, value: &mut N, range: std::ops::RangeInclusive<N>, fmt: impl Fn(f64) -> String) -> egui::Response {
+    ui.horizontal(|ui| {
+        let r = ui.add(egui::Slider::new(value, range).show_value(!kiosk).custom_formatter(|v, _| fmt(v)));
+        if kiosk {
+            ui.label(RichText::new(fmt(value.to_f64())).strong());
+        }
+        r
+    })
+    .inner
+}
+
 impl App {
+    /// The kiosk is on screen (its menus are used with a controller or the arrow keys).
+    pub(super) fn kiosk_on(&self) -> bool {
+        self.game.kiosk && self.screen == Screen::Game
+    }
+
+    /// The title of a part of a settings menu: big, in the app's colour and with a line in the
+    /// kiosk (so its menus read as sections); a bold line elsewhere.
+    pub(super) fn menu_section(&self, ui: &mut egui::Ui, title: &str) {
+        if self.kiosk_on() {
+            ui.add_space(14.0);
+            ui.label(RichText::new(title).size(23.0).strong().color(self.th.accent));
+            ui.separator();
+        } else {
+            ui.add_space(4.0);
+            ui.label(RichText::new(title).strong());
+        }
+    }
+
     /// The settings for how the singing screen looks.
     pub(super) fn look_ui(&mut self, ui: &mut egui::Ui) {
         let before = (self.look.clone(), self.lyric_zoom);
         let dim = self.th.dim;
-        egui::Grid::new("look").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+        let kiosk = self.kiosk_on();
+        egui::Grid::new("look").num_columns(2).spacing([16.0, ui.spacing().item_spacing.y.max(6.0)]).show(ui, |ui| {
             ui.label(t("Oscurecer el vídeo o la imagen"));
-            ui.add(egui::Slider::new(&mut self.look.dim, 0.0..=0.95).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)))
+            value_slider(ui, kiosk, &mut self.look.dim, 0.0..=0.95, |v| format!("{:.0} %", v * 100.0))
                 .on_hover_text(t("Cuanto más oscuro, mejor se leen las notas y la letra"));
             ui.end_row();
             ui.label(t("Notas opacas"));
-            ui.add(egui::Slider::new(&mut self.look.notes, 0.1..=1.0).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)))
+            value_slider(ui, kiosk, &mut self.look.notes, 0.1..=1.0, |v| format!("{:.0} %", v * 100.0))
                 .on_hover_text(t("Bájalo para que las notas sean más transparentes y se vea más el vídeo"));
             ui.end_row();
             ui.label(t("Tamaño de la letra"));
-            ui.add(egui::Slider::new(&mut self.look.lyrics, 0.6..=2.5).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
+            value_slider(ui, kiosk, &mut self.look.lyrics, 0.6..=2.5, |v| format!("{:.0} %", v * 100.0));
+            ui.end_row();
+            ui.label(t("Tamaño de las puntuaciones"));
+            value_slider(ui, kiosk, &mut self.look.score_size, 0.5..=1.5, |v| format!("{:.0} %", v * 100.0))
+                .on_hover_text(t("Las puntuaciones de arriba a la derecha mientras se canta. Con muchos jugadores se hacen algo más pequeñas solas"));
             ui.end_row();
             ui.label(t("Altura de las notas"));
-            ui.add(egui::Slider::new(&mut self.look.lane_low, 0.0..=1.0).custom_formatter(|v, _| if v < 0.5 { t("arriba").to_string() } else { t("cerca de la letra").to_string() }))
+            value_slider(ui, kiosk, &mut self.look.lane_low, 0.0..=1.0, |v| if v < 0.5 { t("arriba").to_string() } else { t("cerca de la letra").to_string() })
                 .on_hover_text(t("Sube o baja las notas en la pantalla"));
             ui.end_row();
         });
-        ui.add_space(4.0);
-        ui.label(RichText::new(t("Cuadro de las notas")).strong());
-        egui::Grid::new("look_box").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+        self.menu_section(ui, t("Cuadro de las notas"));
+        egui::Grid::new("look_box").num_columns(2).spacing([16.0, ui.spacing().item_spacing.y.max(6.0)]).show(ui, |ui| {
             ui.label(t("Fondo"));
             ui.horizontal_wrapped(|ui| {
                 for (v, name) in [(0u8, t("Sin sombreado")), (1, t("Suave")), (2, t("Oscuro"))] {
@@ -251,30 +302,40 @@ impl App {
             });
             ui.end_row();
             ui.label(t("Ancho"));
-            ui.add(egui::Slider::new(&mut self.look.box_w, 0.5..=0.98).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
+            value_slider(ui, kiosk, &mut self.look.box_w, 0.5..=0.98, |v| format!("{:.0} %", v * 100.0));
             ui.end_row();
             ui.label(t("Alto"));
-            ui.add(egui::Slider::new(&mut self.look.box_h, 0.6..=1.4).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
+            value_slider(ui, kiosk, &mut self.look.box_h, 0.6..=1.4, |v| format!("{:.0} %", v * 100.0));
             ui.end_row();
             ui.label(t("Grosor de las notas"));
-            ui.add(egui::Slider::new(&mut self.look.note_size, 0.5..=1.8).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
+            value_slider(ui, kiosk, &mut self.look.note_size, 0.5..=1.8, |v| format!("{:.0} %", v * 100.0));
+            ui.end_row();
+            // in the grid, under the bars: the arrow keys (and a controller) reach it going down
+            ui.label(t("Notas con varios jugadores"));
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.look.split, false, t("Compartidas")).on_hover_text(t("Todos cantan sobre las mismas notas, cada uno con su color"));
+                ui.selectable_value(&mut self.look.split, true, t("Una fila por jugador")).on_hover_text(t("Como en UltraStar: cada jugador tiene sus propias notas y en los duetos ve las de su cantante"));
+            });
+            ui.end_row();
+            // also in the grid's column, lined up with what is above
+            ui.label(t("Más"));
+            ui.vertical(|ui| {
+                ui.checkbox(&mut self.look.pale, t("Notas apagadas que se encienden al cantarlas"))
+                    .on_hover_text(t("Contraste al revés: las notas se ven blanquecinas y apagadas, y lo que cantas bien se pinta con el color fuerte"));
+                ui.checkbox(&mut self.look.lead_in, t("La línea de canto va llegando antes de cada frase"))
+                    .on_hover_text(t("Antes de que empiece una frase, la línea que marca por dónde vas entra desde la izquierda y llega a la primera nota justo cuando hay que cantar"));
+                ui.checkbox(&mut self.look.guides, t("Líneas de guía detrás de las notas")).on_hover_text(t("Una línea cada dos semitonos, para ver mejor cuánto sube o baja cada nota"));
+                ui.checkbox(&mut self.look.score_room, t("Las notas dejan sitio a las puntuaciones"))
+                    .on_hover_text(t("Con varios jugadores, las notas acaban antes de la columna de puntuaciones para que nunca queden tapadas (el cuadro de notas se hace más estrecho)"));
+            });
             ui.end_row();
         });
-        ui.checkbox(&mut self.look.pale, t("Notas apagadas que se encienden al cantarlas"))
-            .on_hover_text(t("Contraste al revés: las notas se ven blanquecinas y apagadas, y lo que cantas bien se pinta con el color fuerte"));
-        ui.checkbox(&mut self.look.lead_in, t("La línea de canto va llegando antes de cada frase"))
-            .on_hover_text(t("Antes de que empiece una frase, la línea que marca por dónde vas entra desde la izquierda y llega a la primera nota justo cuando hay que cantar"));
-        ui.checkbox(&mut self.look.guides, t("Líneas de guía detrás de las notas")).on_hover_text(t("Una línea cada dos semitonos, para ver mejor cuánto sube o baja cada nota"));
-        ui.horizontal_wrapped(|ui| {
-            ui.label(t("Notas con varios jugadores"));
-            ui.selectable_value(&mut self.look.split, false, t("Compartidas")).on_hover_text(t("Todos cantan sobre las mismas notas, cada uno con su color"));
-            ui.selectable_value(&mut self.look.split, true, t("Una fila por jugador")).on_hover_text(t("Como en UltraStar: cada jugador tiene sus propias notas y en los duetos ve las de su cantante"));
-        });
-        ui.add_space(4.0);
-        ui.label(RichText::new(t("Subtítulos")).strong());
-        egui::Grid::new("look_lyrics").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+        self.menu_section(ui, t("Subtítulos"));
+        ui.checkbox(&mut self.look.lyric_lead, t("En la letra, una línea va llegando a la primera sílaba antes de cada frase"))
+            .on_hover_text(t("Como aviso para entrar a tiempo: una línea entra desde la izquierda en la fila de la letra y llega a la primera sílaba justo cuando hay que empezar a cantar"));
+        egui::Grid::new("look_lyrics").num_columns(2).spacing([16.0, ui.spacing().item_spacing.y.max(6.0)]).show(ui, |ui| {
             ui.label(t("Posición de la letra"));
-            ui.add(egui::Slider::new(&mut self.look.lyric_y, 0.0..=1.0).custom_formatter(|v, _| if v < 0.5 { t("bajo las notas").to_string() } else { t("abajo del todo").to_string() }));
+            value_slider(ui, kiosk, &mut self.look.lyric_y, 0.0..=1.0, |v| if v < 0.5 { t("bajo las notas").to_string() } else { t("abajo del todo").to_string() });
             ui.end_row();
             ui.label(t("Detrás de la letra"));
             ui.horizontal_wrapped(|ui| {
@@ -311,7 +372,7 @@ impl App {
             });
             ui.end_row();
         });
-        ui.label(RichText::new(t("Efectos de la letra")).strong());
+        self.menu_section(ui, t("Efectos de la letra"));
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.lyric_zoom, t("Crece al cantar"));
             ui.checkbox(&mut self.look.bounce, t("Rebota")).on_hover_text(t("La sílaba que suena da un saltito"));
@@ -319,13 +380,13 @@ impl App {
             ui.checkbox(&mut self.look.fade, t("Frases que aparecen")).on_hover_text(t("Cada frase nueva entra con un fundido suave"));
             ui.checkbox(&mut self.look.upper, t("En mayúsculas"));
         });
-        ui.label(RichText::new(t("Efectos del juego")).strong());
+        self.menu_section(ui, t("Efectos del juego"));
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.look.sparks, t("Chispas al acertar")).on_hover_text(t("Saltan chispas del color del jugador donde la voz da en la nota (estrellas doradas en las notas doradas)"));
             ui.checkbox(&mut self.look.bursts, t("Destello al clavar una nota")).on_hover_text(t("La nota se ilumina y suelta un anillo cuando se canta bien entera"));
             ui.checkbox(&mut self.look.rating, t("Valoración de cada frase")).on_hover_text(t("Al acabar cada frase: ¡Perfecto!, ¡Genial!, ¡Bien! o Regular, y la racha de notas acertadas seguidas"));
         });
-        ui.label(RichText::new(t("Qué se ve")).strong());
+        self.menu_section(ui, t("Qué se ve"));
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.look.video, t("Vídeo de fondo")).on_hover_text(t("Si lo quitas se ve la imagen de fondo o un degradado"));
             ui.checkbox(&mut self.look.next_line, t("Ver la frase siguiente"));
@@ -337,11 +398,22 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.label(t("Sin vídeo ni imagen de fondo"));
             let names = super::scenes::SCENES;
-            egui::ComboBox::from_id_salt("look_scene").selected_text(t(names[self.look.scene as usize])).show_ui(ui, |ui| {
-                for (i, n) in names.iter().enumerate() {
-                    ui.selectable_value(&mut self.look.scene, i as u8, t(n));
+            if self.kiosk_on() {
+                let n = names.len() as u8;
+                if ui.button("◀").clicked() {
+                    self.look.scene = (self.look.scene + n - 1) % n;
                 }
-            });
+                ui.label(RichText::new(t(names[self.look.scene as usize])).strong());
+                if ui.button("▶").clicked() {
+                    self.look.scene = (self.look.scene + 1) % n;
+                }
+            } else {
+                egui::ComboBox::from_id_salt("look_scene").selected_text(t(names[self.look.scene as usize])).show_ui(ui, |ui| {
+                    for (i, n) in names.iter().enumerate() {
+                        ui.selectable_value(&mut self.look.scene, i as u8, t(n));
+                    }
+                });
+            }
             ui.checkbox(&mut self.look.cover_bg, t("Mejor la portada")).on_hover_text(t("Si la canción no tiene imagen de fondo, usa su portada en lugar del fondo animado"));
         });
         ui.horizontal(|ui| {
@@ -363,7 +435,7 @@ mod tests {
 
     #[test]
     fn look_is_saved_and_read_back() {
-        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true, countdown: false, sparks: false, bursts: true, rating: false, scene: 3, cover_bg: true, band: 2, lead_in: true, pale: true };
+        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true, countdown: false, sparks: false, bursts: true, rating: false, scene: 3, cover_bg: true, band: 2, lead_in: true, lyric_lead: true, pale: true, score_size: 1.3, score_room: true };
         assert!(Look::from_config(Some(&l.to_config())) == l);
         assert!(Look::from_config(None) == Look::default());
         assert!(Look::from_config(Some("oscuro=5;notas=x")) == Look { dim: 0.95, ..Look::default() });

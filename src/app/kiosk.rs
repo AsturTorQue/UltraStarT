@@ -553,9 +553,6 @@ impl App {
     /// Keyboard (and controller): arrows to move, Enter to sing, Space to add to the list,
     /// typing to search.
     fn kiosk_keys(&mut self, ctx: &egui::Context, shown: &[SongEntry]) {
-        if self.show_singers {
-            return;
-        }
         let pressed = |k: egui::Key| ctx.input(|i| i.key_pressed(k));
         let actions = std::mem::take(&mut self.game.kv.pad_actions);
         // «Sorpréndeme» spinning: only Esc (stop now on its song)
@@ -606,7 +603,12 @@ impl App {
             return;
         }
         if pressed(egui::Key::Escape) {
-            if let Some(m) = self.game.kv.menu {
+            if self.show_singers {
+                // back from «Nombres y micrófonos» to the players' menu
+                self.show_singers = false;
+                self.mic_test.clear();
+                surrender(ctx);
+            } else if let Some(m) = self.game.kv.menu {
                 // back to its button in the bar
                 self.game.kv.menu = None;
                 self.game.kv.focus_bar = MENUS.iter().position(|x| *x == m);
@@ -779,8 +781,14 @@ impl App {
     pub(super) fn kiosk_style(&self, ctx: &egui::Context) {
         let mut style = (*ctx.style()).clone();
         let mut v = egui::Visuals::dark();
-        v.selection.bg_fill = self.th.accent.linear_multiply(0.8);
+        crate::theme::strong_selection(&mut v, self.th.accent);
         v.hyperlink_color = self.th.accent;
+        // brighter text than egui's default grey: it is read from far away on a dark background
+        v.widgets.noninteractive.fg_stroke.color = Color32::from_rgb(228, 228, 236);
+        v.widgets.inactive.fg_stroke.color = Color32::from_rgb(238, 238, 244);
+        v.widgets.hovered.fg_stroke.color = Color32::WHITE;
+        v.widgets.active.fg_stroke.color = Color32::WHITE;
+        v.widgets.open.fg_stroke.color = Color32::WHITE;
         style.visuals = v;
         // everything bigger: it is used from the sofa, often with a mouse far away
         use egui::TextStyle as S;
@@ -931,6 +939,11 @@ impl App {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
 
+        // «Nombres y micrófonos» is shown inside the «Jugadores» menu: leaving that menu closes it
+        if self.show_singers && self.game.kv.menu != Some(KMenu::Players) {
+            self.show_singers = false;
+            self.mic_test.clear();
+        }
         let accent = self.th.accent;
         let dark = Color32::from_rgb(13, 11, 22);
         let menu_open = self.game.kv.menu.is_some() || self.game.kv.confirm_exit;
@@ -1048,6 +1061,7 @@ impl App {
             let title = match m {
                 KMenu::Songs => t("📂 Canciones de…"),
                 KMenu::List => t("🎤 Lista para cantar"),
+                KMenu::Players if self.show_singers => t("🎤 Nombres y micrófonos"),
                 KMenu::Players => t("👥 Jugadores"),
                 KMenu::Rules => t("🎯 Dificultad y sonido"),
                 KMenu::Look => t("🎨 Aspecto de la pantalla"),
@@ -1058,20 +1072,24 @@ impl App {
             let mut open = true;
             let max_h = ctx.screen_rect().height() - 300.0;
             let list = self.game_songs();
-            egui::Window::new(title)
-                .id(egui::Id::new(("kiosk_menu", m)))
-                .title_bar(false)
-                // fixed in place: then the window itself never takes the keyboard's focus
-                .movable(false)
-                .collapsible(false)
-                .resizable(false)
+            // wide and in the kiosk's own colours, with room between the options
+            let menu_w = (ctx.screen_rect().width() * 0.66).clamp(860.0, 1280.0).min(ctx.screen_rect().width() - 40.0);
+            let frame = egui::Frame::window(&ctx.style())
+                .fill(Color32::from_rgb(22, 19, 36))
+                .stroke(Stroke::new(1.5_f32, accent.linear_multiply(0.6)))
+                .corner_radius(20.0)
+                .inner_margin(30.0);
+            egui::Area::new(egui::Id::new(("kiosk_menu", m)))
+                // fixed in place and only hovered, never clicked: the box itself never takes the
+                // keyboard's (or controller's) focus, only what is inside it
+                .sense(egui::Sense::hover())
+                .order(egui::Order::Foreground)
                 .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 90.0))
-                .default_width(780.0)
-                .frame(egui::Frame::window(&ctx.style()).inner_margin(20.0))
-                .show(ctx, |ui| {
+                .show(ctx, |ui| frame.show(ui, |ui| {
+                    ui.set_width(menu_w - 60.0);
                     // its own title and a big close button (the window's own one is tiny)
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(title).size(26.0).strong());
+                        ui.label(RichText::new(title).size(30.0).strong().color(Color32::WHITE));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let close = egui::Button::new(RichText::new("✖").size(24.0)).corner_radius(10.0).min_size(Vec2::new(52.0, 46.0));
                             if ui.add(close).on_hover_text(t("Cerrar (Esc)")).clicked() {
@@ -1082,7 +1100,12 @@ impl App {
                     ui.label(RichText::new(t("Flechas: moverse · Enter: elegir · RePág / AvPág (LB / RB): otro menú · Esc (B): cerrar")).size(15.0).color(Color32::from_gray(140)));
                     ui.separator();
                     // (taking all the height it needs when it is tall, or the window wouldn't grow)
-                    egui::ScrollArea::vertical().max_height(max_h).min_scrolled_height(max_h).drag_to_scroll(false).show(ui, |ui| match m {
+                    ui.add_space(6.0);
+                    egui::ScrollArea::vertical().max_height(max_h).min_scrolled_height(max_h).drag_to_scroll(false).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(18.0, 14.0);
+                    // a little room on the right, so nothing runs under the scroll bar
+                    ui.set_max_width(ui.available_width() - 14.0);
+                    match m {
                         KMenu::Songs => {
                             self.game_source_ui(ui);
                             ui.horizontal(|ui| {
@@ -1104,6 +1127,18 @@ impl App {
                                 self.game_start();
                             }
                         }
+                        KMenu::Players if self.show_singers => {
+                            let back = ui.button(t("◀ Volver a Jugadores")).on_hover_text("Esc (B)");
+                            // just opened (the button that opened it is gone): the controller starts here
+                            if ui.memory(egui::Memory::focused).is_none() {
+                                back.request_focus();
+                            }
+                            if back.clicked() {
+                                self.show_singers = false;
+                                self.mic_test.clear();
+                            }
+                            self.singers_ui(ui);
+                        }
                         KMenu::Players => self.game_players_ui(ui),
                         KMenu::Rules => {
                             self.game_rules_ui(ui);
@@ -1113,8 +1148,20 @@ impl App {
                         KMenu::Order => self.kiosk_order_ui(ui),
                         KMenu::Records => self.kiosk_records_ui(ui),
                         KMenu::Party => self.party_ui(ui, &shown),
+                    }
+                    // the arrows (or the controller) moved to another option: scroll so it is seen
+                    let key = egui::Id::new("kiosk_menu_focus");
+                    let now = ui.memory(egui::Memory::focused);
+                    if now != ui.data(|d| d.get_temp::<Option<egui::Id>>(key)).flatten() {
+                        ui.data_mut(|d| d.insert_temp(key, now));
+                        if let Some(r) = now.and_then(|id| ui.ctx().read_response(id)) {
+                            if !ui.clip_rect().contains_rect(r.rect) {
+                                ui.scroll_to_rect(r.rect.expand(24.0), None);
+                            }
+                        }
+                    }
                     });
-                });
+                }));
             if !open {
                 self.game.kv.menu = None;
             }
@@ -1627,9 +1674,7 @@ impl App {
 
     /// The screen saver's options (in the «Dificultad y sonido» menu).
     fn kiosk_saver_ui(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(8.0);
-        ui.separator();
-        ui.label(RichText::new(t("Salvapantallas")).strong());
+        self.menu_section(ui, t("Salvapantallas"));
         ui.label(RichText::new(t("Si nadie toca nada, va enseñando canciones con su portada y su vídeo. Cualquier tecla, botón o el ratón lo quita y deja elegida la canción que se ve.")).small().color(Color32::from_gray(160)));
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {

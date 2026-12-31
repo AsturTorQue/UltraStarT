@@ -2665,16 +2665,9 @@ impl eframe::App for App {
         if self.replace.is_some() {
             self.replace_window(ctx);
         }
-        if self.show_singers {
-            // over the kiosk it looks like the kiosk
-            let kiosk = (self.screen == Screen::Game && self.game.kiosk).then(|| ctx.style());
-            if kiosk.is_some() {
-                self.kiosk_style(ctx);
-            }
+        // (the kiosk shows the players inside its own «Jugadores» menu, usable with a controller)
+        if self.show_singers && !(self.screen == Screen::Game && self.game.kiosk) {
             self.singers_window(ctx);
-            if let Some(old) = kiosk {
-                ctx.set_style(old);
-            }
         }
         if self.ghost.as_ref().is_some_and(|g| g.show_window) {
             self.ghost_window(ctx);

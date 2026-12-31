@@ -671,11 +671,10 @@ impl App {
             let mut open = true;
             Win::new(t("🎨 Aspecto de la pantalla"))
                 .open(&mut open)
-                .default_width(620.0)
+                .default_size([680.0, 760.0])
                 .collapsible(false)
-                .show(ctx, |ui| {
-                    egui::ScrollArea::vertical().max_height(ctx.screen_rect().height() - 160.0).show(ui, |ui| self.look_ui(ui));
-                });
+                // the window scrolls by itself (a second scroll inside made it shrink to a strip)
+                .show(ctx, |ui| self.look_ui(ui));
             self.game.show_look = open;
         }
     }
@@ -867,9 +866,10 @@ impl App {
     /// Difficulty, note beeps and where the songs start.
     pub(super) fn game_rules_ui(&mut self, ui: &mut egui::Ui) {
         let dim = self.th.dim;
+        let size = if self.game.kiosk { 22.0 } else { 16.0 };
         ui.horizontal(|ui| {
             for d in Difficulty::ALL {
-                if ui.selectable_label(self.game.difficulty == d, RichText::new(d.label()).size(16.0)).on_hover_text(d.hint()).clicked() && self.game.difficulty != d {
+                if ui.selectable_label(self.game.difficulty == d, RichText::new(d.label()).size(size)).on_hover_text(d.hint()).clicked() && self.game.difficulty != d {
                     self.game.difficulty = d;
                     self.save_config();
                 }
@@ -933,9 +933,14 @@ impl App {
                 changed = true;
             }
             let mut pct = (self.game.volume * 100.0).round();
-            if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).suffix(" %").step_by(5.0)).changed() {
+            // in the kiosk the number is only shown (− and + and the bar change it)
+            let kiosk = self.kiosk_on();
+            if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).suffix(" %").step_by(5.0).show_value(!kiosk)).changed() {
                 self.game.volume = pct / 100.0;
                 changed = true;
+            }
+            if kiosk {
+                ui.label(RichText::new(format!("{pct:.0} %")).strong());
             }
             if ui.button("+").on_hover_text(t("Más alto")).clicked() {
                 self.game.volume = (self.game.volume + 0.1).min(1.0);

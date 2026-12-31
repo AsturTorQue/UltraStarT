@@ -203,6 +203,17 @@ pub fn warn() -> Color32 {
     }
 }
 
+/// Selected buttons and toggles: a solid, darker shade of the accent with white text, so the
+/// text stands out on any accent (a see-through orange or yellow under light text can't be read).
+pub fn strong_selection(v: &mut egui::Visuals, accent: Color32) {
+    // very bright accents (yellow) are darkened more
+    let lum = 0.3 * f32::from(accent.r()) + 0.59 * f32::from(accent.g()) + 0.11 * f32::from(accent.b());
+    let f = (110.0 / lum.max(1.0)).min(0.62);
+    let k = |x: u8| (f32::from(x) * f) as u8;
+    v.selection.bg_fill = Color32::from_rgb(k(accent.r()), k(accent.g()), k(accent.b()));
+    v.selection.stroke = egui::Stroke::new(1.0_f32, Color32::WHITE);
+}
+
 pub fn apply(ctx: &egui::Context, th: &Theme) {
     LIGHT.store(!th.dark, std::sync::atomic::Ordering::Relaxed);
     let mut v = if th.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
@@ -210,7 +221,11 @@ pub fn apply(ctx: &egui::Context, th: &Theme) {
     v.window_fill = th.window;
     v.extreme_bg_color = th.extreme;
     v.faint_bg_color = th.roll_white;
-    v.selection.bg_fill = th.accent.linear_multiply(0.75);
+    if th.dark {
+        strong_selection(&mut v, th.accent);
+    } else {
+        v.selection.bg_fill = th.accent.linear_multiply(0.75);
+    }
     v.hyperlink_color = th.accent;
     v.override_text_color = Some(th.text);
     // the app chooses its own theme: don't follow the system's light/dark setting
