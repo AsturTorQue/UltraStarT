@@ -158,6 +158,9 @@ pub(super) struct KioskView {
     confirm_clear: bool,
     /// «leave the kiosk?» is on screen
     confirm_exit: bool,
+    /// a song sung or listened to straight away («Cantar ya», «Solo escuchar»): it goes first
+    /// in the list only while it plays, and leaves it on coming back
+    one_off: Option<PathBuf>,
     /// buttons of a game controller that aren't keys (Y, Select, Start)
     pad_actions: Vec<Btn>,
     search_id: Option<egui::Id>,
@@ -206,6 +209,7 @@ impl Default for KioskView {
             goto: None,
             confirm_clear: false,
             confirm_exit: false,
+            one_off: None,
             pad_actions: vec![],
             search_id: None,
             name_id: None,
@@ -440,11 +444,22 @@ impl App {
 
     /// Sing `e` now; the rest of the list follows it.
     fn kiosk_sing_now(&mut self, e: &SongEntry) {
+        self.kiosk_drop_one_off();
+        // already in the list: it just moves to the front; if not, it is only there while it plays
+        let listed = self.game.playlist.iter().any(|x| x.txt == e.txt);
+        self.game.kv.one_off = (!listed).then(|| e.txt.clone());
         self.game.playlist.retain(|x| x.txt != e.txt);
         self.game.playlist.insert(0, e.clone());
         self.game.kv.video = None;
         self.game.kv.spin = None;
         self.game_start();
+    }
+
+    /// Back from a song sung straight away: it leaves the list (it was never added to it).
+    pub(super) fn kiosk_drop_one_off(&mut self) {
+        if let Some(p) = self.game.kv.one_off.take() {
+            self.game.playlist.retain(|x| x.txt != p);
+        }
     }
 
     fn kiosk_toggle_in_list(&mut self, e: &SongEntry) {

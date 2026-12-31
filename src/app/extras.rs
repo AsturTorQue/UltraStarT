@@ -1078,6 +1078,9 @@ impl App {
         let pressed = |k: Key| ctx.input(|i| i.key_pressed(k));
         if pressed(Key::Escape) {
             self.exit_preview(ctx);
+            // used up here: the screen behind (the kiosk, the results) mustn't take it too and
+            // ask «¿Salir del kiosko?» or skip the results
+            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
         }
         if pressed(Key::Space) {
             self.toggle_play();

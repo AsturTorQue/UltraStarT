@@ -607,6 +607,7 @@ impl App {
         if self.game.kiosk {
             self.kiosk_keep_fullscreen(ctx);
             if self.game.phase == Phase::Setup {
+                self.kiosk_drop_one_off();
                 self.kiosk_screen(ctx);
                 return;
             }
