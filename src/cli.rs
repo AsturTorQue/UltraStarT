@@ -46,7 +46,7 @@ pub fn run(args: Vec<String>) -> Result<Vec<String>, i32> {
             }
             "-V" | "--version" => {
                 console();
-                println!("UltraStarT {}", crate::net::VERSION);
+                println!("UltraStarT {}", crate::net::version_text());
                 return Err(0);
             }
             "--info" => {

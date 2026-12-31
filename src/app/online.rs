@@ -294,12 +294,12 @@ impl App {
         let checked = std::mem::take(&mut *self.update.checked_now.lock().unwrap());
         let found = self.update.found.lock().unwrap().clone();
         if checked && found.is_none() {
-            self.status = tf("Tienes la última versión ({})", &[net::VERSION.to_string()]);
+            self.status = tf("Tienes la última versión ({})", &[net::version_text()]);
         }
         let Some((tag, url)) = found else { return };
         egui::Frame::new().fill(self.th.accent.linear_multiply(0.18)).corner_radius(8.0).inner_margin(10.0).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(tf("Hay una versión nueva de UltraStarT: {} (tienes la {})", &[tag.clone(), net::VERSION.to_string()])).strong());
+                ui.label(RichText::new(tf("Hay una versión nueva de UltraStarT: {} (tienes la {})", &[tag.clone(), net::version_text()])).strong());
                 if ui.button(t("⬇ Descargar")).clicked() {
                     net::open_url(&url);
                 }

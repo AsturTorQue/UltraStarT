@@ -438,6 +438,10 @@ pub struct App {
     /// tool windows open as windows of their own
     windows_apart: bool,
     ui_zoom_applied: bool,
+    /// the interface size was never chosen (first start): it may be made smaller to fit
+    ui_zoom_auto: bool,
+    /// frames left before checking that the window fits on the screen (0 = done)
+    fit_check: u8,
     /// width of the buttons at the right end of the top bar (measured every frame)
     top_right_w: f32,
     /// re-analysing a song that already has notes keeps its #BPM and GAP
@@ -746,6 +750,8 @@ impl App {
             ui_zoom: config.get_f32("tamano_interfaz", 1.0).clamp(0.6, 2.5),
             windows_apart: config.get("ventanas_aparte") != Some("0"),
             ui_zoom_applied: false,
+            ui_zoom_auto: config.get("tamano_interfaz").is_none(),
+            fit_check: 4,
             top_right_w: 420.0,
             keep_grid: config.get("mantener_bpm") != Some("0"),
             analysis_grid: None,

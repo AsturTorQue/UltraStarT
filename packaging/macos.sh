@@ -6,6 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+VERSION="${VERSION//+/.}"
 WORK="$(mktemp -d)"
 APP="$WORK/UltraStarT.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist

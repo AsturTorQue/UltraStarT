@@ -8,6 +8,11 @@ use std::process::{Command, Stdio};
 pub const REPO: &str = "AsturTorQue/UltraStarT";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The version as people see it: Cargo writes a fourth number as «0.16.5+1», shown «0.16.5.1».
+pub fn version_text() -> String {
+    VERSION.replace('+', ".")
+}
+
 fn http_get(url: &str) -> Result<String, String> {
     let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
     c.args(["-sSL", "--fail", "--max-time", "20", "-A"])
@@ -246,6 +251,10 @@ mod tests {
         assert!(!is_newer("v0.1.0", "0.1.0"));
         assert!(!is_newer("0.0.9", "0.1.0"));
         assert!(!is_newer("nightly", "0.1.0"));
+        // a fourth number, written «0.16.5+1» by Cargo and tagged «v0.16.5.1»
+        assert!(is_newer("v0.16.5.1", "0.16.5"));
+        assert!(!is_newer("v0.16.5.1", "0.16.5+1"));
+        assert!(is_newer("v0.16.6", "0.16.5+1"));
         assert_eq!(url_encode("Ñu & co"), "%C3%91u%20%26%20co");
     }
 

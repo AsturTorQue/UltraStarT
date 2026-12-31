@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN="${1:-target/release/UltraStarT}"
 VERSION="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+VERSION="${VERSION//+/.}"
 ARCH="${ARCH:-x86_64}"
 WORK="$(mktemp -d)"
 APPDIR="$WORK/UltraStarT.AppDir"

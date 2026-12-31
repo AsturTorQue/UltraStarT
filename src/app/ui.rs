@@ -1748,6 +1748,26 @@ impl App {
             ctx.set_zoom_factor(self.ui_zoom);
             return;
         }
+        // a few frames in (the screen's size is known by then): a window that doesn't fit on
+        // the screen (a TV with big scaling in Windows…) fills it instead, and on a first start
+        // the interface gets smaller if the screen is small
+        if self.fit_check > 0 {
+            self.fit_check -= 1;
+            ctx.request_repaint();
+            if self.fit_check == 0 {
+                let (mon, inner) = ctx.input(|i| (i.viewport().monitor_size, i.viewport().inner_rect));
+                if let (Some(mon), Some(inner)) = (mon, inner) {
+                    if mon.x > 100.0 && mon.y > 100.0 && (inner.width() > mon.x * 0.98 || inner.height() > mon.y * 0.92) {
+                        if self.ui_zoom_auto && mon.y < 860.0 {
+                            let z = (self.ui_zoom * mon.y / 860.0).clamp(0.6, 1.0);
+                            self.ui_zoom = (z * 10.0).floor() / 10.0;
+                            ctx.set_zoom_factor(self.ui_zoom);
+                        }
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                    }
+                }
+            }
+        }
         let z = ctx.zoom_factor();
         if (z - self.ui_zoom).abs() > 0.001 {
             self.ui_zoom = z;
@@ -2085,7 +2105,7 @@ impl App {
         Win::new(t("Acerca de UltraStarT")).open(&mut open).collapsible(false).default_width(460.0).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("UltraStarT").size(26.0).strong().color(self.th.accent));
-                ui.label(RichText::new(tf("versión {}", &[crate::net::VERSION.to_string()])).color(self.th.dim));
+                ui.label(RichText::new(tf("versión {}", &[crate::net::version_text()])).color(self.th.dim));
             });
             ui.label(RichText::new(t("Creador de canciones para UltraStar")).size(15.0));
             ui.add_space(6.0);

@@ -81,6 +81,8 @@ jobs:
         shell: bash
         run: |
           VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          # «0.16.5+1» (Cargo's way of writing a fourth number) is named «0.16.5.1»
+          VERSION="${VERSION//+/.}"
           mkdir -p dist/UltraStarT
           cp target/${{ matrix.target }}/release/UltraStarT.exe dist/UltraStarT/UltraStarT.exe
           cp README.md README.es.md LICENSE dist/UltraStarT/

@@ -543,12 +543,15 @@ impl App {
             // where each of the two lines goes and how big: a long line at a big size shrinks to
             // fit the width, and big lyrics move up so they never leave the screen
             let mut rows: Vec<(usize, f32, f32, f32)> = vec![];
+            // the same share of the screen on any screen (a laptop, a TV…): sizes are for one
+            // about 900 points high
+            let screen_k = (full.height() / 900.0).clamp(0.6, 2.4);
             for (k, li) in [cur, cur + 1].iter().enumerate() {
                 let Some(line) = lines.get(*li) else { continue };
                 if k == 1 && !look.next_line {
                     continue;
                 }
-                let mut size = if k == 0 { 46.0 } else { 30.0 } * look.lyrics;
+                let mut size = if k == 0 { 46.0 } else { 30.0 } * look.lyrics * screen_k;
                 let txt: String = line.iter().map(|&i| lyric_text(&self.song.notes[i])).collect();
                 let txt = if look.upper { txt.to_uppercase() } else { txt };
                 let mut w = ui.fonts(|f| f.layout_no_wrap(txt, FontId::proportional(size), Color32::WHITE).size().x);
@@ -609,7 +612,7 @@ impl App {
             self.paint_turns(&p, full, pos, &lines, cur);
             self.paint_practice(&p, full, beat, &lines, cur);
             if look.countdown {
-                self.paint_countdown(&p, full, &lines, cur, pos, lyr_top - 52.0 * look.lyrics);
+                self.paint_countdown(&p, full, &lines, cur, pos, lyr_top - 52.0 * look.lyrics * (full.height() / 900.0).clamp(0.6, 2.4));
             }
             if look.keys {
                 p.text(
