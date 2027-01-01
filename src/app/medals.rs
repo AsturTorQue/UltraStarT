@@ -21,7 +21,7 @@ pub(super) const MEDALS: [Medal; 13] = [
     Medal { id: "p7000", icon: "⭐", name: "7000 puntos", how: "Llega a 7000 puntos en una canción" },
     Medal { id: "p8500", icon: "💎", name: "8500 puntos", how: "Llega a 8500 puntos en una canción" },
     Medal { id: "p9500", icon: "🏆", name: "9500 puntos", how: "Llega a 9500 puntos en una canción" },
-    Medal { id: "dificil", icon: "💪", name: "Sin red", how: "8000 puntos o más en Difícil" },
+    Medal { id: "dificil", icon: "💪", name: "Sin red", how: "8000 puntos o más en Difícil o Estricto" },
     Medal { id: "diez", icon: "📚", name: "10 canciones", how: "Canta 10 canciones distintas" },
     Medal { id: "cincuenta", icon: "👑", name: "50 canciones", how: "Canta 50 canciones distintas" },
     Medal { id: "ciegas", icon: "🙈", name: "De memoria", how: "En «Letra a ciegas», acierta el 80 % de las frases ocultas" },

@@ -18,7 +18,7 @@ Se non hai mai visto un karaoke di questo tipo, comincia da qui: è più semplic
 ## L'idea
 - La canzone suona con il suo audio originale. Sopra si vedono delle barre: ogni barra è una sillaba, più in alto quanto più acuta è la nota e più lunga quanto più dura.
 - Mentre canti, il microfono ti ascolta e il programma calcola che nota fai. Se coincide con la barra, questa si riempie e guadagni punti.
-- Non serve cantare nella stessa ottava dell'artista: una voce grave e una acuta fanno gli stessi punti se cantano la stessa nota.
+- Non serve cantare nella stessa ottava dell'artista: una voce grave e una acuta fanno gli stessi punti se cantano la stessa nota (tranne nella difficoltà Rigoroso).
 - Il programma non capisce le parole: confronta l'altezza e il momento. Il testo serve a te per seguirlo.
 ## Quali programmi ci sono
 - Per cantare: UltraStar Deluxe, UltraStar WorldParty, Vocaluxe e Performous sono giochi liberi che leggono lo stesso tipo di canzoni. Una canzone fatta per uno di solito va bene in tutti.
@@ -99,7 +99,7 @@ Questi sono i modi che danno i risultati migliori. Scegli quello più simile a c
 - Premi «🎮 Modalità Gioco» nella schermata iniziale. Con ffmpeg installato si vedono anche i video di sfondo.
 - Canzoni: un clic ne sceglie una e «▶ Si canta!» canta solo quella (o fai doppio clic). Per cantarne più di una di seguito, mettile nella lista con «+» e premi «▶ Canta la lista».
 - Giocatori: scegli quanti siete e, subito sotto, il nome, il colore e il microfono di ognuno. Ogni nuovo giocatore riceve un microfono libero, se c'è; il pulsante per provarli tutti mostra quale si sente. Chi togli resta salvato: torna con un clic da «Hanno già giocato», con il suo nome, il suo colore e il suo microfono. Con «⚙», nella sua scheda, si regolano il guadagno e la sensibilità del suo microfono.
-- Difficoltà: Facile, Normale, Difficile o Sandbox. In Sandbox l'intonazione non importa: tutte le note valgono come se fossero rap e conta solo cantare a tempo (niente record né medaglie). Anche le note rap di qualsiasi canzone valgono solo per il ritmo.
+- Difficoltà: Facile, Normale, Difficile, Rigoroso o Sandbox. Rigoroso è come Difficile, ma bisogna anche cantare nella stessa ottava della voce della canzone (nelle altre l'ottava non importa): il programma la scopre ascoltando la canzone, anche se il .txt è scritto in un'altra, e ti avvisa se devi salire o scendere di un'ottava. In Sandbox l'intonazione non importa: tutte le note valgono come se fossero rap e conta solo cantare a tempo (niente record né medaglie). Anche le note rap di qualsiasi canzone valgono solo per il ritmo.
 - Modalità chiosco: «↕ Ordine e filtri» ordina (per esempio per ultime aggiunte) e filtra; «🔲 Griglia» cambia quante copertine stanno in una riga, la spaziatura, ciò che mostrano e il pannello a destra. La dimensione si cambia anche con «−» e «+» in basso a destra o con Ctrl + rotellina, e il volume accanto agisce subito sull'anteprima della canzone in ascolto. Nel chiosco il testo appare al 170 %; si cambia nel menu dell'aspetto dello schermo.
 ## Altri strumenti utili
 - Strumenti → «🎓 Allena la voce»: una breve prova dice quali note raggiungi, il tuo tipo di voce approssimativo, quanto ti dura il fiato e quanto canti fermo e intonato. Ci sono anche esercizi con punteggio adattati alla tua voce, le canzoni della tua libreria più adatte a te, un accordatore con pianoforte, i tuoi progressi e consigli. Se qualcosa fa male o diventi rauco, fermati: aiuta a esercitarsi, non è un medico né un insegnante.

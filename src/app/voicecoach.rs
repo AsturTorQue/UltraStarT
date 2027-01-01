@@ -51,7 +51,7 @@ impl VoiceTab {
         match self {
             VoiceTab::Test => t("Una prueba de un par de minutos: hasta dónde llega tu voz, cuánto aire tienes, lo firme que es y cómo afinas."),
             VoiceTab::Train => t("Escucha y repite. Las notas se adaptan a tu voz si has hecho la prueba."),
-            VoiceTab::Songs => t("Las canciones de tu biblioteca, de la más cómoda a la más difícil para ti. Vale cantarlas en otra octava, como en el juego."),
+            VoiceTab::Songs => t("Las canciones de tu biblioteca, de la más cómoda a la más difícil para ti. Vale cantarlas en otra octava, como en el juego (menos en la dificultad Estricto)."),
             VoiceTab::Tuner => t("Canta lo que quieras y mira qué nota das. Pulsa una tecla para oírla."),
             VoiceTab::Progress => t("Lo que has practicado y cómo vas mejorando."),
             VoiceTab::Tips => t("Lo básico para cantar mejor sin hacerte daño."),
@@ -1660,7 +1660,7 @@ fn voice_tips_ui(ui: &mut egui::Ui, th: &Theme) {
         &[
             t("El aire se coge abajo: al respirar se hincha la barriga, no suben los hombros."),
             t("Abre bien la boca y suelta la mandíbula. Casi todo lo que cuesta arriba es tensión."),
-            t("Para las notas agudas, menos fuerza y no más. Si tienes que gritar, baja una octava: en el juego puntúa igual."),
+            t("Para las notas agudas, menos fuerza y no más. Si tienes que gritar, baja una octava: en el juego puntúa igual (menos en la dificultad Estricto)."),
             t("Escucha primero y canta después. Afinar es, sobre todo, oír la nota antes de darla."),
         ],
     );

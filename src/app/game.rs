@@ -42,13 +42,15 @@ pub(super) enum Difficulty {
     Hard,
     /// every note as if it were a rap note: only singing in time counts
     Sandbox,
+    /// like Hard, and in the octave of the song's own voice
+    Strict,
 }
 
 impl Difficulty {
     /// In the order they are saved (new ones go at the end).
-    pub const ALL: [Difficulty; 4] = [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard, Difficulty::Sandbox];
+    pub const ALL: [Difficulty; 5] = [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard, Difficulty::Sandbox, Difficulty::Strict];
     /// In the order they are shown, from the easiest.
-    pub const SHOWN: [Difficulty; 4] = [Difficulty::Sandbox, Difficulty::Easy, Difficulty::Normal, Difficulty::Hard];
+    pub const SHOWN: [Difficulty; 5] = [Difficulty::Sandbox, Difficulty::Easy, Difficulty::Normal, Difficulty::Hard, Difficulty::Strict];
 
     pub fn from_index(i: usize) -> Self {
         *Self::ALL.get(i).unwrap_or(&Difficulty::Normal)
@@ -64,6 +66,7 @@ impl Difficulty {
             Difficulty::Normal => t("Normal"),
             Difficulty::Hard => t("Difícil"),
             Difficulty::Sandbox => t("Sandbox"),
+            Difficulty::Strict => t("Estricto"),
         }
     }
 
@@ -73,6 +76,7 @@ impl Difficulty {
             Difficulty::Normal => t("Vale hasta 1 semitono de la nota y hay que cantar el 80 % de cada nota."),
             Difficulty::Hard => t("Solo vale medio semitono alrededor de la nota y hay que cantar casi toda la nota (95 %)."),
             Difficulty::Sandbox => t("Da igual el tono: todas las notas valen como si fueran de rap y solo cuenta cantar a tiempo. Ideal para peques y para pasarlo bien. No cuenta para récords ni medallas."),
+            Difficulty::Strict => t("Como Difícil, pero además en la misma octava que la voz de la canción: una octava más arriba o más abajo no cuenta. Elige canciones de tu registro."),
         }
     }
 
@@ -81,7 +85,7 @@ impl Difficulty {
         match self {
             Difficulty::Easy => (2.0, 0.6),
             Difficulty::Normal => (1.0, 0.8),
-            Difficulty::Hard => (0.5, 0.95),
+            Difficulty::Hard | Difficulty::Strict => (0.5, 0.95),
             // (the pitch isn't looked at, see App::by_rhythm)
             Difficulty::Sandbox => (6.0, RHYTHM_NEED),
         }
@@ -153,6 +157,8 @@ pub(super) struct GameState {
     pub duel: bool,
     /// while singing a short song: the beats it goes from and to
     pub window: Option<(i32, i32)>,
+    /// octaves from the written notes of this song to where its voice really sings
+    pub octave: i32,
     /// how loud the songs sound in the game (0 … 1)
     pub volume: f32,
     /// where the songs to choose from come from (None = the app's own library)
@@ -576,6 +582,7 @@ impl App {
                 for s in &mut self.singers {
                     s.sing.clear();
                 }
+                self.game.octave = self.audio.as_ref().map_or(0, |a| crate::octave::real_octave(&self.song, &a.mono, a.sr));
                 self.player.seek_paused(self.song.start.max(0.0));
                 self.game.phase = Phase::Playing;
                 self.game.turn_at = Some(std::time::Instant::now());

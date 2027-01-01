@@ -257,7 +257,7 @@ impl App {
         let Some(line) = lines.get(cur) else { return };
         let target = line.iter().map(|&i| &self.song.notes[i]).find(|n| n.kind != NoteKind::Freestyle && (n.end() as f64) > beat);
         let Some(n) = target else { return };
-        let midi = n.pitch + 60;
+        let midi = self.note_midi(n);
         text(Pos2::new(x, y), Align2::LEFT_CENTER, &tf("🎯 Toca: {}", &[song::midi_name(midi)]), 30.0, Color32::WHITE);
         // what the first player is singing right now
         let pos = self.song.beat_to_sec(beat);
@@ -266,8 +266,8 @@ impl App {
         let (msg, col) = match heard {
             None => (t("🎤 Tú: —").to_string(), Color32::from_white_alpha(170)),
             Some(m) => {
-                let d = Self::sung_diff(m, midi);
-                let shown = Self::sung_display(m, midi).round() as i32;
+                let d = self.off_by(m, n);
+                let shown = (midi as f32 + d).round() as i32;
                 let name = song::midi_name(shown);
                 if self.sung_ok(m, n) {
                     (tf("🎤 Tú: {} ✔ ¡bien!", &[name]), Color32::from_rgb(90, 230, 120))
@@ -324,7 +324,7 @@ impl App {
                     ids.push(id);
                 }
             }
-            if self.game.difficulty == game::Difficulty::Hard && score >= 8000 {
+            if matches!(self.game.difficulty, game::Difficulty::Hard | game::Difficulty::Strict) && score >= 8000 {
                 ids.push("dificil");
             }
             let (mut run, mut best, mut golden) = (0, 0, false);

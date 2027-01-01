@@ -18,7 +18,7 @@ Se nunca viste um karaoke deste tipo, começa por aqui: é mais simples do que p
 ## A ideia
 - A música toca com o seu áudio original. Por cima veem-se umas barras: cada barra é uma sílaba, mais alta quanto mais aguda é a nota e mais comprida quanto mais dura.
 - Enquanto cantas, o microfone ouve-te e o programa calcula que nota dás. Se coincide com a barra, esta enche-se e ganhas pontos.
-- Não é preciso cantar na mesma oitava que o artista: uma voz grave e uma aguda pontuam igual se derem a mesma nota.
+- Não é preciso cantar na mesma oitava que o artista: uma voz grave e uma aguda pontuam igual se derem a mesma nota (menos na dificuldade Rigoroso).
 - O programa não entende as palavras: compara o tom e o momento. A letra está lá para a seguires tu.
 ## Que programas há
 - Para cantar: UltraStar Deluxe, UltraStar WorldParty, Vocaluxe e Performous são jogos livres que leem o mesmo tipo de músicas. Uma música feita para um costuma servir em todos.
@@ -99,7 +99,7 @@ Estas são as maneiras que dão melhor resultado. Escolhe a que se parece com o 
 - Carrega em «🎮 Modo Jogo» no início. Com o ffmpeg instalado veem-se os vídeos de fundo.
 - Músicas: um clique escolhe uma e «▶ A cantar!» canta só essa (ou faz duplo clique nela). Se quiseres várias seguidas, põe-nas na lista com «+» e carrega em «▶ Cantar a lista».
 - Jogadores: escolhe quantos são e, logo abaixo, o nome, a cor e o microfone de cada um. Cada jogador novo recebe um microfone livre, se houver; o botão de testar todos mostra qual se ouve. Quem tirares fica guardado: volta com um clique em «Jogaram antes», com o seu nome, a sua cor e o seu microfone. Com «⚙», na sua ficha, ajustam-se o ganho e a sensibilidade do seu microfone.
-- Dificuldade: Fácil, Normal, Difícil ou Sandbox. No Sandbox o tom não importa: todas as notas valem como se fossem de rap e só conta cantar a tempo (não guarda recordes nem medalhas). As notas de rap de qualquer música também pontuam só pelo ritmo.
+- Dificuldade: Fácil, Normal, Difícil, Rigoroso ou Sandbox. Rigoroso é como Difícil, mas também é preciso cantar na mesma oitava que a voz da música (nas outras, qualquer oitava serve): o programa descobre-a ao ouvir a música, mesmo que o .txt a tenha escrita noutra, e avisa-te se tens de subir ou descer uma oitava. No Sandbox o tom não importa: todas as notas valem como se fossem de rap e só conta cantar a tempo (não guarda recordes nem medalhas). As notas de rap de qualquer música também pontuam só pelo ritmo.
 - Modo quiosque: «↕ Ordem e filtros» ordena (por exemplo, pelas últimas adicionadas) e filtra; «🔲 Grade» muda quantas capas cabem por fila, a separação, o que se vê nelas e o painel da direita. O tamanho também se muda com «−» e «+» em baixo à direita ou com Ctrl + roda, e o volume ao lado muda logo a amostra da música que estiver a tocar. No quiosque a letra aparece a 170 %; muda-se no menu do aspeto do ecrã.
 ## Outras ferramentas úteis
 - Ferramentas → «🎓 Treinar a voz»: um teste curto diz que notas alcanças, o teu tipo de voz aproximado, quanto aguentas o ar e quão firme e afinado cantas. Há também exercícios com pontuação adaptados à tua voz, as músicas da tua biblioteca que melhor te ficam, um afinador com piano, o teu progresso e conselhos. Se algo doer ou ficares rouco, para: é uma ajuda para praticar, não um médico nem um professor.

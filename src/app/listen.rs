@@ -389,7 +389,8 @@ impl App {
             bpm: self.song.bpm,
             gap_ms: self.song.gap,
             vol_notes,
-            tone_octave: self.tone_octave,
+            // in the game the beeps sound where the voice sings, however the notes are written
+            tone_octave: self.tone_octave + if self.in_game() { self.game.octave } else { 0 },
             timbre: self.timbre,
             vol_click: if layers.click { vol_click } else { 0.0 },
         }

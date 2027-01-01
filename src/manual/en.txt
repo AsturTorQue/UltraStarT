@@ -18,7 +18,7 @@ If you have never seen this kind of karaoke, start here: it is simpler than it l
 ## The idea
 - The song plays with its original audio. Over it you see some bars: each bar is a syllable, higher the higher the note is and longer the longer it lasts.
 - While you sing, the microphone listens to you and the program works out which note you are singing. If it matches the bar, the bar fills up and you win points.
-- You don't have to sing in the same octave as the artist: a low voice and a high one score the same if they sing the same note.
+- You don't have to sing in the same octave as the artist: a low voice and a high one score the same if they sing the same note (except on the Strict difficulty).
 - The program doesn't understand the words: it compares the pitch and the moment. The lyrics are there for you to follow.
 ## Which programs there are
 - For singing: UltraStar Deluxe, UltraStar WorldParty, Vocaluxe and Performous are free games that read the same kind of songs. A song made for one usually works in all of them.
@@ -99,7 +99,7 @@ These are the ways that give the best results. Pick the one closest to what you 
 - Press «🎮 Game Mode» on the start screen. With ffmpeg installed you also get the background videos.
 - Songs: one click chooses a song and «▶ Let's sing!» sings only that one (or double-click it). If you want several in a row, put them in the list with «+» and press «▶ Sing the list».
 - Players: choose how many you are and, right below, each one's name, colour and microphone. Every new player gets a free microphone if there is one; «🎤 Test all at once» shows which one is heard. Anyone you remove is remembered: one click under «Played before» brings them back with their name, colour and microphone. «⚙», on each player's card, adjusts the gain and sensitivity of their microphone.
-- Difficulty: Easy, Normal, Hard or Sandbox. In Sandbox the pitch doesn't matter: every note counts as if it were rap and only singing in time counts (no records or medals). The rap notes of any song are also scored by rhythm alone.
+- Difficulty: Easy, Normal, Hard, Strict or Sandbox. Strict is like Hard, but you must also sing in the same octave as the song's voice (in the others any octave is fine): the program works it out by listening to the song, even if the .txt has it written in another one, and tells you when to go up or down an octave. In Sandbox the pitch doesn't matter: every note counts as if it were rap and only singing in time counts (no records or medals). The rap notes of any song are also scored by rhythm alone.
 - Kiosk mode: «↕ Order and filters» sorts (by last added, for example) and filters; «🔲 Grid» changes how many covers fit in a row, the spacing, what is shown on them and the panel on the right. The size also changes with «−» and «+» at the bottom right or with Ctrl + wheel, and the volume next to them changes the song preview at once, while it plays. In the kiosk the lyrics are shown at 170 %; change it in «🎨 Screen look».
 ## Other useful tools
 - Tools → «🎓 Voice training»: a short test tells you which notes you reach, your approximate voice type, how long your breath lasts and how steady and in tune you sing. There are also scored exercises adapted to your voice, the songs in your library that suit you best, a tuner with a piano, your progress and tips. If anything hurts or you go hoarse, stop: it helps you practise, it isn't a doctor or a teacher.

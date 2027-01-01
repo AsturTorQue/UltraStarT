@@ -16,7 +16,8 @@ revisa lo que ha encontrado y guarda.
 Aunque su objetivo es crear y editar canciones, **también es un juego de karaoke en sí mismo**:
 hasta 6 jugadores, cada uno con su micrófono y su color, cantan a la vez y compiten por la
 puntuación. Con el botón **🎮 Modo Juego** de la pantalla de inicio eliges canciones y jugadores y
-a cantar, sin pasar por el editor.
+a cantar, sin pasar por el editor. Y con **🎓 Entrenar la voz** puedes conocer tu voz y practicar con
+ejercicios.
 
 > **Sobre la IA:** ayuda muchísimo en el trabajo de creación (aislar la voz, sacar las notas, el
 > ritmo y la letra), pero **está muy lejos de ser infalible**. Prueba siempre la canción cantándola
@@ -35,7 +36,9 @@ a cantar, sin pasar por el editor.
 | ![Letra con banda oscura y color dorado](docs/es/sing2.png) | ![Aspecto de la pantalla de canto](docs/es/look.png) |
 | **Notas compartidas**, letra con banda oscura y dorado, y la racha 🔥 | **Aspecto de la pantalla**, a tu gusto |
 | ![Manual con buscador](docs/es/manual.png) | ![Separar instrumentos](docs/es/stems.png) |
-| **Manual de uso** con buscador y formas recomendadas de trabajar | **Separar instrumentos:** voz, batería, bajo, guitarra… en archivos aparte |
+| **Manual de uso** con buscador, cómo funciona UltraStar y formas recomendadas de trabajar | **Separar instrumentos:** voz, batería, bajo, guitarra… en archivos aparte |
+| ![Entrenar la voz: la prueba](docs/es/voice.png) | ![Entrenar la voz: un ejercicio](docs/es/train.png) |
+| **Entrenar la voz:** hasta dónde llegas, aire, firmeza y afinación | **Ejercicios** con puntuación, nota a nota |
 
 *Las canciones de las capturas son inventadas y sus portadas están generadas para el ejemplo; la del
 editor es «Asturias, patria querida», tradicional, con una voz sintética.*
@@ -125,11 +128,16 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   cantante hace. Los que quitas se recuerdan y vuelven con un clic.
 - **Notas compartidas o una fila por jugador**, como en UltraStar: en los duetos cada jugador ve las
   notas de su cantante.
-- **Cuatro dificultades:** Fácil, Normal y Difícil deciden cuánto fallo se perdona (cuanto más cerca
-  de la nota cantes, más puntos), y en **Sandbox** da igual el tono y solo cuenta cantar a tiempo.
-  Hasta 10000 puntos por canción, las doradas valen el doble y las de rap puntúan por el ritmo.
-- **Empezar justo antes de cantar** (se salta la introducción) **o desde el principio**, y el
-  pitido de las notas como guía, si lo quieres.
+- **Cinco dificultades:** Fácil, Normal y Difícil deciden cuánto fallo se perdona (cuanto más cerca
+  de la nota cantes, más puntos), y da igual la octava. Hasta 10000 puntos por canción, las doradas
+  valen el doble y las de rap puntúan por el ritmo.
+  - **Estricto:** como Difícil, pero además en la misma octava que la voz de la canción. El programa la
+    averigua escuchándola, aunque el `.txt` esté escrito en otra, y avisa en pantalla si tienes que
+    subir o bajar una octava.
+  - **Sandbox:** da igual el tono y solo cuenta cantar a tiempo; ideal para peques (no guarda récords
+    ni medallas).
+- **Empezar desde el principio o justo antes de cantar** (se salta la introducción y deja unos
+  segundos para prepararte), y el pitido de las notas como guía, si lo quieres.
 - **⚡ Canciones cortas:** solo el estribillo de cada canción (su medley o unos 40 segundos), para
   rondas rápidas.
 - **🔥 Duelo:** dos jugadores cara a cara, cada uno en su fila, con un marcador en directo que se
@@ -157,14 +165,15 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   transparentes, tamaño (hasta el 250 %) y posición de la letra, sombra, contorno o banda oscura
   detrás, color de lo cantado y efectos de la letra (crece, rebota, brilla, frases que aparecen, la
   línea que se canta va llegando, mayúsculas), notas apagadas que se encienden al cantarlas y
-  tamaño de las puntuaciones. Vale también para la vista previa del editor.
+  tamaño de las puntuaciones. El modo kiosko tiene su propio tamaño de letra. Vale también para la
+  vista previa del editor.
 - **Modo kiosko** a pantalla completa: las canciones en una rejilla con sus carátulas; al pararte en
   una suena su trozo y se ve su vídeo, con una ficha (año, idioma, duración, BPM, notas, registro,
   velocidad, veces cantada y récord…). Se maneja con el teclado, el ratón o **un mando** (Xbox,
   PlayStation o genérico) y todas las opciones están en sus menús:
   - **Ordenar y agrupar** por artista, título, año (por décadas), género, idioma, edición, las más
-    cantadas, las cantadas hace poco o las **últimas añadidas**, y ver **solo los duetos**, **solo las que tienen vídeo** o **solo las
-    favoritas** (★).
+    cantadas, las cantadas hace poco o las **últimas añadidas**, y ver **solo los duetos**, **solo las
+    que tienen vídeo** o **solo las favoritas** (★).
   - **🔲 Cuadrícula a tu gusto:** cuántas portadas por fila (también con − y + o Ctrl + rueda), la
     separación, qué se ve en ellas y el panel de la canción normal, estrecho u oculto.
   - **Cola de peticiones:** cada uno escribe su nombre al añadir su canción y la pantalla avisa
@@ -183,7 +192,7 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   - **Salvapantallas:** si nadie toca nada, va enseñando canciones a pantalla completa con su
     portada, su vídeo y su música.
 
-### Entrenar la voz
+### Entrenar la voz (Herramientas → 🎓 Entrenar la voz)
 - **Prueba de voz** en cuatro pasos: qué notas alcanzas, tu tipo de voz aproximado, cuánto aguantas el
   aire, y lo firme y afinado que cantas.
 - **Ejercicios con puntuación** adaptados a tu voz: control del aire, nota larga, cinco notas,
@@ -202,7 +211,8 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 - **Descarga de YouTube** con yt-dlp (vídeo y audio por separado, con cookies del navegador y PO
   Token si YouTube lo pide), convertidos con **ffmpeg** (audio MP3/AAC/Opus, vídeo
   H.264/HEVC/VP9/AV1, MP4/MKV/WebM).
-- **Biblioteca** con filtros (género, idioma, año, edición, archivos que faltan…), cambio de datos
+- **Proyectos recientes** en la pantalla de inicio y una **biblioteca** con buscador, orden (artista,
+  título, últimas añadidas…) y filtros (género, idioma, año, edición, archivos que faltan…), cambio de datos
   en grupo, revisión y arreglo de muchas canciones a la vez, borrado a la papelera y **cancionero
   en PDF** para imprimir.
 - Lee `.txt` antiguos con cualquier codificación (UTF-8, UTF-16, Windows-1252, tildes rotas) y guarda en UTF-8.
@@ -248,12 +258,13 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 - **✖ Cerrar la canción** (o el ✖ junto a su nombre arriba): la quita del editor sin borrar sus
   archivos y pregunta antes si hay cambios sin guardar. Si vas al inicio, **pulsa el nombre de la
   canción** arriba para volver al editor.
-- **Las herramientas se abren en ventanas aparte**, que puedes sacar de la principal y hacer tan
+- **Las herramientas se abren en ventanas aparte**, con sus secciones en una columna, que puedes sacar de la principal y hacer tan
   grandes como quieras (se puede desactivar en Preferencias). En ventanas pequeñas las barras pasan
   a varias filas en lugar de cortarse, y el Modo Juego se desplaza.
 - **👤 Exportar o importar el perfil** (`.ustperfil`): tus ajustes, estadísticas del Modo Juego,
-  palabras del corrector, estrofas y proyectos recientes en un solo archivo, para hacer una copia o
-  pasarlos a otro ordenador. Antes de importar guarda una copia del perfil que tenías.
+  progreso de la voz, palabras del corrector, estrofas y proyectos recientes en un solo archivo, para hacer una copia o
+  pasarlos a otro ordenador. Antes de importar guarda una copia del perfil que tenías. Ahí
+  mismo puedes **restaurar las opciones predeterminadas**.
 - Ventana de **Preferencias** (`Ctrl+,`): idioma, tema, **tamaño de la interfaz**, tamaño de la
   letra del mapa, modo Sencillo/Avanzado, seguir la reproducción, **notación** (automática, Do-Re-Mi,
   C-D-E o alemana) y más.
@@ -265,9 +276,11 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 - Micrófonos: cada jugador puede usar **un lado de una entrada estéreo**, así los dos micrófonos de
   un adaptador USB tipo SingStar valen para dos jugadores; pruébalos todos a la vez, cada uno con su
   barra de volumen. Si la entrada llega en mono (los dos lados iguales) lo avisa y explica cómo
-  cambiarlo; en Windows, con un botón que abre su ajuste de grabación.
+  cambiarlo; en Windows, con un botón que abre su ajuste de grabación. También avisa si uno de los
+  lados no recibe nada.
 - Seis temas de color: oscuro, claro, neón, océano, atardecer y alto contraste.
-- Manual de uso integrado (F1) con un capítulo de **formas recomendadas de trabajar** (crear una
+- Manual de uso integrado (F1) con un capítulo que explica **cómo funcionan UltraStar y los archivos
+  `.txt`**, otro de **formas recomendadas de trabajar** (crear una
   canción, arreglar un `.txt`, cambiar el audio por otra versión…), ayuda con todos los atajos y un
   recorrido guiado corto la primera vez, y un glosario **para los curiosos** que explica qué son
   ffmpeg, yt-dlp, la CPU y la GPU, los modelos de IA locales, etc.
@@ -341,8 +354,11 @@ En Linux el sonido sale por PipeWire, PulseAudio o ALSA (`pw-cat`, `pacat`, `apl
 - **No veo las opciones de abajo o una ventana no cabe:** las herramientas son ventanas aparte que se
   pueden agrandar; en *Preferencias* puedes también reducir el *tamaño de la interfaz*.
 - **Dos micrófonos en un adaptador y los dos jugadores oyen lo mismo:** la entrada llega en mono.
-  Ponla en estéreo en el sistema (en Windows, el botón *Abrir la grabación de Windows* de la tarjeta
+  Ponla en estéreo en el sistema (en Windows, el botón *Abrir la grabación de Windows* de la sección
   *Jugadores* lleva directo a ese ajuste).
+- **En Estricto casi no saco puntos:** la canción puede estar fuera de tu registro. Si cantas la nota
+  buena en otra octava, la pantalla lo avisa; elige canciones de cantantes con una voz parecida a la
+  tuya o juega en *Difícil*, donde da igual la octava.
 - **El metrónomo va muy rápido:** no debería: suena al ritmo real aunque el BPM esté multiplicado para tener más resolución. Si no, revisa el BPM.
 
 ## Línea de comandos y depuración

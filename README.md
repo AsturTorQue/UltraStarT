@@ -16,7 +16,8 @@ it found, and save.
 Although its goal is creating and editing songs, **it is also a karaoke game in its own right**: up
 to 6 players, each with their own microphone and colour, sing at the same time and compete for the
 score. The **🎮 Game mode** button on the start screen lets you pick songs and players and just sing,
-without going through the editor.
+without going through the editor. And **🎓 Voice training** helps you get to know your voice and
+practise with exercises.
 
 > **About the AI:** it helps enormously with the creation work (isolating the voice, finding the
 > notes, the tempo and the lyrics), but **it is far from infallible**. Always test the song by
@@ -35,7 +36,9 @@ without going through the editor.
 | ![Lyrics on a dark band in gold](docs/en/sing2.png) | ![Singing screen look](docs/en/look.png) |
 | **Shared notes**, lyrics on a dark band in gold, and the 🔥 streak | **Screen look**, to your taste |
 | ![User manual with search](docs/en/manual.png) | ![Separate instruments](docs/en/stems.png) |
-| **User manual** with search and recommended ways to work | **Separate instruments:** voice, drums, bass, guitar… into separate files |
+| **User manual** with search, how UltraStar works and recommended ways to work | **Separate instruments:** voice, drums, bass, guitar… into separate files |
+| ![Voice training: the test](docs/en/voice.png) | ![Voice training: an exercise](docs/en/train.png) |
+| **Voice training:** your range, breath, steadiness and tuning | **Exercises** scored note by note |
 
 *The songs in the screenshots are made up and their covers generated for the example; the editor
 shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
@@ -123,11 +126,16 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   you remove is remembered and comes back with one click.
 - **Shared notes or one lane per player**, like UltraStar: in duets each player sees their singer's
   notes.
-- **Four difficulty levels:** Easy, Normal and Hard decide how much is forgiven (the closer you sing
-  to the note, the more points), and in **Sandbox** the pitch doesn't matter and only singing in time
-  counts. Up to 10000 points per song, golden notes count double and rap notes score by rhythm.
-- **Start just before the singing** (skipping the intro) **or from the very beginning**, and the note
-  beeps as a guide if you want them.
+- **Five difficulty levels:** Easy, Normal and Hard decide how much is forgiven (the closer you sing
+  to the note, the more points), in any octave. Up to 10000 points per song, golden notes count
+  double and rap notes score by rhythm.
+  - **Strict:** like Hard, but also in the same octave as the song's voice. The program works it out by
+    listening to the song, even if the `.txt` is written in another one, and tells you on screen when
+    to go up or down an octave.
+  - **Sandbox:** the pitch doesn't matter and only singing in time counts; great for kids (no records
+    or medals).
+- **Start from the very beginning or just before the singing** (skipping the intro, with a few seconds
+  to get ready), and the note beeps as a guide if you want them.
 - **⚡ Short songs:** just the chorus of each song (its medley or about 40 seconds), for quick rounds.
 - **🔥 Duel:** two players face to face, each on their own lane, with a live scoreboard that leans
   towards whoever is winning.
@@ -153,7 +161,8 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - **Screen look to your taste:** how dark the video is, more or less transparent notes, lyrics size
   (up to 250 %) and position, shadow, outline or dark band behind them, colour of the sung part,
   lyric effects (grow, bounce, glow, lines fading in, the sung line sliding in, capitals), dim notes
-  that light up as you sing them and the size of the scores. Also used by the editor's preview.
+  that light up as you sing them and the size of the scores. Kiosk mode has its own lyrics size.
+  Also used by the editor's preview.
 - **Kiosk mode** in full screen: the songs in a grid with their covers; stopping on one plays its
   piece and shows its video, with a details card (year, language, length, BPM, notes, range,
   speed, times sung and record…). Works with keyboard, mouse or **a game controller** (Xbox,
@@ -178,7 +187,7 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   - **Screen saver:** when nobody touches anything, it shows songs full screen with their cover,
     video and music.
 
-### Voice training
+### Voice training (Tools → 🎓 Voice training)
 - **Voice test** in four steps: which notes you reach, your approximate voice type, how long your
   breath lasts, and how steady and in tune you sing.
 - **Scored exercises** adapted to your voice: breath control, long note, five notes, arpeggio, scale,
@@ -197,7 +206,8 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - **YouTube download** with yt-dlp (video and audio separately, with browser cookies and PO Token
   when YouTube asks), converted with **ffmpeg** (audio MP3/AAC/Opus, video H.264/HEVC/VP9/AV1,
   MP4/MKV/WebM).
-- **Library browser** with filters (genre, language, year, edition, missing files…), batch edit of
+- **Recent projects** on the start screen and a **library browser** with search, sorting (artist, title,
+  last added…) and filters (genre, language, year, edition, missing files…), batch edit of
   tags, batch check-and-fix of many songs, delete to the trash, and a printable **PDF songbook**.
 - Reads old `.txt` files in any encoding (UTF-8, UTF-16, Windows-1252, broken accents) and saves in UTF-8.
 - **Copy the finished song straight into UltraStar's songs folder.**
@@ -239,12 +249,13 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - **✖ Close the song** (or the ✖ next to its name at the top): takes it out of the editor without
   deleting its files, asking first if there are unsaved changes. If you go to the start screen,
   **click the song's name** at the top to go back to the editor.
-- **Tools open in separate windows** that you can move outside the main one and make as big as you
+- **Tools open in separate windows**, with their sections in a column, that you can move outside the main one and make as big as you
   like (can be turned off in Preferences). In small windows the bars wrap onto several rows instead
   of being cut off, and Game mode scrolls.
 - **👤 Export or import the profile** (`.ustperfil`): your settings, Game mode statistics,
-  spell-checker words, verses and recent projects in a single file, as a backup or to move them to
-  another computer. Before importing it keeps a copy of the profile you had.
+  voice progress, spell-checker words, verses and recent projects in a single file, as a backup or to move them to
+  another computer. Before importing it keeps a copy of the profile you had. You can also
+  **restore the default settings** there.
 - **Preferences** window (`Ctrl+,`): language, theme, **interface size**, map lyrics size,
   Simple/Advanced mode, follow playback, **note names** (automatic, Do-Re-Mi, C-D-E or German) and more.
 - **Audio and video converter** (Tools menu): ready-made formats or custom ones (MP4, MKV, WebM,
@@ -255,9 +266,11 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - Microphones: each player can use **one side of a stereo input**, so the two microphones of a
   SingStar-style USB adapter work as two players; test all of them at once with a live meter each.
   If the input arrives in mono (both sides the same) it warns you and explains how to change it; on
-  Windows, with a button that opens its recording settings.
+  Windows, with a button that opens its recording settings. It also warns you if one of the sides
+  receives nothing.
 - Six colour themes: dark, light, neon, ocean, sunset and high contrast.
-- Built-in user manual (F1) with a chapter on **recommended ways to work** (creating a song, fixing a
+- Built-in user manual (F1) with a chapter explaining **how UltraStar and the `.txt` files work**,
+  another on **recommended ways to work** (creating a song, fixing a
   `.txt`, switching the audio to another version…), help with every shortcut and a short guided tour
   the first time, plus a glossary **for the curious** explaining what ffmpeg, yt-dlp, the CPU and
   GPU, local AI models, etc. are.
@@ -331,7 +344,11 @@ On Linux, sound plays through PipeWire, PulseAudio or ALSA (`pw-cat`, `pacat`, `
 - **I can't see the options at the bottom or a window doesn't fit:** the tools are separate windows
   that can be enlarged; in *Preferences* you can also lower the *interface size*.
 - **Two microphones on one adapter and both players hear the same:** the input arrives in mono. Set
-  it to stereo in the system (on Windows, the *Open Windows recording settings* button in the *Players* box goes straight to that setting).
+  it to stereo in the system (on Windows, the *Open Windows recording settings* button in the *Players* section goes
+  straight to that setting).
+- **I hardly get any points on Strict:** the song may be out of your range. If you sing the right note in
+  another octave, the screen tells you; choose songs by singers with a voice like yours, or play on
+  *Hard*, where any octave counts.
 - **The metronome is very fast:** it shouldn't: it clicks at the real tempo even when the BPM is multiplied for more resolution. If it does, check the BPM.
 
 ## Command line and debugging

@@ -898,9 +898,29 @@ impl App {
                     let Some(n) = near else { continue };
                     let dm = self.sung_at(m, n) - 60.0;
                     let ok = self.sung_ok(m, n);
-                    p.circle_filled(Pos2::new(x(bt), y(dm)), 3.0, self.sung_color(k, ok));
+                    // (in «Estricto» an octave away: at the edge, not over the lyrics)
+                    let py = if self.strict() { y(dm).clamp(lane.min.y, lane.max.y) } else { y(dm) };
+                    p.circle_filled(Pos2::new(x(bt), py), 3.0, self.sung_color(k, ok));
                 }
             }
+        }
+        // «Estricto»: the right note in the wrong octave, said beside what is being sung
+        for (row, &k) in who.iter().enumerate() {
+            let Some(o) = self.octave_off(k, self.song.beat_to_sec(beat)).filter(|_| (b0..=b1).contains(&beat)) else { continue };
+            let what = if o < 0 { t("⬆ Una octava más arriba") } else { t("⬇ Una octava más abajo") };
+            let txt = if who.len() > 1 { format!("{}: {what}", self.singers[k].name) } else { what.to_string() };
+            let font = FontId::proportional((lane.height() * 0.16).clamp(16.0, 30.0));
+            let g = p.layout_no_wrap(txt, font, Color32::from_rgb(255, 190, 90));
+            // towards where the voice has to go
+            let step = (g.size().y + 6.0) * row as f32;
+            let top = if o < 0 { lane.min.y + step } else { lane.max.y - g.size().y - step };
+            // after the line, or before it near the end: the scores are on the right
+            let limit = lane.min.x + lane.width() * 0.78;
+            let after = x(beat) + 16.0;
+            let left = if after + g.size().x <= limit { after } else { (x(beat) - 16.0).min(limit) - g.size().x };
+            let at = Pos2::new(left.max(lane.min.x), top);
+            p.rect_filled(Rect::from_min_size(at, g.size()).expand2(Vec2::new(8.0, 3.0)), 6.0, Color32::from_black_alpha(190));
+            p.galley(at, g, Color32::WHITE);
         }
         // effects: everything comes from what the microphones recorded and the clock, so they
         // stay right after a pause or a jump

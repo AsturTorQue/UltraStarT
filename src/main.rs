@@ -23,6 +23,7 @@ mod spell;
 mod pdf;
 mod net;
 mod video;
+mod octave;
 mod voice;
 mod pad;
 mod debug;

@@ -419,6 +419,7 @@ impl App {
                 }
                 if let Some(midi) = r.midi {
                     s.sing.push((t, midi));
+                    crate::octave::undo_jump(&mut s.sing);
                 }
             }
         }
@@ -430,6 +431,7 @@ impl App {
                 }
             }
             s.sing.push((t, midi));
+            crate::octave::undo_jump(&mut s.sing);
         }
     }
 
@@ -440,6 +442,57 @@ impl App {
             d - 12.0
         } else {
             d
+        }
+    }
+
+    /// The «Estricto» difficulty: the octave counts too.
+    pub(super) fn strict(&self) -> bool {
+        self.in_game() && self.game.difficulty == game::Difficulty::Strict
+    }
+
+    /// Where note `n` really is (MIDI): in the game, in the octave of the song's voice.
+    pub(super) fn note_midi(&self, n: &song::Note) -> i32 {
+        n.pitch + 60 + if self.in_game() { 12 * self.game.octave } else { 0 }
+    }
+
+    /// Distance in semitones from note `n` to a sung pitch: whatever the octave, except in «Estricto».
+    pub(super) fn off_by(&self, sung: f32, n: &song::Note) -> f32 {
+        if self.strict() {
+            sung - self.note_midi(n) as f32
+        } else {
+            Self::sung_diff(sung, self.note_midi(n))
+        }
+    }
+
+    /// In «Estricto»: octaves too high (positive) or too low player `k` is singing at `pos` seconds,
+    /// when the note itself is right (within 1.5 semitones).
+    pub(super) fn octave_off(&self, k: usize, pos: f64) -> Option<i32> {
+        if !self.strict() {
+            return None;
+        }
+        let sing = &self.singers.get(k)?.sing;
+        let heard = &sing[sing.partition_point(|x| x.0 < pos - 0.4)..sing.partition_point(|x| x.0 <= pos)];
+        let (mut up, mut down) = (0, 0);
+        for &(t, m) in heard {
+            let b = self.song.sec_to_beat(t);
+            let Some(n) = self.song.notes.iter().find(|n| (n.start as f64) <= b && b < n.end() as f64 && self.sings_note(k, n)) else { continue };
+            if self.by_rhythm(n) || n.kind == NoteKind::Freestyle || Self::sung_diff(m, self.note_midi(n)).abs() > 1.5 {
+                continue;
+            }
+            match (self.off_by(m, n) / 12.0).round() as i32 {
+                0 => {}
+                o if o > 0 => up += 1,
+                _ => down += 1,
+            }
+        }
+        // most of what was heard, not a moment
+        let need = (heard.len() / 2).max(8);
+        if up >= need {
+            Some(1)
+        } else if down >= need {
+            Some(-1)
+        } else {
+            None
         }
     }
 
@@ -456,15 +509,16 @@ impl App {
 
     /// Is this sung pitch right for note `n`?
     pub(super) fn sung_ok(&self, sung: f32, n: &song::Note) -> bool {
-        self.by_rhythm(n) || Self::sung_diff(sung, n.pitch + 60).abs() <= self.sing_tol()
+        self.by_rhythm(n) || self.off_by(sung, n).abs() <= self.sing_tol()
     }
 
-    /// Where to draw (MIDI) a sung pitch over note `n`: on the note itself when it goes by rhythm.
+    /// Where to draw (MIDI, as the notes are written) a sung pitch over note `n`: on the note
+    /// itself when it goes by rhythm.
     pub(super) fn sung_at(&self, sung: f32, n: &song::Note) -> f32 {
         if self.by_rhythm(n) {
             (n.pitch + 60) as f32
         } else {
-            Self::sung_display(sung, n.pitch + 60)
+            (n.pitch + 60) as f32 + self.off_by(sung, n)
         }
     }
 
@@ -508,7 +562,7 @@ impl App {
         if self.in_game() {
             // game mode: closer to the note gives more, and some of the note may be missed
             let (tol, need) = self.game.difficulty.rules();
-            let got: f32 = sing[a..b].iter().map(|x| game::reading_credit(Self::sung_diff(x.1, n.pitch + 60), tol)).sum();
+            let got: f32 = sing[a..b].iter().map(|x| game::reading_credit(self.off_by(x.1, n), tol)).sum();
             return Some((got as f64 / (expected * need as f64)).min(1.0) as f32);
         }
         let ok = sing[a..b].iter().filter(|x| Self::sung_diff(x.1, n.pitch + 60).abs() <= self.sing_tolerance).count();
@@ -1267,6 +1321,7 @@ mod tests {
         // the saved number of each difficulty never changes
         assert!(game::Difficulty::from_index(1) == game::Difficulty::Normal);
         assert!(game::Difficulty::from_index(3) == game::Difficulty::Sandbox);
+        assert!(game::Difficulty::from_index(4) == game::Difficulty::Strict);
         assert!(game::Difficulty::SHOWN.iter().all(|d| game::Difficulty::from_index(d.index()) == *d));
     }
 }
