@@ -134,7 +134,7 @@ impl App {
                 let card_w = ((ui.available_width() - 3.0 * 32.0 - 2.0 * 12.0) / 3.0).clamp(220.0, 420.0);
                 ui.horizontal_top(|ui| {
                     // --- from a file
-                    let r = self.card(ui, card_w, "+", t("Nuevo desde un archivo"), t("Elige un MP3, OGG, WAV, FLAC, M4A o un vídeo de tu equipo."), |app, ui| {
+                    let r = self.card(ui, card_w, "+", t("Nuevo desde un archivo"), t("Elige un MP3, OGG, OPUS, WAV, FLAC, M4A o un vídeo de tu equipo."), |app, ui| {
                         if ui.add_enabled(!busy, egui::Button::new(RichText::new(t("Elegir archivo…")).strong()).fill(app.th.accent.linear_multiply(0.5))).clicked() {
                             app.new_project_from_file();
                         }
@@ -159,7 +159,7 @@ impl App {
                             egui::CollapsingHeader::new(RichText::new(format!("{}{warn}", tf("Formatos: {}", &[what.join(" · ")]))).small())
                                 .id_salt("yt_formats")
                                 .default_open(false)
-                                .show(ui, |ui| app.media_formats(ui, busy));
+                                .show(ui, |ui| app.media_formats(ui));
                             app.yt_advanced(ui, busy);
                         }
                         if app.has_ytdlp {
@@ -169,8 +169,8 @@ impl App {
                             }
                         } else {
                             ui.label(RichText::new(t("Necesita el programa yt-dlp (unos 35 MB).")).color(crate::theme::warn()));
-                            if ui.add_enabled(!busy, egui::Button::new(t("Instalar yt-dlp"))).clicked() {
-                                app.start_install_ytdlp();
+                            if ui.add_enabled(!app.installing("yt-dlp"), egui::Button::new(t("Instalar yt-dlp"))).clicked() {
+                                app.start_install_extra("yt-dlp");
                             }
                         }
                     });
@@ -218,60 +218,137 @@ impl App {
 
                 // --- recent projects
                 if !self.recents.is_empty() {
-                    ui.label(RichText::new(t("Proyectos recientes")).size(20.0).strong());
-                    ui.add_space(4.0);
-                    let mut open = None;
-                    let mut remove = None;
-                    let recents = self.recents.clone();
-                    self.panel(ui, |app, ui| for p in recents {
-                        let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                        ui.horizontal(|ui| {
-                            if ui.add_enabled(!busy, egui::Button::new("✖").small()).on_hover_text(t("Quitar de la lista o borrar…")).clicked() {
-                                remove = Some(p.clone());
-                            }
-                            if ui.add_enabled(!busy, egui::Button::new(RichText::new(format!("🎵 {name}")).size(15.0)).frame(false)).clicked() {
-                                open = Some(p.clone());
-                            }
-                            ui.label(RichText::new(p.parent().map(|d| d.display().to_string()).unwrap_or_default()).small().color(app.th.dim));
-                        });
-                    });
-                    if let Some(p) = open {
-                        self.open_txt_path(p);
-                    }
-                    if let Some(p) = remove {
-                        self.libview.ask_remove = Some(library::RemoveAsk { txts: vec![p], from_library: false });
-                    }
-                    ui.add_space(18.0);
+                    self.recents_ui(ui, busy);
+                    ui.add_space(20.0);
                 }
 
                 // --- library
-                let lib = ui.horizontal(|ui| {
-                    ui.label(RichText::new(t("Biblioteca de canciones")).size(20.0).strong());
-                    ui.label(RichText::new(self.library.display().to_string()).color(self.th.dim));
-                    ui.add_space(8.0);
-                    if ui.button(t("Cambiar carpeta…")).on_hover_text(t("Puedes elegir tu carpeta de canciones de UltraStar para editar las que ya tienes")).clicked() {
-                        if let Some(d) = rfd::FileDialog::new().set_directory(&self.library).pick_folder() {
-                            self.library = d;
-                            self.library_list = None;
-                            self.save_config();
-                        }
-                    }
-                    if ui.button(t("↻ Actualizar")).clicked() {
-                        self.library_list = None;
-                    }
-                    if ui.button(t("Abrir carpeta")).clicked() {
-                        let _ = std::fs::create_dir_all(&self.library);
-                        tools::open_folder(&self.library);
-                    }
-                });
-                self.anchor("home_library", lib.response.rect);
                 if self.library_list.is_none() {
                     self.library_list = Some(crate::project::scan_library(&self.library));
                 }
+                let lib = ui.horizontal(|ui| self.library_header(ui));
+                self.anchor("home_library", lib.response.rect);
                 ui.add_space(4.0);
                 self.panel(ui, |app, ui| app.library_browser(ui, busy));
             });
         });
+    }
+
+    /// «Proyectos recientes»: one tile per project, in two rows at most until they are all asked for.
+    fn recents_ui(&mut self, ui: &mut egui::Ui, busy: bool) {
+        const GAP: f32 = 10.0;
+        let recents = self.recents.clone();
+        let full = ui.available_width();
+        let cols = (((full + GAP) / (250.0 + GAP)) as usize).clamp(1, 4);
+        let fit = cols * 2;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(t("Proyectos recientes")).size(20.0).strong());
+            if recents.len() > fit {
+                let label = if self.libview.all_recents { t("Ver menos").to_string() } else { tf("Ver todos ({})", &[recents.len().to_string()]) };
+                if ui.add(egui::Button::new(RichText::new(label).color(self.th.accent)).frame(false)).clicked() {
+                    self.libview.all_recents = !self.libview.all_recents;
+                }
+            }
+        });
+        ui.add_space(4.0);
+        let n = if self.libview.all_recents { recents.len() } else { recents.len().min(fit) };
+        let size = Vec2::new(((full - GAP * (cols - 1) as f32) / cols as f32).floor(), 50.0);
+        let (mut open, mut remove) = (None, None);
+        for row in recents[..n].chunks(cols) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = GAP;
+                for p in row {
+                    let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+                    let over = ui.rect_contains_pointer(r);
+                    let fill = if over && !busy { self.th.accent.linear_multiply(0.18) } else { self.th.panel };
+                    let edge = if resp.has_focus() || (over && !busy) { self.th.accent } else { self.th.grid[1] };
+                    ui.painter().rect(r, 10.0, fill, egui::Stroke::new(1.0_f32, edge), egui::StrokeKind::Inside);
+                    let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                    let (artist, title) = name.split_once(" - ").unwrap_or(("", &name));
+                    let w = size.x - 24.0 - if over { 24.0 } else { 0.0 };
+                    let line = |txt: RichText| egui::WidgetText::from(txt).into_galley(ui, Some(egui::TextWrapMode::Truncate), w, egui::TextStyle::Body);
+                    let big = line(RichText::new(title.trim()).size(15.0).strong().color(self.th.text));
+                    if artist.trim().is_empty() {
+                        ui.painter().galley(egui::pos2(r.min.x + 12.0, r.center().y - big.size().y / 2.0), big, self.th.text);
+                    } else {
+                        let small = line(RichText::new(artist.trim()).size(12.5).color(self.th.dim));
+                        ui.painter().galley(r.min + Vec2::new(12.0, 6.0), big, self.th.text);
+                        ui.painter().galley(r.min + Vec2::new(12.0, 28.0), small, self.th.dim);
+                    }
+                    // the ✖ only shows on the one being pointed at
+                    if over && !busy {
+                        let x = egui::Rect::from_center_size(egui::pos2(r.max.x - 18.0, r.center().y), Vec2::splat(22.0));
+                        if ui.put(x, egui::Button::new("✖").small().frame(false)).on_hover_text(t("Quitar de la lista o borrar…")).clicked() {
+                            remove = Some(p.clone());
+                        }
+                    }
+                    let tip = p.parent().map(|d| d.display().to_string()).unwrap_or_default();
+                    if resp.on_hover_text(tip).clicked() && !busy && remove.is_none() {
+                        open = Some(p.clone());
+                    }
+                }
+            });
+            ui.add_space(GAP - ui.spacing().item_spacing.y);
+        }
+        if let Some(p) = remove {
+            self.libview.ask_remove = Some(library::RemoveAsk { txts: vec![p], from_library: false });
+        } else if let Some(p) = open {
+            self.open_txt_path(p);
+        }
+    }
+
+    /// The library's title, how many songs there are and, in a menu, what is seldom used.
+    fn library_header(&mut self, ui: &mut egui::Ui) {
+        let hidden_here = self.library_list.as_ref().map(|l| l.iter().filter(|e| self.libview.hidden.contains(&e.txt)).count()).unwrap_or(0);
+        let n = self.library_list.as_ref().map(Vec::len).unwrap_or(0) - hidden_here;
+        ui.label(RichText::new(t("Biblioteca de canciones")).size(20.0).strong());
+        ui.label(RichText::new(tf("{} canciones", &[n.to_string()])).color(self.th.dim)).on_hover_text(self.library.display().to_string());
+        ui.add_space(6.0);
+        ui.menu_button(t("⋯ Opciones"), |ui| {
+            win::roomy_menu(ui);
+            ui.label(RichText::new(self.library.display().to_string()).small().color(self.th.dim));
+            ui.separator();
+            if ui.button(t("Cambiar carpeta…")).on_hover_text(t("Puedes elegir tu carpeta de canciones de UltraStar para editar las que ya tienes")).clicked() {
+                ui.close_menu();
+                self.change_library();
+            }
+            if ui.button(t("Abrir carpeta")).clicked() {
+                ui.close_menu();
+                let _ = std::fs::create_dir_all(&self.library);
+                tools::open_folder(&self.library);
+            }
+            if ui.button(t("↻ Actualizar")).clicked() {
+                ui.close_menu();
+                self.library_list = None;
+            }
+            ui.separator();
+            if ui
+                .add_enabled(n > 0, egui::Button::new(t("📄 Cancionero PDF…")))
+                .on_hover_text(t("Guarda la lista de canciones que se ven (con los filtros) en un PDF para imprimir o compartir"))
+                .clicked()
+            {
+                ui.close_menu();
+                self.export_songbook();
+            }
+            if hidden_here > 0
+                && ui
+                    .button(tf("Volver a mostrar las {} quitadas", &[hidden_here.to_string()]))
+                    .on_hover_text(t("Las canciones quitadas de la lista siguen en su carpeta; esto las vuelve a mostrar"))
+                    .clicked()
+            {
+                ui.close_menu();
+                self.libview.hidden.clear();
+                self.save_config();
+            }
+        });
+    }
+
+    pub(super) fn change_library(&mut self) {
+        if let Some(d) = rfd::FileDialog::new().set_directory(&self.library).pick_folder() {
+            self.library = d;
+            self.library_list = None;
+            self.save_config();
+        }
     }
 
     /// Choice of video/audio formats for downloads (converted with ffmpeg).
@@ -352,7 +429,7 @@ impl App {
         }
     }
 
-    fn media_formats(&mut self, ui: &mut egui::Ui, busy: bool) {
+    fn media_formats(&mut self, ui: &mut egui::Ui) {
         let before = (self.media.vcodec, self.media.container, self.media.acodec, self.media.max_height, self.media.abitrate, self.media.vbitrate);
         egui::Grid::new("media_formats").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
             ui.label(t("Formato de vídeo"));
@@ -439,13 +516,13 @@ impl App {
         }
         if !self.has_ffmpeg {
             ui.label(RichText::new(t("Para convertir a estos formatos hace falta ffmpeg (unos 80 MB).")).color(crate::theme::warn()));
-            if ui.add_enabled(!busy, egui::Button::new(t("Instalar ffmpeg"))).clicked() {
-                self.start_install_ffmpeg();
+            if ui.add_enabled(!self.installing("ffmpeg"), egui::Button::new(t("Instalar ffmpeg"))).clicked() {
+                self.start_install_extra("ffmpeg");
             }
         } else if self.yt_video && self.ff_missing.contains(&self.media.vcodec) {
             ui.label(RichText::new(tf("Tu ffmpeg no puede crear vídeo {}. Pulsa «Instalar ffmpeg completo».", &[self.media.vcodec.label().to_string()])).color(crate::theme::warn()));
-            if ui.add_enabled(!busy, egui::Button::new(t("Instalar ffmpeg completo"))).clicked() {
-                self.start_install_ffmpeg();
+            if ui.add_enabled(!self.installing("ffmpeg"), egui::Button::new(t("Instalar ffmpeg completo"))).clicked() {
+                self.start_install_extra("ffmpeg");
             }
         }
         if self.yt_video && self.media.container == tools::Container::Webm && !matches!(self.media.vcodec, tools::VCodec::Vp9 | tools::VCodec::Av1 | tools::VCodec::Original) {

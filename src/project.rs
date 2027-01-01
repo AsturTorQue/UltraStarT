@@ -91,6 +91,8 @@ pub struct SongEntry {
     pub background: String,
     /// it says where its medley (the chorus) is
     pub medley: bool,
+    /// when its .txt arrived in the folder (seconds since 1970)
+    pub added: u64,
 }
 
 /// Read just enough of a .txt to list it.
@@ -173,7 +175,15 @@ pub fn read_entry(txt: &Path) -> Option<SongEntry> {
         cover,
         background,
         medley,
+        added: std::fs::metadata(txt).map(|m| added_at(&m)).unwrap_or(0),
     })
+}
+
+/// When a file was put where it is: its creation date (saving changes in it keeps it), or the
+/// date of its last change on disks that don't know the other.
+fn added_at(m: &std::fs::Metadata) -> u64 {
+    let secs = |t: std::io::Result<std::time::SystemTime>| t.ok()?.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs()).filter(|s| *s > 0);
+    secs(m.created()).or_else(|| secs(m.modified())).unwrap_or(0)
 }
 
 /// All UltraStar songs below `root` (a few levels deep, like a song library).
@@ -224,7 +234,9 @@ pub fn read_entry_cached(txt: &Path) -> Option<SongEntry> {
     if let Ok(c) = cache().lock() {
         if let Some(k) = c.0.get(txt) {
             if k.txt_m == txt_m && k.txt_len == txt_len && k.dir_m == dir_m {
-                return k.entry.clone();
+                // (the date isn't kept on disk: a song moved in place of another has its own)
+                let added = std::fs::metadata(txt).map(|m| added_at(&m)).unwrap_or(0);
+                return k.entry.clone().map(|e| SongEntry { added, ..e });
             }
         }
     }
@@ -269,6 +281,7 @@ fn load_cache() -> Cache {
             cover: st(e, "cover"),
             background: st(e, "background"),
             medley: b(e, "medley"),
+            added: 0,
         });
         let n = |k: &str| s[k].as_u64().unwrap_or(0);
         out.insert(txt, Cached { txt_m: n("tm"), txt_len: n("tl"), dir_m: n("dm"), entry });
@@ -341,7 +354,9 @@ mod cache_tests {
         assert_eq!(e.title, "Uno");
         assert!(!e.has_audio);
         // the same, from what was kept
-        assert_eq!(read_entry_cached(&txt).unwrap().title, "Uno");
+        let again = read_entry_cached(&txt).unwrap();
+        assert_eq!(again.title, "Uno");
+        assert!(again.added > 0 && again.added == e.added);
         // the audio appears in the folder: read again
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(dir.join("a.mp3"), b"x").unwrap();

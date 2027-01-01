@@ -18,6 +18,17 @@ pub fn volume() -> f32 {
     f32::from_bits(VOLUME.load(VolOrdering::Relaxed))
 }
 
+/// `block` (interleaved, `ch` channels) as bytes for the system's player, at the volume of this
+/// moment: looked at every few milliseconds and changed little by little, so moving it is heard at
+/// once and doesn't click. `last` is the volume the block before ended with.
+#[cfg(target_os = "linux")]
+fn at_volume(piece: &[f32], ch: usize, last: &mut f32, now: f32) -> Vec<u8> {
+    let frames = (piece.len() / ch).max(1) as f32;
+    let from = *last;
+    *last = now;
+    piece.iter().enumerate().flat_map(|(i, v)| (v * (from + (now - from) * ((i / ch) as f32 + 1.0) / frames)).to_le_bytes()).collect()
+}
+
 pub struct Player {
     pub playing: bool,
     /// Where the audio was when it ran out by itself (the position goes back to 0 then);
@@ -89,11 +100,6 @@ impl Player {
     pub fn seek_paused(&mut self, pos: f64) {
         self.paused_pos = pos.max(0.0);
         self.ended_at = None;
-    }
-
-    /// Play `samples` (mono, `sr`) starting at `from` seconds; `samples` start at 0 s.
-    pub fn play(&mut self, samples: Vec<f32>, sr: u32, from: f64) {
-        self.play_buf(samples, sr, 1, from, 0.0);
     }
 
     /// Play interleaved `samples` with `ch` channels (1 or 2) from `from` seconds into the
@@ -223,20 +229,16 @@ impl Player {
                         }
                     }
                 });
-                let first_bytes: Vec<u8> = first.iter().flat_map(|v| (v * volume()).to_le_bytes()).collect();
                 let stop3 = stop.clone();
+                // (20 ms at a time: what is already written can't change its volume)
+                let piece = (sr as usize / 50).max(1) * ch as usize;
                 std::thread::spawn(move || {
-                    if stdin.write_all(&first_bytes).is_err() {
-                        return;
-                    }
-                    for block in rx {
-                        if stop3.load(Ordering::Relaxed) {
-                            return;
-                        }
-                        let vol = volume();
-                        let bytes: Vec<u8> = block.iter().flat_map(|v| (v * vol).to_le_bytes()).collect();
-                        if stdin.write_all(&bytes).is_err() {
-                            return;
+                    let mut vol = volume();
+                    for block in std::iter::once(first).chain(rx) {
+                        for p in block.chunks(piece) {
+                            if stop3.load(Ordering::Relaxed) || stdin.write_all(&at_volume(p, ch as usize, &mut vol, volume())).is_err() {
+                                return;
+                            }
                         }
                     }
                     // closing stdin lets the player finish what it has and quit
@@ -281,6 +283,21 @@ impl Player {
                 Err(e) => self.last_error = Some(e),
             }
         }
+    }
+
+    /// Play `samples` (mono) from their start, following the volume while they sound.
+    pub fn play_live(&mut self, samples: Vec<f32>, sr: u32) {
+        let block = (sr as usize / 4).max(1);
+        let mut at = 0;
+        // (on both sides: with more bytes per second, less sound waits in the system's queue)
+        let mut next = move || {
+            let end = (at + block).min(samples.len());
+            let out: Vec<f32> = samples[at..end].iter().flat_map(|v| [*v, *v]).collect();
+            at = end;
+            (!out.is_empty()).then_some(out)
+        };
+        let Some(first) = next() else { return self.stop() };
+        self.play_stream(first, sr, 2, 0.0, Box::new(next));
     }
 
     fn stop_keep_pos(&mut self) {
@@ -479,5 +496,24 @@ mod native {
         pub fn position(&self) -> f64 {
             self.state.lock().map(|s| s.pos / self.src_sr).unwrap_or(0.0)
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_volume_changes_while_it_sounds_and_without_jumps() {
+        let read = |b: Vec<u8>| -> Vec<f32> { b.as_chunks::<4>().0.iter().map(|x| f32::from_le_bytes(*x)).collect() };
+        let mut last = 1.0;
+        let ones = vec![1.0f32; 200];
+        // turned down to 20 %: it gets there by the end of the piece, little by little
+        let a = read(at_volume(&ones, 2, &mut last, 0.2));
+        assert!((a[199] - 0.2).abs() < 1e-5 && a[0] > 0.98 && a[0] == a[1]);
+        assert!(a.windows(2).all(|w| (w[0] - w[1]).abs() < 0.01));
+        // and the next piece stays there
+        let b = read(at_volume(&ones, 2, &mut last, 0.2));
+        assert!(b.iter().all(|v| (v - 0.2).abs() < 1e-5));
     }
 }

@@ -114,14 +114,18 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - **Pick the songs** from your library, from the UltraStar songs folder on your computer (found
   automatically) or any folder, or add loose `.txt` files. Works with lists of thousands of songs,
   with search, «3 at random», shuffle and reordering.
+- **One song or a whole list:** click a song and sing just that one, or queue several with «+» and
+  sing them in a row.
 - **Listen to 30 seconds** of each song before choosing it: its `#PREVIEWSTART`, its medley (usually
   the chorus) or, if it has neither, a piece after the first third.
-- **1 to 6 players**, each with their own name, microphone and colour. In duets each one picks which
-  singer they do.
+- **1 to 6 players**, each with their own name, microphone and colour, all together under the number
+  of players (new ones get a free microphone). In duets each one picks which singer they do. Whoever
+  you remove is remembered and comes back with one click.
 - **Shared notes or one lane per player**, like UltraStar: in duets each player sees their singer's
   notes.
-- **Three difficulty levels** (Easy, Normal, Hard) that decide how much is forgiven; the closer you
-  sing to the note, the more points. Up to 10000 points per song, golden notes count double.
+- **Four difficulty levels:** Easy, Normal and Hard decide how much is forgiven (the closer you sing
+  to the note, the more points), and in **Sandbox** the pitch doesn't matter and only singing in time
+  counts. Up to 10000 points per song, golden notes count double and rap notes score by rhythm.
 - **Start just before the singing** (skipping the intro) **or from the very beginning**, and the note
   beeps as a guide if you want them.
 - **⚡ Short songs:** just the chorus of each song (its medley or about 40 seconds), for quick rounds.
@@ -154,14 +158,17 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   piece and shows its video, with a details card (year, language, length, BPM, notes, range,
   speed, times sung and record…). Works with keyboard, mouse or **a game controller** (Xbox,
   PlayStation or generic), and every option is in its menus:
-  - **Order and group** by artist, title, year (by decade), genre, language, edition, most sung or
-    recent, and show **only duets**, **only songs with video** or **only favourites** (★).
+  - **Order and group** by artist, title, year (by decade), genre, language, edition, most sung,
+    sung recently or **last added**, and show **only duets**, **only songs with video** or **only favourites** (★).
+  - **🔲 A grid to your taste:** how many covers per row (also with − and + or Ctrl + wheel), the
+    spacing, what is shown on them, and the song's panel normal, narrow or hidden.
   - **Request queue:** everyone writes their name when adding their song and the screen calls
     «Your turn, Marta!».
   - High-contrast menus fully usable with the controller, including the players' **names and
     microphones**.
   - **▶ Sing now** or **🎵 Just listen** to a single song without adding it to the list.
-  - **Volume** always at hand, and leave with Esc (it asks first).
+  - **Volume** always at hand, which also changes the preview while it plays, and leave with Esc (it
+    asks first).
   - **🎲 Surprise me:** picks a song at random with a spinning wheel of covers.
   - **🏆 Records:** the most sung songs and each one's best score (who, when and on which
     difficulty).
@@ -170,6 +177,14 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
     each team sings each round, for many players and few microphones.
   - **Screen saver:** when nobody touches anything, it shows songs full screen with their cover,
     video and music.
+
+### Voice training
+- **Voice test** in four steps: which notes you reach, your approximate voice type, how long your
+  breath lasts, and how steady and in tune you sing.
+- **Scored exercises** adapted to your voice: breath control, long note, five notes, arpeggio, scale,
+  leaps, agility and repeating by ear; one by one or in a session of about 5 minutes.
+- **Songs for your voice:** your library sorted by how well each one suits you.
+- **Tuner and piano**, your **progress** for each player and **tips** to look after your voice.
 
 ### Checks before saving
 - Finds overlapping notes, empty syllables, phrases too fast to sing, bad spacing, pauses inside
@@ -278,6 +293,11 @@ you want (each step only offers the installed ones):
 | | **WhisperX** | 2–3 GB, in its own folder |
 | Dependencies | **ffmpeg** (convert audio and video) and **yt-dlp** (YouTube) | about 80 MB and 35 MB |
 
+They download in the background, one after another: you can queue several and keep working, and also
+download the AI models ahead of time. Next to each model you see roughly how much memory it needs
+(VRAM on the graphics card, RAM on the processor) and whether it fits in your computer: from 1 GB for
+the smallest to about 10 GB for Whisper large-v3.
+
 You don't need Python: if it can't find it, the app downloads **uv**, which brings its own Python.
 
 **Graphics card:** the app detects yours (NVIDIA, AMD, Intel or Apple) and installs the PyTorch that
@@ -304,15 +324,14 @@ On Linux, sound plays through PipeWire, PulseAudio or ALSA (`pw-cat`, `pacat`, `
 - **All notes are shifted in time:** check the GAP, or the BPM if they drift apart little by little.
 - **Tempo is double or half:** use *Tap the beat* or set a fixed tempo and analyse again.
 - **Notes an octave too high or low:** select them and use *+1 octave* / *−1 octave*.
-- **YouTube doesn't download:** in *Tools → Local AI tools and dependencies* press *Update yt-dlp*. The same window updates ffmpeg and every AI.
+- **YouTube doesn't download:** in *Tools → Local AI tools and dependencies* go to *Dependencies* and press *Update* on yt-dlp. The same window updates ffmpeg and every AI.
 - **Whisper's words land in the wrong place:** in step 3 press *Fit the words to the voice*.
 - **I switched the audio to another version and the notes don't match:** in *Replace the audio* press
   *Fit the notes to the voice* and go through the *Final check*; adjust the video with *Video delay*.
 - **I can't see the options at the bottom or a window doesn't fit:** the tools are separate windows
   that can be enlarged; in *Preferences* you can also lower the *interface size*.
 - **Two microphones on one adapter and both players hear the same:** the input arrives in mono. Set
-  it to stereo in the system (on Windows, the *Open Windows recording settings* button in *Names and
-  microphones* goes straight to that setting).
+  it to stereo in the system (on Windows, the *Open Windows recording settings* button in the *Players* box goes straight to that setting).
 - **The metronome is very fast:** it shouldn't: it clicks at the real tempo even when the BPM is multiplied for more resolution. If it does, check the BPM.
 
 ## Command line and debugging

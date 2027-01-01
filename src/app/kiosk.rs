@@ -25,14 +25,15 @@ pub(super) enum KMenu {
     Rules,
     Look,
     Order,
+    Grid,
     Records,
     Party,
 }
 
 /// The menus in the order of the top bar.
-const MENUS: [KMenu; 8] = [KMenu::Songs, KMenu::List, KMenu::Players, KMenu::Rules, KMenu::Look, KMenu::Order, KMenu::Records, KMenu::Party];
+const MENUS: [KMenu; 9] = [KMenu::Songs, KMenu::List, KMenu::Players, KMenu::Rules, KMenu::Look, KMenu::Order, KMenu::Grid, KMenu::Records, KMenu::Party];
 /// Place in the top bar of «Sorpréndeme» and «Salir» (after the menus).
-const BAR_SURPRISE: usize = 8;
+const BAR_SURPRISE: usize = 9;
 
 /// How the grid is ordered (and grouped).
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
@@ -45,13 +46,24 @@ pub(super) enum KSort {
     Language,
     Edition,
     MostSung,
+    /// the last ones sung
     Recent,
+    /// the last ones added to the folder
+    Added,
 }
 
 impl KSort {
-    const ALL: [KSort; 8] = [KSort::Artist, KSort::Title, KSort::Year, KSort::Genre, KSort::Language, KSort::Edition, KSort::MostSung, KSort::Recent];
+    /// In the order they are saved (new ones go at the end).
+    const ALL: [KSort; 9] = [KSort::Artist, KSort::Title, KSort::Year, KSort::Genre, KSort::Language, KSort::Edition, KSort::MostSung, KSort::Recent, KSort::Added];
+    /// In the order they are shown.
+    pub const SHOWN: [KSort; 9] = [KSort::Artist, KSort::Title, KSort::Added, KSort::Year, KSort::Genre, KSort::Language, KSort::Edition, KSort::MostSung, KSort::Recent];
 
-    fn label(self) -> &'static str {
+    /// The one saved in the settings with this name.
+    pub fn from_config(c: &crate::config::Config, key: &str) -> KSort {
+        *KSort::ALL.get(c.get_f32(key, 0.0) as usize).unwrap_or(&KSort::Artist)
+    }
+
+    pub fn label(self) -> &'static str {
         match self {
             KSort::Artist => t("Artista"),
             KSort::Title => t("Título"),
@@ -60,11 +72,12 @@ impl KSort {
             KSort::Language => t("Idioma"),
             KSort::Edition => t("Edición"),
             KSort::MostSung => t("Más cantadas"),
-            KSort::Recent => t("Recientes"),
+            KSort::Recent => t("Cantadas hace poco"),
+            KSort::Added => t("Últimas añadidas"),
         }
     }
 
-    fn index(self) -> usize {
+    pub fn index(self) -> usize {
         Self::ALL.iter().position(|s| *s == self).unwrap_or(0)
     }
 }
@@ -80,9 +93,33 @@ type CoverMsg = (PathBuf, Option<egui::ColorImage>);
 
 /// Covers decoded at once, at most.
 const COVER_JOBS: usize = 6;
-/// Size of the covers in the grid.
-const TILE_W: f32 = 210.0;
-const TILE_GAP: f32 = 16.0;
+/// Sizes of the covers in the grid (width) and the one it starts with.
+const TILE_SIZES: [f32; 5] = [120.0, 160.0, 210.0, 280.0, 380.0];
+const TILE_NORMAL: usize = 2;
+/// Room between the covers: close together, normal, apart.
+const TILE_GAPS: [f32; 3] = [5.0, 16.0, 30.0];
+/// Covers per row that can be asked for, and the narrowest a cover gets.
+const MIN_COLS: usize = 2;
+const MAX_COLS: usize = 16;
+const MIN_TILE: f32 = 84.0;
+
+/// How many covers go in a row of `width`, and how wide each one is. `want`: the number asked for
+/// (0: as many as fit at about `size`). Never so many that they can't be seen, nor so few that a
+/// cover is taller than `view_h`, what is seen of the grid.
+fn grid_layout(width: f32, view_h: f32, want: usize, size: f32, gap: f32) -> (usize, f32) {
+    let wide = |cols: usize| (width + gap) / cols as f32 - gap;
+    if want == 0 {
+        let cols = ((width + gap) / (size + gap)).floor().max(1.0) as usize;
+        // the covers grow a little to fill the whole width
+        return (cols, wide(cols).clamp(size * 0.7, (size * 1.6).max(160.0)));
+    }
+    let most = (((width + gap) / (MIN_TILE + gap)).floor() as usize).max(1);
+    let mut cols = want.clamp(1, most);
+    while cols < most && wide(cols) > view_h.max(200.0) {
+        cols += 1;
+    }
+    (cols, wide(cols).max(MIN_TILE.min(width)))
+}
 /// Height of a group's title in the grid.
 const HEAD_H: f32 = 54.0;
 /// Seconds on a song before its music starts.
@@ -116,6 +153,11 @@ struct Saver {
     next: Instant,
 }
 
+/// How big the title under a cover is, for the width of its tile.
+fn text_scale(tile_w: f32) -> f32 {
+    (tile_w / 210.0).clamp(0.75, 1.3)
+}
+
 pub(super) struct KioskView {
     /// the chosen song (index in the list as shown)
     pub sel: usize,
@@ -144,6 +186,17 @@ pub(super) struct KioskView {
     pub only_video: bool,
     /// only the songs marked with a star
     pub only_favs: bool,
+    /// the grid: size of the covers (index in TILE_SIZES), title and artist under them, the
+    /// little signs over them, and the panel of the chosen song (0 normal, 1 narrow, 2 hidden)
+    pub tile: usize,
+    /// covers per row (0: those that fit with the size chosen) and the room between them
+    pub per_row: usize,
+    pub gap: usize,
+    /// how far Ctrl + wheel has gone towards one cover more or less
+    wheel: f32,
+    pub tile_text: bool,
+    pub tile_icons: bool,
+    pub panel: u8,
     spin: Option<Spin>,
     seed: u64,
     /// minutes without touching anything before the screen saver (0: never)
@@ -200,6 +253,13 @@ impl Default for KioskView {
             only_duets: false,
             only_video: false,
             only_favs: false,
+            tile: TILE_NORMAL,
+            per_row: 0,
+            gap: 1,
+            wheel: 0.0,
+            tile_text: true,
+            tile_icons: true,
+            panel: 0,
             spin: None,
             seed,
             saver_min: 2,
@@ -223,7 +283,13 @@ impl Default for KioskView {
 impl KioskView {
     pub fn from_config(c: &crate::config::Config) -> KioskView {
         KioskView {
-            sort: *KSort::ALL.get(c.get_f32("kiosko_orden", 0.0) as usize).unwrap_or(&KSort::Artist),
+            sort: KSort::from_config(c, "kiosko_orden"),
+            tile: (c.get_f32("kiosko_portadas", TILE_NORMAL as f32) as usize).min(TILE_SIZES.len() - 1),
+            per_row: Some(c.get_f32("kiosko_por_fila", 0.0) as usize).filter(|n| *n >= MIN_COLS).map_or(0, |n| n.min(MAX_COLS)),
+            gap: (c.get_f32("kiosko_separacion", 1.0) as usize).min(TILE_GAPS.len() - 1),
+            tile_text: c.get("kiosko_textos") != Some("0"),
+            tile_icons: c.get("kiosko_iconos") != Some("0"),
+            panel: (c.get_f32("kiosko_panel", 0.0) as u8).min(2),
             group: c.get("kiosko_agrupar") == Some("1"),
             only_duets: c.get("kiosko_duetos") == Some("1"),
             only_video: c.get("kiosko_con_video") == Some("1"),
@@ -240,6 +306,12 @@ impl KioskView {
         c.set("kiosko_duetos", if self.only_duets { "1" } else { "0" });
         c.set("kiosko_con_video", if self.only_video { "1" } else { "0" });
         c.set("kiosko_favoritas", if self.only_favs { "1" } else { "0" });
+        c.set("kiosko_portadas", self.tile);
+        c.set("kiosko_por_fila", self.per_row);
+        c.set("kiosko_separacion", self.gap);
+        c.set("kiosko_textos", if self.tile_text { "1" } else { "0" });
+        c.set("kiosko_iconos", if self.tile_icons { "1" } else { "0" });
+        c.set("kiosko_panel", self.panel);
         c.set("salvapantallas_min", self.saver_min);
         c.set("salvapantallas_musica", if self.saver_music { "1" } else { "0" });
     }
@@ -308,32 +380,55 @@ impl PadState {
     }
 }
 
+/// Put the songs (or references to them) in order.
+/// `played`: how many times a song was sung and when it was last (seconds since 1970).
+pub(super) fn sort_songs<E: std::borrow::Borrow<SongEntry>>(v: &mut [E], sort: KSort, played: &dyn Fn(&SongEntry) -> (u32, u64)) {
+    use std::cmp::Reverse;
+    let low = |s: &str| s.trim().to_lowercase();
+    let at = |e: &SongEntry| (low(&e.artist), low(&e.title));
+    let named = |s: &str| (s.trim().is_empty(), low(s));
+    // (each song's key is worked out once: there can be thousands)
+    match sort {
+        KSort::Artist => v.sort_by_cached_key(|e| at(e.borrow())),
+        KSort::Title => v.sort_by_cached_key(|e| (low(&e.borrow().title), low(&e.borrow().artist))),
+        KSort::Year => v.sort_by_cached_key(|e| (year_of(e.borrow()).is_none(), year_of(e.borrow()), at(e.borrow()))),
+        KSort::Genre => v.sort_by_cached_key(|e| (named(&e.borrow().genre), at(e.borrow()))),
+        KSort::Language => v.sort_by_cached_key(|e| (named(&e.borrow().language), at(e.borrow()))),
+        KSort::Edition => v.sort_by_cached_key(|e| (named(&e.borrow().edition), at(e.borrow()))),
+        KSort::MostSung => v.sort_by_cached_key(|e| (Reverse(played(e.borrow()).0), at(e.borrow()))),
+        KSort::Recent => v.sort_by_cached_key(|e| (Reverse(played(e.borrow()).1), at(e.borrow()))),
+        KSort::Added => v.sort_by_cached_key(|e| (Reverse(e.borrow().added), at(e.borrow()))),
+    }
+}
+
+/// A drop-down list to choose the order of the songs. True when it changes.
+pub(super) fn sort_combo(ui: &mut egui::Ui, id: &str, sort: &mut KSort) -> bool {
+    let before = *sort;
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(format!("↕ {}", sort.label()))
+        .width(170.0)
+        .height(320.0)
+        .show_ui(ui, |ui| {
+            for s in KSort::SHOWN {
+                ui.selectable_value(sort, s, s.label());
+            }
+        })
+        .response
+        .on_hover_text(t("Ordenar por"));
+    *sort != before
+}
+
+fn year_of(e: &SongEntry) -> Option<i32> {
+    e.year.trim().chars().take(4).collect::<String>().parse::<i32>().ok()
+}
+
 /// Which songs, in which order, and where each group starts: (index, group title).
 /// `played`: how many times a song was sung and when it was last (seconds since 1970).
 pub(super) fn order_songs(mut v: Vec<SongEntry>, sort: KSort, group: bool, played: &dyn Fn(&SongEntry) -> (u32, u64)) -> (Vec<SongEntry>, Vec<(usize, String)>) {
     let plays = |e: &SongEntry| played(e).0;
     let last = |e: &SongEntry| played(e).1;
     let low = |s: &str| s.trim().to_lowercase();
-    let at = |e: &SongEntry| (low(&e.artist), low(&e.title));
-    let field = |e: &SongEntry| -> String {
-        match sort {
-            KSort::Genre => e.genre.clone(),
-            KSort::Language => e.language.clone(),
-            KSort::Edition => e.edition.clone(),
-            _ => String::new(),
-        }
-    };
-    let year = |e: &SongEntry| e.year.trim().chars().take(4).collect::<String>().parse::<i32>().ok();
-    match sort {
-        KSort::Artist => v.sort_by_key(|a| at(a)),
-        KSort::Title => v.sort_by(|a, b| low(&a.title).cmp(&low(&b.title)).then(low(&a.artist).cmp(&low(&b.artist)))),
-        KSort::Year => v.sort_by(|a, b| year(a).is_none().cmp(&year(b).is_none()).then(year(a).cmp(&year(b))).then(at(a).cmp(&at(b)))),
-        KSort::Genre | KSort::Language | KSort::Edition => {
-            v.sort_by(|a, b| field(a).trim().is_empty().cmp(&field(b).trim().is_empty()).then(low(&field(a)).cmp(&low(&field(b)))).then(at(a).cmp(&at(b))));
-        }
-        KSort::MostSung => v.sort_by(|a, b| plays(b).cmp(&plays(a)).then(at(a).cmp(&at(b)))),
-        KSort::Recent => v.sort_by(|a, b| last(b).cmp(&last(a)).then(at(a).cmp(&at(b)))),
-    }
+    sort_songs(&mut v, sort, played);
     let mut groups = vec![];
     if group {
         let title_of = |e: &SongEntry| -> String {
@@ -341,7 +436,7 @@ pub(super) fn order_songs(mut v: Vec<SongEntry>, sort: KSort, group: bool, playe
             match sort {
                 KSort::Artist => or(&e.artist, t("Sin artista")),
                 KSort::Title => e.title.trim().chars().next().filter(|c| c.is_alphabetic()).map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "#".into()),
-                KSort::Year => match year(e) {
+                KSort::Year => match year_of(e) {
                     Some(y) => format!("{}–{}", y / 10 * 10, y / 10 * 10 + 9),
                     None => t("Sin año").to_string(),
                 },
@@ -356,6 +451,10 @@ pub(super) fn order_songs(mut v: Vec<SongEntry>, sort: KSort, group: bool, playe
                 KSort::Recent => match last(e) {
                     0 => t("Sin cantar todavía").to_string(),
                     s => tf("Cantada el {}", &[super::stats::day_of(s)]),
+                },
+                KSort::Added => match e.added {
+                    0 => t("Sin fecha").to_string(),
+                    s => tf("Añadidas el {}", &[super::stats::day_of(s)]),
                 },
             }
         };
@@ -425,7 +524,6 @@ impl App {
         self.game.kv.menu = None;
         self.game.kv.spin = None;
         self.game.kv.saver = None;
-        self.game.show_look = false;
         // the song being listened to stops when going in or out of the kiosk
         self.game.clip.stop();
         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(on));
@@ -618,12 +716,7 @@ impl App {
             return;
         }
         if pressed(egui::Key::Escape) {
-            if self.show_singers {
-                // back from «Nombres y micrófonos» to the players' menu
-                self.show_singers = false;
-                self.mic_test.clear();
-                surrender(ctx);
-            } else if let Some(m) = self.game.kv.menu {
+            if let Some(m) = self.game.kv.menu {
                 // back to its button in the bar
                 self.game.kv.menu = None;
                 self.game.kv.focus_bar = MENUS.iter().position(|x| *x == m);
@@ -882,7 +975,7 @@ impl App {
             woke = self.game.kv.saver.take().is_some();
         }
         let kv = &self.game.kv;
-        let can = kv.saver_min > 0 && kv.menu.is_none() && kv.spin.is_none() && !self.show_singers && n > 0;
+        let can = kv.saver_min > 0 && kv.menu.is_none() && kv.spin.is_none() && n > 0;
         if !can {
             self.game.kv.saver = None;
         } else {
@@ -954,11 +1047,6 @@ impl App {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
 
-        // «Nombres y micrófonos» is shown inside the «Jugadores» menu: leaving that menu closes it
-        if self.show_singers && self.game.kv.menu != Some(KMenu::Players) {
-            self.show_singers = false;
-            self.mic_test.clear();
-        }
         let accent = self.th.accent;
         let dark = Color32::from_rgb(13, 11, 22);
         let menu_open = self.game.kv.menu.is_some() || self.game.kv.confirm_exit;
@@ -981,6 +1069,7 @@ impl App {
                     (KMenu::Rules, format!("🎯 {}", self.game.difficulty.label()), t("Dificultad, sonido y salvapantallas")),
                     (KMenu::Look, "🎨".to_string(), t("Aspecto de la pantalla de canto")),
                     (KMenu::Order, format!("↕ {}{}", self.game.kv.sort.label(), if filtered { " *" } else { "" }), t("Ordenar, agrupar y filtrar las canciones")),
+                    (KMenu::Grid, t("🔲 Cuadrícula").to_string(), t("Cuántas portadas por fila, su tamaño y qué se ve en ellas")),
                     (KMenu::Records, t("🏆 Récords").to_string(), t("Las más cantadas y las mejores puntuaciones")),
                     (KMenu::Party, t("🎈 Fiesta").to_string(), t("Rondas por equipos")),
                 ];
@@ -1039,8 +1128,21 @@ impl App {
                     self.game.volume = (vol * 20.0).round() / 20.0;
                     self.save_config();
                 }
+                ui.add_space(14.0);
+                // and the size of the covers
+                if ui.add(big("+")).on_hover_text(t("Portadas más grandes (Ctrl + rueda del ratón)")).clicked() {
+                    self.kiosk_per_row(-1);
+                }
+                if ui.add(big("−")).on_hover_text(t("Portadas más pequeñas: caben más (Ctrl + rueda del ratón)")).clicked() {
+                    self.kiosk_per_row(1);
+                }
+                ui.label(RichText::new("🔲").size(24.0).color(Color32::from_gray(200))).on_hover_text(t("Tamaño de las portadas"));
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
+                    // without the panel on the right, the chosen song is named here
+                    if let Some(e) = sel_e.as_ref().filter(|_| self.game.kv.panel == 2) {
+                        ui.label(RichText::new(format!("🎵 {} — {}", e.artist, e.title)).size(19.0).strong().color(Color32::WHITE));
+                    }
                     ui.label(RichText::new(tf("{} canciones", &[shown.len().to_string()])).size(17.0).strong().color(Color32::from_gray(200)));
                     ui.label(RichText::new("·").color(Color32::from_gray(120)));
                     ui.label(RichText::new(t("Flechas: elegir · ⏶ desde la primera fila: menús · Enter: cantar ya o abrir · Espacio: añadir a la lista o quitarla · Escribe para buscar · Esc: cerrar el menú, borrar la búsqueda o salir")).size(17.0).color(Color32::from_gray(160)));
@@ -1051,12 +1153,15 @@ impl App {
             });
         });
         // --- the preview of the chosen song
-        let side_w = (ctx.screen_rect().width() * 0.34).clamp(320.0, 620.0);
+        let side_w = if self.game.kv.panel == 1 { (ctx.screen_rect().width() * 0.22).clamp(280.0, 400.0) } else { (ctx.screen_rect().width() * 0.34).clamp(320.0, 620.0) };
+        if self.game.kv.panel == 2 {
+            self.game.kv.name_id = None;
+        }
         egui::SidePanel::right("kiosk_preview")
             .exact_width(side_w)
             .resizable(false)
             .frame(egui::Frame::new().fill(Color32::from_rgb(20, 17, 32)).inner_margin(18.0))
-            .show(ctx, |ui| {
+            .show_animated(ctx, self.game.kv.panel != 2, |ui| {
                 ui.add_enabled_ui(!menu_open, |ui| {
                     egui::ScrollArea::vertical().id_salt("kiosk_side").auto_shrink([false, false]).show(ui, |ui| self.kiosk_preview(ui, sel_e.as_ref()));
                 });
@@ -1069,18 +1174,19 @@ impl App {
                 ui.label(RichText::new(msg).size(20.0).color(Color32::from_gray(170)));
                 return;
             }
-            ui.add_enabled_ui(!menu_open, |ui| self.kiosk_grid(ui, &shown, &groups));
+            let seen = !menu_open || (self.game.kv.menu == Some(KMenu::Grid) && !self.game.kv.confirm_exit);
+            ui.add_enabled_ui(seen, |ui| self.kiosk_grid(ui, &shown, &groups));
         });
         // --- the open menu
         if let Some(m) = self.game.kv.menu {
             let title = match m {
                 KMenu::Songs => t("📂 Canciones de…"),
                 KMenu::List => t("🎤 Lista para cantar"),
-                KMenu::Players if self.show_singers => t("🎤 Nombres y micrófonos"),
-                KMenu::Players => t("👥 Jugadores"),
+                KMenu::Players => t("👥 Jugadores y micrófonos"),
                 KMenu::Rules => t("🎯 Dificultad y sonido"),
                 KMenu::Look => t("🎨 Aspecto de la pantalla"),
                 KMenu::Order => t("↕ Orden y filtros"),
+                KMenu::Grid => t("🔲 Cuadrícula"),
                 KMenu::Records => t("🏆 Récords"),
                 KMenu::Party => t("🎈 Modo fiesta"),
             };
@@ -1089,6 +1195,9 @@ impl App {
             let list = self.game_songs();
             // wide and in the kiosk's own colours, with room between the options
             let menu_w = (ctx.screen_rect().width() * 0.66).clamp(860.0, 1280.0).min(ctx.screen_rect().width() - 40.0);
+            // the grid's goes to one side: each change is seen on the covers at once
+            let aside = m == KMenu::Grid;
+            let (menu_w, place) = if aside { (menu_w.min(640.0), Align2::RIGHT_TOP) } else { (menu_w, Align2::CENTER_TOP) };
             let frame = egui::Frame::window(&ctx.style())
                 .fill(Color32::from_rgb(22, 19, 36))
                 .stroke(Stroke::new(1.5_f32, accent.linear_multiply(0.6)))
@@ -1099,7 +1208,7 @@ impl App {
                 // keyboard's (or controller's) focus, only what is inside it
                 .sense(egui::Sense::hover())
                 .order(egui::Order::Foreground)
-                .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 90.0))
+                .anchor(place, Vec2::new(if aside { -16.0 } else { 0.0 }, 90.0))
                 .show(ctx, |ui| frame.show(ui, |ui| {
                     ui.set_width(menu_w - 60.0);
                     // its own title and a big close button (the window's own one is tiny)
@@ -1142,18 +1251,6 @@ impl App {
                                 self.game_start();
                             }
                         }
-                        KMenu::Players if self.show_singers => {
-                            let back = ui.button(t("◀ Volver a Jugadores")).on_hover_text("Esc (B)");
-                            // just opened (the button that opened it is gone): the controller starts here
-                            if ui.memory(egui::Memory::focused).is_none() {
-                                back.request_focus();
-                            }
-                            if back.clicked() {
-                                self.show_singers = false;
-                                self.mic_test.clear();
-                            }
-                            self.singers_ui(ui);
-                        }
                         KMenu::Players => self.game_players_ui(ui),
                         KMenu::Rules => {
                             self.game_rules_ui(ui);
@@ -1161,6 +1258,7 @@ impl App {
                         }
                         KMenu::Look => self.look_ui(ui),
                         KMenu::Order => self.kiosk_order_ui(ui),
+                        KMenu::Grid => self.kiosk_grid_ui(ui),
                         KMenu::Records => self.kiosk_records_ui(ui),
                         KMenu::Party => self.party_ui(ui, &shown),
                     }
@@ -1244,12 +1342,21 @@ impl App {
 
     fn kiosk_grid(&mut self, ui: &mut egui::Ui, shown: &[SongEntry], groups: &[(usize, String)]) {
         let width = ui.available_width() - 14.0;
-        let cols = ((width + TILE_GAP) / (TILE_W + TILE_GAP)).floor().max(1.0) as usize;
+        // Ctrl + wheel over the covers: bigger or smaller
+        let zoom = ui.input(egui::InputState::zoom_delta);
+        if zoom != 1.0 && ui.rect_contains_pointer(ui.max_rect()) {
+            self.game.kv.wheel += zoom.ln();
+            if self.game.kv.wheel.abs() > 0.2 {
+                self.kiosk_per_row(if self.game.kv.wheel > 0.0 { -1 } else { 1 });
+                self.game.kv.wheel = 0.0;
+            }
+        }
+        let kv = &self.game.kv;
+        let gap = TILE_GAPS[kv.gap.min(TILE_GAPS.len() - 1)];
+        let (cols, tile_w) = grid_layout(width, kv.view_h, kv.per_row, TILE_SIZES[kv.tile.min(TILE_SIZES.len() - 1)], gap);
         self.game.kv.cols = cols;
-        // the tiles grow a little to fill the whole width
-        let tile_w = ((width + TILE_GAP) / cols as f32 - TILE_GAP).max(TILE_W * 0.7);
-        let tile_h = tile_w + 58.0;
-        let row_h = tile_h + TILE_GAP;
+        let tile_h = tile_w + if self.game.kv.tile_text { 58.0 * text_scale(tile_w) } else { 0.0 };
+        let row_h = tile_h + gap;
         // lay out the group titles and the rows
         let starts: Vec<(usize, Option<&String>)> = if groups.is_empty() { vec![(0, None)] } else { groups.iter().map(|(i, g)| (*i, Some(g))).collect() };
         let mut rows = vec![];
@@ -1311,7 +1418,7 @@ impl App {
                 }
                 let rect = Rect::from_min_size(origin + Vec2::new(0.0, r.y), Vec2::new(width, tile_h));
                 let mut row = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Min)));
-                row.spacing_mut().item_spacing = Vec2::splat(TILE_GAP);
+                row.spacing_mut().item_spacing = Vec2::splat(gap);
                 for (i, e) in shown.iter().enumerate().take(r.end).skip(r.start) {
                     self.kiosk_tile(&mut row, e, i, Vec2::new(tile_w, tile_h));
                 }
@@ -1321,6 +1428,7 @@ impl App {
         self.game.kv.view_h = out.inner_rect.height();
     }
 
+    /// One song of the grid: its cover and, if wanted, its title and little signs.
     fn kiosk_tile(&mut self, ui: &mut egui::Ui, e: &SongEntry, i: usize, size: Vec2) {
         // clickable but never focused: the keys move the chosen song themselves
         let (rect, resp) = ui.allocate_exact_size(size, Sense::CLICK);
@@ -1338,12 +1446,20 @@ impl App {
             Color32::from_rgb(25, 22, 38)
         };
         p.rect_filled(rect, 12.0, bg);
+        let k = text_scale(size.x);
+        let (text, icons) = (self.game.kv.tile_text, self.game.kv.tile_icons);
         let img_r = Rect::from_min_size(rect.min + Vec2::splat(8.0), Vec2::splat(size.x - 16.0));
         match self.game.kv.cover(&e.txt) {
             Some(tex) => paint_cover(p, &tex, img_r, Color32::WHITE),
             None => {
                 p.rect_filled(img_r, 8.0, song_color(e));
-                p.text(img_r.center(), Align2::CENTER_CENTER, "🎵", FontId::proportional(54.0), Color32::from_white_alpha(90));
+                if text {
+                    p.text(img_r.center(), Align2::CENTER_CENTER, "🎵", FontId::proportional(54.0 * k), Color32::from_white_alpha(90));
+                } else {
+                    // no cover and no text under it: its title, or nobody would know what it is
+                    let g = p.layout(format!("{}\n{}", e.title, e.artist), FontId::proportional(18.0 * k), Color32::WHITE, img_r.width() - 16.0);
+                    p.with_clip_rect(img_r.intersect(p.clip_rect())).galley(Pos2::new(img_r.min.x + 8.0, (img_r.center().y - g.size().y / 2.0).max(img_r.min.y + 6.0)), g, Color32::WHITE);
+                }
             }
         }
         // in the list: its place; with video: a small film; a duet: two people
@@ -1353,14 +1469,14 @@ impl App {
             p.text(c, Align2::CENTER_CENTER, (k + 1).to_string(), FontId::proportional(15.0), Color32::WHITE);
         }
         // a favourite: a golden star
-        if self.game.stats.is_fav(e) {
+        if icons && self.game.stats.is_fav(e) {
             let c = Pos2::new(img_r.min.x + 18.0, img_r.min.y + 18.0);
             p.circle_filled(c, 15.0, Color32::from_black_alpha(170));
             p.text(c, Align2::CENTER_CENTER, "★", FontId::proportional(20.0), GOLD);
         }
         let mut bx = img_r.max.x - 16.0;
         for (on, icon) in [(e.has_video, "🎬"), (e.duet, "👥")] {
-            if on {
+            if on && icons {
                 let c = Pos2::new(bx, img_r.max.y - 14.0);
                 p.circle_filled(c, 12.0, Color32::from_black_alpha(170));
                 p.text(c, Align2::CENTER_CENTER, icon, FontId::proportional(13.0), Color32::WHITE);
@@ -1370,12 +1486,15 @@ impl App {
         if sel && self.game.clip.playing(&e.txt) {
             p.rect_filled(Rect::from_min_size(Pos2::new(img_r.min.x, img_r.max.y - 5.0), Vec2::new(img_r.width(), 5.0)), 2.0, accent);
         }
-        let w = size.x - 18.0;
-        let title = one_line(ui, &e.title, 18.0, Color32::WHITE, w);
-        let artist = one_line(ui, &e.artist, 15.0, Color32::from_gray(175), w);
+        if text {
+            let w = size.x - 18.0;
+            let title = one_line(ui, &e.title, 18.0 * k, Color32::WHITE, w);
+            let artist = one_line(ui, &e.artist, 15.0 * k, Color32::from_gray(175), w);
+            let p = ui.painter();
+            p.galley(Pos2::new(rect.min.x + 9.0, img_r.max.y + 7.0 * k), title, Color32::WHITE);
+            p.galley(Pos2::new(rect.min.x + 9.0, img_r.max.y + 31.0 * k), artist, Color32::from_gray(175));
+        }
         let p = ui.painter();
-        p.galley(Pos2::new(rect.min.x + 9.0, img_r.max.y + 7.0), title, Color32::WHITE);
-        p.galley(Pos2::new(rect.min.x + 9.0, img_r.max.y + 31.0), artist, Color32::from_gray(175));
         if sel {
             p.rect_stroke(rect, 12.0, Stroke::new(3.0_f32, accent), StrokeKind::Inside);
         }
@@ -1670,7 +1789,7 @@ impl App {
         let mut changed = false;
         ui.label(RichText::new(t("Ordenar por")).strong());
         ui.horizontal_wrapped(|ui| {
-            for s in KSort::ALL {
+            for s in KSort::SHOWN {
                 changed |= ui.selectable_value(&mut self.game.kv.sort, s, RichText::new(s.label()).size(20.0)).changed();
             }
         });
@@ -1684,6 +1803,74 @@ impl App {
         });
         if changed {
             self.kiosk_reordered();
+        }
+    }
+
+    /// One cover more (`d` = 1: smaller) or less (-1: bigger) in each row than now.
+    fn kiosk_per_row(&mut self, d: i32) {
+        let kv = &mut self.game.kv;
+        kv.per_row = (kv.cols as i32 + d).clamp(MIN_COLS as i32, MAX_COLS as i32) as usize;
+        self.kiosk_regrid();
+    }
+
+    /// The grid looks different: keep the chosen song in sight, and remember it.
+    fn kiosk_regrid(&mut self) {
+        self.game.kv.scroll_to = Some(self.game.kv.sel);
+        self.save_config();
+    }
+
+    /// How the grid looks.
+    fn kiosk_grid_ui(&mut self, ui: &mut egui::Ui) {
+        let dim = Color32::from_gray(160);
+        let mut look = false;
+        let kv = &mut self.game.kv;
+        ui.label(RichText::new(t("Portadas por fila")).strong());
+        let mut auto = kv.per_row == 0;
+        if ui.checkbox(&mut auto, t("Automático: las que quepan con el tamaño elegido")).changed() {
+            kv.per_row = if auto { 0 } else { kv.cols.clamp(MIN_COLS, MAX_COLS) };
+            look = true;
+        }
+        if auto {
+            ui.horizontal_wrapped(|ui| {
+                for (i, name) in [t("Muy pequeñas"), t("Pequeñas"), t("Medianas"), t("Grandes"), t("Muy grandes")].into_iter().enumerate() {
+                    look |= ui.selectable_value(&mut kv.tile, i, name).changed();
+                }
+            });
+        } else {
+            look |= ui.add(egui::Slider::new(&mut kv.per_row, MIN_COLS..=MAX_COLS)).changed();
+            if kv.cols != kv.per_row {
+                ui.label(RichText::new(tf("En esta pantalla se ven {}", &[kv.cols.to_string()])).small().color(dim));
+            }
+        }
+        ui.add_space(8.0);
+        ui.label(RichText::new(t("Espacio entre portadas")).strong());
+        ui.horizontal_wrapped(|ui| {
+            for (i, name) in [t("Juntas"), t("Normal"), t("Separadas")].into_iter().enumerate() {
+                look |= ui.selectable_value(&mut kv.gap, i, name).changed();
+            }
+        });
+        ui.add_space(8.0);
+        ui.label(RichText::new(t("En cada portada")).strong());
+        ui.horizontal_wrapped(|ui| {
+            look |= ui.checkbox(&mut kv.tile_text, t("Título y artista")).changed();
+            look |= ui.checkbox(&mut kv.tile_icons, t("Señales de vídeo, dueto y favorita")).changed();
+        });
+        ui.add_space(8.0);
+        ui.label(RichText::new(t("Panel de la canción elegida")).strong());
+        ui.horizontal_wrapped(|ui| {
+            for (v, name) in [(0u8, t("Normal")), (1, t("Estrecho")), (2, t("Oculto (más portadas)"))] {
+                look |= ui.selectable_value(&mut kv.panel, v, name).changed();
+            }
+        });
+        ui.add_space(10.0);
+        ui.label(RichText::new(t("También con los botones 🔲 − + de abajo, o con Ctrl y la rueda del ratón.")).small().color(dim));
+        if ui.button(t("Restablecer")).clicked() {
+            let d = KioskView::default();
+            (kv.tile, kv.per_row, kv.gap, kv.tile_text, kv.tile_icons, kv.panel) = (d.tile, d.per_row, d.gap, d.tile_text, d.tile_icons, d.panel);
+            look = true;
+        }
+        if look {
+            self.kiosk_regrid();
         }
     }
 
@@ -1822,6 +2009,25 @@ mod tests {
     }
 
     #[test]
+    fn the_grid_has_the_covers_asked_for() {
+        // automatic: those that fit, filling the width
+        let (cols, w) = grid_layout(1000.0, 700.0, 0, 210.0, 16.0);
+        assert_eq!(cols, 4);
+        assert!((w * 4.0 + 16.0 * 3.0 - 1000.0).abs() < 0.1);
+        // a number of them, whatever the size chosen
+        for want in 2..=8 {
+            let (cols, w) = grid_layout(1000.0, 700.0, want, 210.0, 16.0);
+            assert_eq!(cols, want);
+            assert!((w * cols as f32 + 16.0 * (cols - 1) as f32 - 1000.0).abs() < 0.1);
+        }
+        // too many for a small window, or so few that one wouldn't fit in height
+        let (cols, w) = grid_layout(500.0, 700.0, 16, 210.0, 16.0);
+        assert!(cols < 16 && w >= MIN_TILE);
+        let (cols, w) = grid_layout(1800.0, 500.0, 2, 210.0, 5.0);
+        assert!(cols == 4 && w <= 500.0, "{cols} {w}");
+    }
+
+    #[test]
     fn songs_are_ordered_and_grouped() {
         let song = |a: &str, t: &str, y: &str, g: &str| SongEntry {
             txt: PathBuf::from(format!("{a}-{t}.txt")),
@@ -1857,6 +2063,16 @@ mod tests {
         assert_eq!(o[0].title, "Radio");
         assert!(g.is_empty());
         // the last sung first
+        // the last added first
+        let mut w = v.clone();
+        for (i, e) in w.iter_mut().enumerate() {
+            e.added = [500, 90_000, 0, 800][i];
+        }
+        let (o, g) = order_songs(w, KSort::Added, true, &none);
+        assert_eq!(o.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Waterloo", "Radio", "Tren", "Mamma Mia"]);
+        assert_eq!(g.iter().map(|x| x.0).collect::<Vec<_>>(), [0, 1, 3]);
+        // what is saved as a number keeps its meaning
+        assert!(KSort::ALL[7] == KSort::Recent && KSort::SHOWN.iter().all(|s| KSort::ALL[s.index()] == *s));
         let (o, g) = order_songs(v, KSort::Recent, true, &plays);
         assert_eq!((o[0].title.as_str(), o[1].title.as_str()), ("Waterloo", "Radio"));
         assert_eq!(g.last().unwrap().1, t("Sin cantar todavía"));

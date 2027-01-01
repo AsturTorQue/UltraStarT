@@ -13,10 +13,68 @@ Die KI hilft enorm, ist aber weit davon entfernt, unfehlbar zu sein: Teste jeden
 - 3. Prüfe die orange markierten Noten mit «Weiter »» im rechten Bereich und klicke auf «💾 .txt speichern».
 Dann kopiere den Projektordner in den Liederordner von UltraStar – und los geht's!
 
+# Wie UltraStar und die .txt-Dateien funktionieren
+Wenn du so ein Karaoke noch nie gesehen hast, fang hier an: Es ist einfacher, als es aussieht.
+## Die Idee
+- Das Lied läuft mit seinem Originalton. Darüber siehst du Balken: Jeder Balken ist eine Silbe, je höher die Note, desto höher liegt er, und je länger sie dauert, desto länger ist er.
+- Während du singst, hört dir das Mikrofon zu und das Programm berechnet, welche Note du singst. Passt sie zum Balken, füllt er sich und du bekommst Punkte.
+- Du musst nicht in derselben Oktave singen wie der Künstler: Eine tiefe und eine hohe Stimme bekommen gleich viele Punkte, wenn sie dieselbe Note singen.
+- Das Programm versteht die Wörter nicht: Es vergleicht Tonhöhe und Zeitpunkt. Der Text ist dazu da, dass du ihm folgst.
+## Welche Programme es gibt
+- Zum Singen: UltraStar Deluxe, UltraStar WorldParty, Vocaluxe und Performous sind freie Spiele, die dieselbe Art von Liedern lesen. Ein Lied für eines davon funktioniert meist in allen.
+- Zum Erstellen: Ein Editor bereitet die .txt vor, indem er den Ton anhört. Genau das macht UltraStarT, und es hat auch ein eigenes Spiel («🎮 Spielmodus»), du brauchst also kein anderes zu installieren.
+- Die Spiele lesen einen Liederordner (bei UltraStar heißt er meist «songs»). Ein Lied hinzufügen heißt, seinen Ordner dorthin zu kopieren und die Liste zu aktualisieren.
+## Der Ordner eines Liedes
+- Die .txt: die Noten, der Text und die Angaben. Zusammen mit dem Ton ist sie das Einzige, was unbedingt nötig ist.
+- Der Ton (mp3, ogg, m4a…): das Lied, wie es ist.
+- Cover und Hintergrund (jpg, png) und das Video (mp4, webm…): freiwillig.
+- Die .txt nennt die anderen Dateien bei ihrem genauen Namen. Wenn du eine umbenennst, ändere den Namen auch in der .txt, sonst findet das Spiel sie nicht.
+## Die .txt von innen
+Es ist ganz normaler Text: Du kannst ihn mit jedem Texteditor öffnen. Dies ist ein erfundenes, vollständiges Beispiel:
+> #TITLE:Vuelve el tren
+> #ARTIST:Cometa Azul
+> #MP3:Cometa Azul - Vuelve el tren.mp3
+> #COVER:Cometa Azul - Vuelve el tren.jpg
+> #LANGUAGE:Spanish
+> #BPM:240
+> #GAP:2000
+> : 0 4 0 Vuel
+> : 4 4 2 ve
+> : 10 3 4  el
+> * 14 10 5  tren
+> - 26
+> : 32 4 4 muy
+> : 38 3 2  des
+> : 41 3 2 pa
+> : 46 12 0 cio
+> E
+## Die Zeilen, die mit # beginnen
+- Das sind die Angaben: Titel, Künstler, Sprache… und die Namen der Dateien. «#MP3» gilt für jeden Ton, nicht nur für mp3; im neuen Format heißt es «#AUDIO».
+- «#GAP»: wie viele Millisekunden vom Anfang des Tons bis zum Schlag 0 vergehen. Hier sind 2000 = 2 Sekunden.
+- «#BPM»: die Geschwindigkeit. Ein Schlag der .txt ist ein Viertel eines Musikschlags und dauert deshalb 15 ÷ BPM Sekunden. Bei 240 dauert jeder Schlag 0,0625 Sekunden.
+- Weitere übliche: «#VIDEO» und «#VIDEOGAP» (das Video und seine Verzögerung), «#GENRE», «#YEAR», «#EDITION» und «#PREVIEWSTART» (ab wo die Hörprobe läuft).
+## Die Zeilen der Noten
+- Jede enthält: Art, Schlag, bei dem sie beginnt, wie viele Schläge sie dauert, Tonhöhe und Silbe.
+- «: 10 3 4  el» ist eine normale Note, die bei Schlag 10 beginnt, 3 dauert, die Tonhöhe 4 (E) hat und «el» sagt. Auf der Uhr: 2 Sekunden GAP + 10 × 0,0625 = Sekunde 2,6.
+- Die Tonhöhe wird in Halbtönen gezählt: 0 ist das eingestrichene C, 1 ist Cis, 2 ist D… und negative Zahlen sind tiefer.
+- Die Art ist das erste Zeichen: «:» normal, «*» golden (zählt doppelt), «F» frei (keine Punkte), «R» Rap und «G» goldener Rap (es zählt der Rhythmus, nicht die Tonhöhe).
+- Das zusätzliche Leerzeichen vor der Silbe trennt die Wörter: «Vuel» + «ve» liest sich «Vuelve», und « el» beginnt ein neues Wort.
+- Ein «~» statt einer Silbe hält die vorige auf einer anderen Note weiter.
+- «- 26» beendet die Zeile: Bei diesem Schlag wechselt der Bildschirm zur nächsten. «E» ist das Ende.
+- Bei Duetten trennen «P1» und «P2» die Noten der beiden Sänger.
+## Warum ein Lied manchmal nicht passt
+- Alles ist gleichmäßig zu früh oder zu spät: Der «#GAP» passt nicht zu deinem Ton (kommt oft vor, wenn du eine andere Version des Liedes nimmst).
+- Es beginnt gut und läuft langsam auseinander: Die «#BPM» stimmen nicht genau.
+- Die Zeiten stimmen, aber nichts trifft: Die Tonhöhen sind falsch oder alle gleich weit nach oben oder unten verschoben.
+- Kein Ton, oder es erscheint nicht: Der Name des Tons in der .txt ist nicht der Name der Datei.
+- Umlaute und Akzente sehen seltsam aus: Die .txt wurde in einer alten Kodierung gespeichert. UltraStarT liest sie richtig und speichert in UTF-8.
+All das lässt sich korrigieren, ohne den Text von Hand anzufassen: Der Editor verschiebt die Noten auf der Karte und schreibt die .txt für dich.
+
 # Empfohlene Arbeitsweisen
 Das sind die Wege mit den besten Ergebnissen. Wähle den, der zu deinem Vorhaben passt.
 ## Zuerst: das Programm einrichten
 - Hilfe → «⬇ Programm einrichten» (öffnet sich beim ersten Start von selbst). Installiere immer ffmpeg; zum Erstellen von Songs auch Demucs + Whisper und RMVPE; zum Herunterladen von YouTube yt-dlp.
+- Downloads laufen im Hintergrund in einer Warteschlange: mehrere anklicken und weiterarbeiten; der Fortschritt steht unten. Bei den KI-Werkzeugen hat jede KI eine Karte mit ihren Modellen, dem Speicher, den jedes braucht (VRAM der Grafikkarte oder RAM des Rechners), und einer Schaltfläche, um sie vorab zu laden.
 - Wähle in Schritt 2 unter «Wie die Noten erkannt werden» RMVPE als «Tonhöhenerkennung»: bei Gitarren und Schlagzeug ist es viel genauer als die eingebaute.
 ## Einen neuen Song erstellen (am zuverlässigsten)
 - 1. Start → «Neu aus einer Datei» oder «Neu von YouTube», mit «Alles automatisch».
@@ -39,7 +97,12 @@ Das sind die Wege mit den besten Ergebnissen. Wähle den, der zu deinem Vorhaben
 - 4. Das Video in «⛶ Vorschau» mit «Videoverzögerung» einstellen.
 ## Nur singen
 - Auf dem Startbildschirm «🎮 Spielmodus» drücken. Mit installiertem ffmpeg siehst du auch die Hintergrundvideos.
+- Lieder: Ein Klick wählt ein Lied und «▶ Los, singen!» singt nur dieses (oder doppelklicke darauf). Für mehrere nacheinander setze sie mit «+» auf die Liste und drücke «▶ Liste singen».
+- Spieler: Wähle, wie viele ihr seid, und direkt darunter Name, Farbe und Mikrofon jedes Spielers. Jeder neue Spieler bekommt ein freies Mikrofon, falls es eines gibt; der Knopf zum Testen aller zeigt, welches zu hören ist. Entfernte Spieler bleiben gespeichert: Ein Klick unter «Haben schon gespielt» holt sie mit Name, Farbe und Mikrofon zurück. Mit «⚙» auf der Karte jedes Spielers stellst du Verstärkung und Empfindlichkeit seines Mikrofons ein.
+- Schwierigkeit: Leicht, Normal, Schwer oder Sandbox. In Sandbox ist die Tonhöhe egal: Alle Noten zählen wie Rap, und nur das Singen im Takt zählt (keine Rekorde oder Medaillen). Auch die Rap-Noten jedes Lieds werden nur nach dem Rhythmus gewertet.
+- Kioskmodus: «↕ Reihenfolge und Filter» sortiert (zum Beispiel nach zuletzt hinzugefügt) und filtert; «🔲 Raster» ändert, wie viele Cover in eine Reihe passen, den Abstand, ihre Anzeige und den rechten Bereich. Die Größe lässt sich auch mit «−» und «+» unten rechts oder mit Strg + Mausrad ändern, und die Lautstärke daneben wirkt sofort auf die laufende Hörprobe. Im Kiosk erscheint der Text mit 170 %; das lässt sich im Menü für das Aussehen ändern.
 ## Weitere nützliche Werkzeuge
+- Werkzeuge → «🎓 Stimme trainieren»: Ein kurzer Test zeigt, welche Töne du erreichst, deinen ungefähren Stimmtyp, wie lange dein Atem reicht und wie ruhig und sauber du singst. Dazu gibt es bewertete Übungen, die sich deiner Stimme anpassen, die Lieder deiner Bibliothek, die dir am besten liegen, ein Stimmgerät mit Klavier, deinen Fortschritt und Tipps. Wenn etwas wehtut oder du heiser wirst, hör auf: Es hilft beim Üben, ersetzt aber weder Arzt noch Lehrer.
 - Werkzeuge → «🎸 Instrumente trennen»: holt Stimme, Schlagzeug, Bass, Gitarre… aus jedem Song als Dateien.
 - Werkzeuge → «📚 Songverwaltung»: deine ganze Sammlung in einer Tabelle, mit dem, was jedem Song fehlt.
 - Datei → «👤 Profil exportieren oder importieren»: eine Sicherung deiner Einstellungen, Statistiken und letzten Projekte, oder um sie auf einen anderen Computer zu bringen.
@@ -169,7 +232,7 @@ Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
 - Der grüne Balken unter jeder Note zeigt, wie gut du sie getroffen hast, dazu eine Punktzahl von 10000.
 - Die Oktave ist egal: Ein Mann kann ein Frauenlied singen.
 - Unter „🔊 Mischung“ stellst du die „Mikrofonverzögerung“ ein, falls deine Linie immer zu spät ist, und die „Toleranz beim Singen“ (Streng, Normal, Leicht).
-- Mehrere Spieler, wie in UltraStar: Klicke auf die Schaltfläche neben „🎤 Singen“, um „Spieler“ zu öffnen. Füge bis zu 6 hinzu, jeder mit Namen, Mikrofon und Farbe (und im Duett, welchen Sänger er singt). Jeder erscheint in seiner Farbe über den Noten und bekommt seine eigene Punktzahl; die Vorschau zeigt alle.
+- Mehrere Spieler, wie in UltraStar: im Spielmodus bis zu 6, jeder mit Namen, Mikrofon und Farbe (und im Duett, welchen Sänger er singt). Jeder erscheint in seiner Farbe über den Noten und bekommt seine eigene Punktzahl.
 ## Vollbildvorschau
 - „⛶ Vorschau“ zeigt das Lied wie ein Karaoke: Hintergrund, Noten, Text, der sich einfärbt, und deine Tonhöhe, wenn du singst.
 - Leertaste: Wiedergabe oder Pause. Pfeile: 5 Sekunden zurück oder vor. M: Mikrofon. Esc: beenden.
@@ -225,6 +288,7 @@ Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
 
 ## Bibliothek, Rechtschreibung, Schwierigkeit und automatische Korrekturen
 - Bibliothek (Startseite): nach Genre, Sprache, Edition, Jahr, Liedern mit fehlenden Dateien oder alter Kodierung filtern. Mehrere anhaken und „🏷 Daten ändern…“ drücken, um Genre, Sprache, Edition, Jahr oder Autor auf einmal zu ändern (eine .txt.bak-Kopie bleibt erhalten).
+- Über der Liste stehen die Suche, die Sortierung (auch nach zuletzt hinzugefügt), „Filter“ und „Mehrere auswählen“. Unter „⋯ Optionen“ kannst du den Ordner wechseln oder öffnen, die Liste aktualisieren oder das Liederbuch als PDF speichern.
 - „📄 Liederbuch als PDF…“ speichert die angezeigten Lieder nach Künstler sortiert zum Drucken oder Teilen.
 - Das ✖ neben einem Lied (in der Bibliothek oder unter „Letzte Projekte“) entfernt es aus der Liste oder löscht seine Dateien, wie du willst. Gelöschtes kommt in den Papierkorb des Systems, wo du es wiederherstellen kannst; enthält ein Ordner nur dieses Lied, wird der ganze Ordner verschoben. „Die entfernten wieder zeigen“ holt sie zurück in die Liste.
 - Alte .txt in Windows-1252/Latin-1 oder mit kaputten Umlauten („canciÃ³n“) werden richtig gelesen und in UTF-8 gespeichert.
@@ -246,8 +310,8 @@ Alles wird im Ordner der App installiert, ohne Administratorrechte.
 - Tempo doppelt oder halb: nutze «👏 Takt klopfen» oder ein «Festes Tempo».
 - Zusätzliche Noten bei Chören: Chöre trennen (Schritt 1) und neu analysieren.
 - Noten eine Oktave zu hoch oder tief: auswählen und «+1 Oktave» oder «−1 Oktave».
-- YouTube lädt nicht: unter Werkzeuge → KI-Werkzeuge auf «yt-dlp aktualisieren» klicken.
-- Aktualisieren: im selben Fenster gibt es «yt-dlp aktualisieren», «ffmpeg aktualisieren» und «Neu installieren / aktualisieren» für Demucs und Whisper. KI-Modelle müssen nicht aktualisiert werden.
+- YouTube lädt nicht: unter Werkzeuge → KI-Werkzeuge «Abhängigkeiten» öffnen und bei yt-dlp auf «Aktualisieren» klicken.
+- Aktualisieren: im selben Fenster haben jede KI, yt-dlp und ffmpeg ihre Schaltfläche «Aktualisieren». KI-Modelle müssen nicht aktualisiert werden.
 
 # Glossar
 - Normale Note: wird gesungen und bewertet.

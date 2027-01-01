@@ -203,6 +203,15 @@ pub fn warn() -> Color32 {
     }
 }
 
+/// The colour of what is right or ready: green, darker on light themes.
+pub fn good() -> Color32 {
+    if LIGHT.load(std::sync::atomic::Ordering::Relaxed) {
+        Color32::from_rgb(14, 128, 62)
+    } else {
+        Color32::from_rgb(70, 220, 110)
+    }
+}
+
 /// Selected buttons and toggles: a solid, darker shade of the accent with white text, so the
 /// text stands out on any accent (a see-through orange or yellow under light text can't be read).
 pub fn strong_selection(v: &mut egui::Visuals, accent: Color32) {

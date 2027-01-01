@@ -96,7 +96,7 @@ impl Timbre {
         }
     }
     /// One sample at phase `ph` (radians), `tt` seconds after the note starts, for a tone of `f0` Hz.
-    fn sample(self, ph: f64, tt: f64, f0: f64) -> f64 {
+    pub(super) fn sample(self, ph: f64, tt: f64, f0: f64) -> f64 {
         let s = |k: f64| (ph * k).sin();
         match self {
             Timbre::Soft => s(1.0),

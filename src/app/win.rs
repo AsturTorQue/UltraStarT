@@ -18,7 +18,6 @@ pub(crate) struct Win<'a> {
     open: Option<&'a mut bool>,
     width: Option<f32>,
     height: Option<f32>,
-    min_width: Option<f32>,
     max_width: Option<f32>,
     pos: Option<egui::Pos2>,
     resizable: Option<bool>,
@@ -29,7 +28,7 @@ pub(crate) struct Win<'a> {
 
 impl<'a> Win<'a> {
     pub fn new(title: impl Into<String>) -> Self {
-        Win { title: title.into(), id: None, open: None, width: None, height: None, min_width: None, max_width: None, pos: None, resizable: None, vscroll: false, collapsible: None, anchor: None }
+        Win { title: title.into(), id: None, open: None, width: None, height: None, max_width: None, pos: None, resizable: None, vscroll: false, collapsible: None, anchor: None }
     }
     pub fn id(mut self, id: egui::Id) -> Self {
         self.id = Some(id);
@@ -51,10 +50,6 @@ impl<'a> Win<'a> {
         let s = s.into();
         self.width = Some(s.x);
         self.height = Some(s.y);
-        self
-    }
-    pub fn min_width(mut self, w: f32) -> Self {
-        self.min_width = Some(w);
         self
     }
     pub fn max_width(mut self, w: f32) -> Self {
@@ -86,9 +81,29 @@ impl<'a> Win<'a> {
     pub fn show(self, ctx: &egui::Context, add_contents: impl FnOnce(&mut egui::Ui)) {
         let id = self.id.unwrap_or_else(|| egui::Id::new(&self.title));
         let sized = id.with("apart_sized");
+        // the windows with options get more room between them, while everything fits; those
+        // with a height of their own (long lists) stay as they are
+        let roomy = self.height.is_none() && !ctx.data(|d| d.get_temp::<Tight>(id)).is_some_and(|t| t.0);
+        let main = ctx.clone();
+        let add_contents = move |ui: &mut egui::Ui| {
+            if roomy {
+                roomy_ui(ui);
+            }
+            // how much height there is before it has to scroll
+            let apart = ui.ctx().viewport_id() != main.viewport_id();
+            let max = if apart { ui.input(|i| i.viewport().monitor_size).map_or(900.0, |m| m.y) * 0.85 } else { main.screen_rect().height() - 60.0 };
+            let used = ui.scope(add_contents).response.rect.height();
+            if roomy && used > max {
+                main.data_mut(|d| d.insert_temp(id, Tight(true)));
+                ui.ctx().request_repaint();
+            }
+        };
         if let Some(o) = &self.open {
             if !**o {
-                ctx.data_mut(|d| d.remove::<Fit>(sized));
+                ctx.data_mut(|d| {
+                    d.remove::<Fit>(sized);
+                    d.remove::<Tight>(id);
+                });
                 return;
             }
         }
@@ -96,9 +111,9 @@ impl<'a> Win<'a> {
             self.inside(ctx, add_contents);
             return;
         }
-        let Win { title, open, width, height, min_width, .. } = self;
+        let Win { title, open, width, height, .. } = self;
         let mut open = open;
-        let w = width.unwrap_or(460.0).max(min_width.unwrap_or(0.0));
+        let w = width.unwrap_or(460.0);
         let builder = egui::ViewportBuilder::default()
             .with_title(plain_title(&title))
             .with_inner_size([w, height.unwrap_or(420.0)])
@@ -116,7 +131,7 @@ impl<'a> Win<'a> {
             }
             let (content, shown) = egui::CentralPanel::default()
                 .show(ctx, |ui| {
-                    let o = egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| add(ui));
+                    let o = egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, add);
                     (o.content_size, o.inner_rect.size())
                 })
                 .inner;
@@ -141,9 +156,6 @@ impl<'a> Win<'a> {
         if let Some(h) = self.height {
             win = win.default_height(h);
         }
-        if let Some(w) = self.min_width {
-            win = win.min_width(w);
-        }
         if let Some(w) = self.max_width {
             win = win.max_width(w);
         }
@@ -162,6 +174,24 @@ impl<'a> Win<'a> {
         // never taller than the main window: what doesn't fit scrolls
         win.vscroll(self.vscroll || self.anchor.is_none()).show(ctx, add_contents);
     }
+}
+
+/// This window doesn't fit with room to spare: it goes back to the usual spacing until it closes.
+#[derive(Clone, Copy, Default)]
+struct Tight(bool);
+
+/// More room between the options and inside the buttons.
+pub(crate) fn roomy_ui(ui: &mut egui::Ui) {
+    let s = ui.spacing_mut();
+    s.item_spacing = egui::vec2(10.0, 9.0);
+    s.button_padding = egui::vec2(10.0, 6.0);
+}
+
+/// The same for the menus that drop down (egui leaves no room at all around each option).
+pub(crate) fn roomy_menu(ui: &mut egui::Ui) {
+    let s = ui.spacing_mut();
+    s.item_spacing.y = 4.0;
+    s.button_padding = egui::vec2(8.0, 4.0);
 }
 
 /// How a window of its own is being fitted to what it shows.

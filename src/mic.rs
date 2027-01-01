@@ -143,6 +143,11 @@ impl MicSettings {
         f32::from_bits(self.gain.load(Ordering::Relaxed))
     }
 
+    /// How loud (dB) it must be to count as singing.
+    pub fn gate_db(&self) -> f32 {
+        self.gate()
+    }
+
     fn gate(&self) -> f32 {
         f32::from_bits(self.gate.load(Ordering::Relaxed))
     }
@@ -283,6 +288,20 @@ pub fn parse_pactl_sources(text: &str) -> Vec<InputDevice> {
         }
     }
     out
+}
+
+/// Which input the system uses by default (its id in `list_inputs`), if it says so.
+pub fn default_input() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let o = std::process::Command::new("pactl").arg("get-default-source").output().ok().filter(|o| o.status.success())?;
+        Some(String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        use cpal::traits::{DeviceTrait, HostTrait};
+        cpal::default_host().default_input_device().and_then(|d| d.name().ok())
+    }
 }
 
 /// The audio inputs of this computer (empty if they can't be listed: the default one is used).

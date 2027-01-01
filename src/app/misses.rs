@@ -151,6 +151,9 @@ impl App {
             let (mut sum, mut cnt) = (0.0_f32, 0usize);
             for &i in &counted {
                 let n = &self.song.notes[i];
+                if self.by_rhythm(n) {
+                    continue;
+                }
                 let (t0, t1) = (self.song.beat_to_sec(n.start as f64), self.song.beat_to_sec(n.end() as f64));
                 let a = s.sing.partition_point(|x| x.0 < t0);
                 let b = s.sing.partition_point(|x| x.0 < t1);

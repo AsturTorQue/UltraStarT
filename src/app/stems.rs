@@ -196,8 +196,44 @@ pub(crate) fn run(job: &StemsJob, log: &tools::Log, p: &Progress) -> StemsResult
 
 // ------------------------------------------------------------------ the window
 
+/// The sections of the window.
+#[derive(Clone, Copy, PartialEq, Default)]
+pub(super) enum StemsTab {
+    #[default]
+    Songs,
+    Model,
+    Output,
+    Advanced,
+    Results,
+}
+
+impl StemsTab {
+    const ALL: [StemsTab; 5] = [StemsTab::Songs, StemsTab::Model, StemsTab::Output, StemsTab::Advanced, StemsTab::Results];
+
+    fn title(self) -> &'static str {
+        match self {
+            StemsTab::Songs => t("🎵 Canciones"),
+            StemsTab::Model => t("🎸 Modelo y pistas"),
+            StemsTab::Output => t("💾 Formato y carpeta"),
+            StemsTab::Advanced => t("⚙ Opciones avanzadas"),
+            StemsTab::Results => t("✔ Resultado"),
+        }
+    }
+
+    fn hint(self) -> &'static str {
+        match self {
+            StemsTab::Songs => t("Separa canciones en pistas (voz, batería, bajo, guitarra…) con IA y las guarda como archivos. No toca el proyecto abierto."),
+            StemsTab::Model => t("Qué IA hace el trabajo y qué pistas quieres."),
+            StemsTab::Output => "",
+            StemsTab::Advanced => t("No hace falta tocarlas: así como vienen dan buen resultado."),
+            StemsTab::Results => "",
+        }
+    }
+}
+
 pub(super) struct StemsState {
     pub show: bool,
+    pub tab: StemsTab,
     pub files: Vec<PathBuf>,
     pub model: String,
     pub wanted: std::collections::BTreeSet<String>,
@@ -220,6 +256,7 @@ impl Default for StemsState {
     fn default() -> Self {
         StemsState {
             show: false,
+            tab: StemsTab::Songs,
             files: vec![],
             model: MODELS[0].0.into(),
             wanted: MODELS[0].3.iter().map(std::string::ToString::to_string).collect(),
@@ -278,6 +315,7 @@ impl App {
         self.config.set("pistas_formato", &st.format);
         self.config.save();
         self.stems.results = None;
+        self.stems.tab = StemsTab::Songs;
         let log = self.tool_log.clone();
         self.spawn_job(t("Separando instrumentos"), move |p| JobMsg::Stems(run(&job, &log, p)));
     }
@@ -289,280 +327,294 @@ impl App {
             self.show_log = true;
         }
         self.stems.results = Some(r);
+        self.stems.tab = StemsTab::Results;
         self.stems.show = true;
     }
 
     pub(super) fn stems_window(&mut self, ctx: &egui::Context) {
-        let dim = self.th.dim;
-        let busy = self.busy();
         let mut open = true;
-        let (mut add, mut add_project, mut pick_dir, mut go, mut install) = (false, false, false, false, None::<&'static str>);
-        let mut remove = None;
-        let project_audio = self.audio.as_ref().and_then(|a| a.path.clone());
-        let (has_demucs, has_sep, has_ff) = (self.has_demucs, self.has_karaoke, tools::has_ffmpeg());
-        Win::new(t("🎸 Separar instrumentos"))
-            .id(egui::Id::new("stems_window"))
-            .open(&mut open)
-            .default_width(520.0)
-            .vscroll(true)
-            .show(ctx, |ui| {
-                let st = &mut self.stems;
-                ui.label(RichText::new(t("Separa canciones en pistas (voz, batería, bajo, guitarra…) con IA y las guarda como archivos. No toca el proyecto abierto.")).small().color(dim));
-                ui.add_space(4.0);
-                // ---- the songs
-                ui.label(RichText::new(t("Canciones")).strong());
-                if st.files.is_empty() {
-                    ui.label(RichText::new(t("Añade uno o varios audios o vídeos.")).color(dim));
-                }
-                for (i, f) in st.files.iter().enumerate() {
-                    ui.horizontal(|ui| {
-                        if ui.small_button("✖").on_hover_text(t("Quitar de la lista")).clicked() {
-                            remove = Some(i);
-                        }
-                        ui.label(f.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
-                    });
-                }
-                ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(!busy, egui::Button::new(t("➕ Añadir archivos…"))).clicked() {
-                        add = true;
-                    }
-                    if let Some(p) = &project_audio {
-                        if !st.files.contains(p) && ui.add_enabled(!busy, egui::Button::new(t("Añadir el audio del proyecto"))).clicked() {
-                            add_project = true;
-                        }
-                    }
-                });
-                ui.separator();
-                // ---- the model and the tracks
-                ui.horizontal(|ui| {
-                    ui.label(t("Modelo"));
-                    let cur = model(&st.model);
-                    egui::ComboBox::from_id_salt("stems_model").selected_text(t(cur.1)).width(360.0).show_ui(ui, |ui| {
-                        for m in MODELS {
-                            if ui.selectable_label(st.model == m.0, t(m.1)).clicked() && st.model != m.0 {
-                                st.model = m.0.to_string();
-                                st.wanted = m.3.iter().map(std::string::ToString::to_string).collect();
-                                st.mix_without.clear();
-                                st.two_stems = None;
-                            }
-                        }
-                    });
-                });
-                let (_, _, demucs, stems) = model(&st.model);
-                if demucs && !has_demucs {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.colored_label(crate::theme::warn(), t("Demucs no está instalado."));
-                        if ui.add_enabled(!busy, egui::Button::new(t("Instalar Demucs"))).clicked() {
-                            install = Some("demucs");
-                        }
-                    });
-                }
-                if (!demucs || st.backing) && !has_sep {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.colored_label(crate::theme::warn(), t("El separador con IA (audio-separator) no está instalado"));
-                        if ui.add_enabled(!busy, egui::Button::new(t("Instalar el separador"))).clicked() {
-                            install = Some("karaoke");
-                        }
-                    });
-                }
-                if st.two_stems.is_some() && demucs {
-                    let s = st.two_stems.clone().unwrap_or_default();
-                    ui.label(tf("Se guardan «{}» y «{}».", &[stem_label(&s), stem_label(&format!("no_{s}"))]));
-                } else {
-                    ui.label(t("Pistas que se guardan:"));
-                    ui.horizontal_wrapped(|ui| {
-                        for s in stems {
-                            let mut on = st.wanted.contains(*s);
-                            if ui.checkbox(&mut on, stem_label(s)).changed() {
-                                if on {
-                                    st.wanted.insert(s.to_string());
-                                } else {
-                                    st.wanted.remove(*s);
-                                }
-                            }
-                        }
-                    });
-                }
-                // ---- format and folder
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(t("Formato"));
-                    for (k, name) in FORMATS {
-                        ui.radio_value(&mut st.format, k.to_string(), name);
-                    }
-                });
-                if st.format == "mp3" {
-                    ui.horizontal(|ui| {
-                        ui.label(t("Calidad del MP3"));
-                        for k in [128u32, 192, 256, 320] {
-                            ui.radio_value(&mut st.kbps, k, format!("{k} kbps"));
-                        }
-                    });
-                }
-                if !has_ff && st.format != "wav32" {
-                    ui.label(RichText::new(t("Sin ffmpeg las pistas se guardan en WAV. Instálalo en Herramientas para los demás formatos.")).small().color(crate::theme::warn()));
-                }
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(t("Guardar en"));
-                    match &st.out_dir {
-                        None => {
-                            ui.label(RichText::new(t("una carpeta «… - Pistas» junto a cada canción")).color(dim));
-                        }
-                        Some(d) => {
-                            ui.label(RichText::new(d.display().to_string()).color(dim));
-                        }
-                    }
-                    if ui.small_button(t("Elegir carpeta…")).clicked() {
-                        pick_dir = true;
-                    }
-                    if st.out_dir.is_some() && ui.small_button(t("Junto a cada canción")).clicked() {
-                        st.out_dir = None;
-                    }
-                });
-                // ---- advanced
-                egui::CollapsingHeader::new(t("⚙ Opciones avanzadas")).id_salt("stems_adv").show(ui, |ui| {
-                    if demucs {
-                        ui.horizontal_wrapped(|ui| {
-                            let mut two = st.two_stems.is_some();
-                            if ui.checkbox(&mut two, t("Solo una pista y el resto juntos")).on_hover_text(t("Más rápido: saca una sola pista (por ejemplo la voz) y todo lo demás en otra")).changed() {
-                                st.two_stems = two.then(|| "vocals".to_string());
-                            }
-                            if let Some(s) = &mut st.two_stems {
-                                egui::ComboBox::from_id_salt("stems_two").selected_text(stem_label(s)).show_ui(ui, |ui| {
-                                    for x in stems {
-                                        ui.selectable_value(s, x.to_string(), stem_label(x));
-                                    }
-                                });
-                            }
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(t("Pasadas"));
-                            ui.add(egui::Slider::new(&mut st.shifts, 1..=10)).on_hover_text(t("Separa varias veces con pequeños desplazamientos y hace la media: algo más limpio, pero cada pasada multiplica el tiempo"));
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(t("Solapamiento"));
-                            ui.add(egui::Slider::new(&mut st.overlap, 0.1..=0.75).fixed_decimals(2)).on_hover_text(t("Cuánto se solapan los trozos en que se corta la canción: más suaviza las uniones, pero tarda más"));
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(t("Hilos"));
-                            ui.add(egui::Slider::new(&mut st.jobs, 1..=8)).on_hover_text(t("Más hilos va más rápido con varios núcleos, pero usa más memoria"));
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(t("Si satura"));
-                            ui.radio_value(&mut st.clip, "rescale".to_string(), t("Bajar el volumen")).on_hover_text(t("Baja el volumen de toda la pista si algún momento se pasa"));
-                            ui.radio_value(&mut st.clip, "clamp".to_string(), t("Recortar los picos"));
-                        });
-                        ui.add_space(4.0);
-                    }
-                    ui.horizontal(|ui| {
-                        ui.label(t("Procesador"));
-                        ui.radio_value(&mut st.device, String::new(), t("Automático")).on_hover_text(t("La tarjeta gráfica si hay una compatible y tiene memoria libre; si no, el procesador"));
-                        ui.radio_value(&mut st.device, "cpu".to_string(), "CPU");
-                        if demucs {
-                            ui.radio_value(&mut st.device, "cuda".to_string(), t("Tarjeta gráfica"));
-                        }
-                    });
-                    if !demucs && st.device == "cuda" {
-                        st.device.clear();
-                    }
-                    if stems.contains(&"vocals") {
-                        ui.checkbox(&mut st.backing, t("Separar también la voz principal de los coros"));
-                        if st.backing {
-                            ui.horizontal(|ui| {
-                                ui.label(t("Modelo de coros"));
-                                for (k, name) in tools::KARAOKE_MODELS {
-                                    ui.radio_value(&mut st.backing_model, k.to_string(), t(name));
-                                }
-                            });
-                        }
-                    }
-                    if !(demucs && st.two_stems.is_some()) {
-                        ui.add_space(4.0);
-                        ui.label(t("Crear también una mezcla sin:"));
-                        ui.horizontal_wrapped(|ui| {
-                            for s in stems {
-                                let mut on = st.mix_without.contains(*s);
-                                if ui.checkbox(&mut on, stem_label(s)).changed() {
-                                    if on {
-                                        st.mix_without.insert(s.to_string());
-                                    } else {
-                                        st.mix_without.remove(*s);
-                                    }
-                                }
-                            }
-                        });
-                        ui.label(RichText::new(t("Por ejemplo, sin batería para tocarla tú encima, o sin voz para un karaoke.")).small().color(dim));
-                    }
-                });
-                ui.separator();
-                let ready = !st.files.is_empty() && (if demucs { has_demucs } else { has_sep }) && (!st.backing || has_sep);
-                let nothing = st.two_stems.is_none() && st.wanted.iter().all(|s| !stems.contains(&s.as_str())) && st.mix_without.is_empty() && !st.backing;
-                ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(ready && !busy && !nothing, egui::Button::new(RichText::new(t("▶ Separar")).strong())).clicked() {
-                        go = true;
-                    }
-                    ui.label(RichText::new(t("Puede tardar varios minutos por canción (más con el modelo afinado o con varias pasadas).")).small().color(dim));
-                });
-                if busy {
-                    ui.label(RichText::new(t("Trabajando… el progreso se ve abajo.")).color(dim));
-                }
-                if let Some(rs) = &st.results {
-                    ui.separator();
-                    for (f, r) in rs {
-                        let name = f.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                        match r {
-                            Ok((dir, files)) => {
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.label(RichText::new(format!("✔ {name}")).color(pitchcheck::MATCH_GOOD));
-                                    ui.label(RichText::new(tf("{} archivos", &[files.len().to_string()])).color(dim));
-                                    if ui.small_button(t("Abrir carpeta")).clicked() {
-                                        tools::open_folder(dir);
-                                    }
-                                });
-                            }
-                            Err(e) => {
-                                ui.label(RichText::new(format!("✖ {name}: {e}")).color(pitchcheck::MATCH_OFF));
-                            }
-                        }
-                    }
-                }
-            });
+        Win::new(t("🎸 Separar instrumentos")).id(egui::Id::new("stems_window")).open(&mut open).default_size([940.0, 620.0]).show(ctx, |ui| {
+            win::roomy_ui(ui);
+            let tab = self.stems.tab as u8;
+            self.in_two_columns(ui, ("stems_page", tab), Self::stems_sections, Self::stems_page);
+        });
         if !open {
             self.stems.show = false;
         }
+    }
+
+    fn stems_sections(&mut self, ui: &mut egui::Ui) {
+        let (th, busy) = (self.th, self.busy());
+        for s in StemsTab::ALL {
+            let n = match s {
+                StemsTab::Songs => self.stems.files.len(),
+                StemsTab::Results => self.stems.results.as_ref().map_or(0, std::vec::Vec::len),
+                _ => 0,
+            };
+            if s == StemsTab::Results && n == 0 {
+                continue;
+            }
+            let title = if n > 0 { format!("{} ({n})", s.title()) } else { s.title().to_string() };
+            kit::tab(ui, &mut self.stems.tab, s, &title);
+        }
+        kit::tabs_end(ui);
+        let st = &self.stems;
+        let (_, _, demucs, stems) = model(&st.model);
+        let tools_ok = (if demucs { self.has_demucs } else { self.has_karaoke }) && (!st.backing || self.has_karaoke);
+        let nothing = st.two_stems.is_none() && st.wanted.iter().all(|s| !stems.contains(&s.as_str())) && st.mix_without.is_empty() && !st.backing;
+        let missing = if st.files.is_empty() {
+            Some(t("Primero añade alguna canción."))
+        } else if !tools_ok {
+            Some(t("Falta instalar la IA del modelo elegido."))
+        } else if nothing {
+            Some(t("Elige al menos una pista."))
+        } else {
+            None
+        };
+        if kit::go(ui, &th, missing.is_none() && !busy, t("▶ Separar")) {
+            self.start_stems();
+        }
+        ui.add_space(4.0);
+        let text = missing.unwrap_or(t("Puede tardar varios minutos por canción (más con el modelo afinado o con varias pasadas)."));
+        kit::note(ui, text, th.dim);
+        self.job_ui(ui);
+    }
+
+    fn stems_page(&mut self, ui: &mut egui::Ui) {
+        let (th, tab) = (self.th, self.stems.tab);
+        kit::head(ui, &th, tab.title(), tab.hint());
+        match tab {
+            StemsTab::Songs => self.stems_songs_ui(ui),
+            StemsTab::Model => self.stems_model_ui(ui),
+            StemsTab::Output => self.stems_output_ui(ui),
+            StemsTab::Advanced => self.stems_advanced_ui(ui),
+            StemsTab::Results => self.stems_results_ui(ui),
+        }
+    }
+
+    fn stems_add_files(&mut self) {
+        let mut dlg = rfd::FileDialog::new()
+            .set_title(t("Canciones para separar"))
+            .add_filter("Audio / vídeo", &["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "mov", "aiff", "aif"])
+            .add_filter("Todos", &["*"]);
+        if let Some(d) = &self.project_dir {
+            dlg = dlg.set_directory(d);
+        }
+        for f in dlg.pick_files().unwrap_or_default() {
+            if !self.stems.files.contains(&f) {
+                self.stems.files.push(f);
+            }
+        }
+    }
+
+    fn stems_songs_ui(&mut self, ui: &mut egui::Ui) {
+        let (th, busy) = (self.th, self.busy());
+        let project_audio = self.audio.as_ref().and_then(|a| a.path.clone()).filter(|p| !self.stems.files.contains(p));
+        ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(!busy, egui::Button::new(t("➕ Añadir archivos…"))).clicked() {
+                self.stems_add_files();
+            }
+            if let Some(p) = project_audio {
+                if ui.add_enabled(!busy, egui::Button::new(t("Añadir el audio del proyecto"))).clicked() {
+                    self.stems.files.push(p);
+                }
+            }
+        });
+        ui.add_space(4.0);
+        let mut remove = None;
+        kit::block(ui, &th, "", "", |ui| {
+            if self.stems.files.is_empty() {
+                ui.label(RichText::new(t("Añade uno o varios audios o vídeos.")).color(th.dim));
+            }
+            for (i, f) in self.stems.files.iter().enumerate() {
+                if i > 0 {
+                    ui.separator();
+                }
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("✖").on_hover_text(t("Quitar de la lista")).clicked() {
+                            remove = Some(i);
+                        }
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.add(egui::Label::new(kit::file_name(f)).truncate()).on_hover_text(f.display().to_string());
+                        });
+                    });
+                });
+            }
+        });
         if let Some(i) = remove {
             self.stems.files.remove(i);
         }
-        if add {
-            let mut dlg = rfd::FileDialog::new()
-                .set_title(t("Canciones para separar"))
-                .add_filter("Audio / vídeo", &["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "mov", "aiff", "aif"])
-                .add_filter("Todos", &["*"]);
-            if let Some(d) = &self.project_dir {
-                dlg = dlg.set_directory(d);
-            }
-            if let Some(fs) = dlg.pick_files() {
-                for f in fs {
-                    if !self.stems.files.contains(&f) {
-                        self.stems.files.push(f);
-                    }
+    }
+
+    /// The programs the chosen options need and aren't installed.
+    fn stems_missing_ui(&mut self, ui: &mut egui::Ui) {
+        let demucs = model(&self.stems.model).2;
+        if demucs && !self.has_demucs {
+            self.missing_tool(ui, "demucs", t("Demucs no está instalado."));
+        }
+        if (!demucs || self.stems.backing) && !self.has_karaoke {
+            self.missing_tool(ui, "karaoke", t("El separador con IA (audio-separator) no está instalado"));
+        }
+    }
+
+    fn stems_model_ui(&mut self, ui: &mut egui::Ui) {
+        let th = self.th;
+        self.stems_missing_ui(ui);
+        let st = &mut self.stems;
+        kit::block(ui, &th, t("Modelo"), "", |ui| {
+            for m in MODELS {
+                if ui.radio(st.model == m.0, t(m.1)).clicked() && st.model != m.0 {
+                    st.model = m.0.to_string();
+                    st.wanted = m.3.iter().map(std::string::ToString::to_string).collect();
+                    st.mix_without.clear();
+                    st.two_stems = None;
                 }
             }
+        });
+        let (_, _, demucs, stems) = model(&st.model);
+        if !demucs && st.device == "cuda" {
+            st.device.clear();
         }
-        if add_project {
-            if let Some(p) = project_audio {
-                self.stems.files.push(p);
+        let two = st.two_stems.clone().filter(|_| demucs);
+        kit::block(ui, &th, t("Pistas que se guardan"), "", |ui| {
+            if let Some(s) = &two {
+                ui.label(tf("Se guardan «{}» y «{}».", &[stem_label(s), stem_label(&format!("no_{s}"))]));
+            } else {
+                ui.horizontal_wrapped(|ui| checks_of(ui, stems, &mut st.wanted));
             }
-        }
-        if pick_dir {
-            if let Some(d) = rfd::FileDialog::new().set_title(t("Carpeta para las pistas")).pick_folder() {
-                self.stems.out_dir = Some(d);
+            if stems.contains(&"vocals") {
+                ui.checkbox(&mut st.backing, t("Separar también la voz principal de los coros"));
+                if st.backing {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add_space(24.0);
+                        ui.label(RichText::new(t("Modelo de coros")).color(th.dim));
+                        for (k, name) in tools::KARAOKE_MODELS {
+                            ui.radio_value(&mut st.backing_model, k.to_string(), t(name));
+                        }
+                    });
+                }
             }
+        });
+        if two.is_none() {
+            kit::block(ui, &th, t("Crear también una mezcla sin:"), t("Por ejemplo, sin batería para tocarla tú encima, o sin voz para un karaoke."), |ui| {
+                ui.horizontal_wrapped(|ui| checks_of(ui, stems, &mut st.mix_without));
+            });
         }
-        if let Some(w) = install {
-            self.start_install_extra(w);
+    }
+
+    fn stems_output_ui(&mut self, ui: &mut egui::Ui) {
+        let th = self.th;
+        let st = &mut self.stems;
+        kit::block(ui, &th, t("Formato"), "", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (k, name) in FORMATS {
+                    ui.radio_value(&mut st.format, k.to_string(), name);
+                }
+            });
+            if st.format == "mp3" {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(t("Calidad del MP3")).color(th.dim));
+                    for k in [128u32, 192, 256, 320] {
+                        ui.radio_value(&mut st.kbps, k, format!("{k} kbps"));
+                    }
+                });
+            }
+        });
+        kit::block(ui, &th, t("Guardar en"), "", |ui| kit::folder_choice(ui, &th, &mut st.out_dir, t("Una carpeta «… - Pistas» junto a cada canción")));
+        if !self.has_ffmpeg && self.stems.format != "wav32" {
+            self.missing_tool(ui, "ffmpeg", t("Sin ffmpeg las pistas se guardan en WAV."));
         }
-        if go {
-            self.start_stems();
+    }
+
+    fn stems_advanced_ui(&mut self, ui: &mut egui::Ui) {
+        let th = self.th;
+        let st = &mut self.stems;
+        let (_, _, demucs, stems) = model(&st.model);
+        if demucs {
+            kit::block(ui, &th, "", "", |ui| {
+                let mut two = st.two_stems.is_some();
+                if ui.checkbox(&mut two, t("Solo una pista y el resto juntos")).changed() {
+                    st.two_stems = two.then(|| "vocals".to_string());
+                }
+                ui.label(RichText::new(t("Más rápido: saca una sola pista (por ejemplo la voz) y todo lo demás en otra")).color(th.dim));
+                if let Some(s) = &mut st.two_stems {
+                    egui::ComboBox::from_id_salt("stems_two").width(200.0).selected_text(stem_label(s)).show_ui(ui, |ui| {
+                        for x in stems {
+                            ui.selectable_value(s, x.to_string(), stem_label(x));
+                        }
+                    });
+                }
+            });
+            kit::block(ui, &th, t("Calidad y velocidad"), "", |ui| {
+                kit::grid("stems_quality").show(ui, |ui| {
+                    ui.label(t("Pasadas"));
+                    ui.add(egui::Slider::new(&mut st.shifts, 1..=10)).on_hover_text(t("Separa varias veces con pequeños desplazamientos y hace la media: algo más limpio, pero cada pasada multiplica el tiempo"));
+                    ui.end_row();
+                    ui.label(t("Solapamiento"));
+                    ui.add(egui::Slider::new(&mut st.overlap, 0.1..=0.75).fixed_decimals(2)).on_hover_text(t("Cuánto se solapan los trozos en que se corta la canción: más suaviza las uniones, pero tarda más"));
+                    ui.end_row();
+                    ui.label(t("Hilos"));
+                    ui.add(egui::Slider::new(&mut st.jobs, 1..=8)).on_hover_text(t("Más hilos va más rápido con varios núcleos, pero usa más memoria"));
+                    ui.end_row();
+                    ui.label(t("Si satura"));
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut st.clip, "rescale".to_string(), t("Bajar el volumen")).on_hover_text(t("Baja el volumen de toda la pista si algún momento se pasa"));
+                        ui.radio_value(&mut st.clip, "clamp".to_string(), t("Recortar los picos"));
+                    });
+                    ui.end_row();
+                });
+            });
+        }
+        kit::block(ui, &th, t("Las IAs usan"), "", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.radio_value(&mut st.device, String::new(), t("Automático")).on_hover_text(t("La tarjeta gráfica si hay una compatible y tiene memoria libre; si no, el procesador"));
+                ui.radio_value(&mut st.device, "cpu".to_string(), t("Procesador"));
+                if demucs {
+                    ui.radio_value(&mut st.device, "cuda".to_string(), t("Tarjeta gráfica"));
+                }
+            });
+        });
+    }
+
+    fn stems_results_ui(&mut self, ui: &mut egui::Ui) {
+        let th = self.th;
+        for (f, r) in self.stems.results.iter().flatten() {
+            kit::block(ui, &th, "", "", |ui| {
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        match r {
+                            Ok((dir, files)) => {
+                                if ui.button(t("Abrir carpeta")).clicked() {
+                                    tools::open_folder(dir);
+                                }
+                                kit::pill(ui, &format!("✔ {}", tf("{} archivos", &[files.len().to_string()])), crate::theme::good());
+                            }
+                            Err(_) => kit::pill(ui, t("✖ No se pudo"), pitchcheck::MATCH_OFF),
+                        }
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.add(egui::Label::new(RichText::new(kit::file_name(f)).strong()).truncate()).on_hover_text(f.display().to_string());
+                        });
+                    });
+                });
+                if let Err(e) = r {
+                    ui.add(egui::Label::new(RichText::new(e).color(th.dim)).wrap());
+                }
+            });
+        }
+    }
+}
+
+/// A box to tick for each track.
+fn checks_of(ui: &mut egui::Ui, stems: &[&str], chosen: &mut std::collections::BTreeSet<String>) {
+    for s in stems {
+        let mut on = chosen.contains(*s);
+        if ui.checkbox(&mut on, stem_label(s)).changed() {
+            if on {
+                chosen.insert(s.to_string());
+            } else {
+                chosen.remove(*s);
+            }
         }
     }
 }

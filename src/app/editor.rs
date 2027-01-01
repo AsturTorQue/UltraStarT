@@ -547,7 +547,7 @@ impl App {
                 let (y, col, w) = match near {
                     Some(n) => {
                         let shown = Self::sung_display(m, n.pitch + 60);
-                        let ok = (shown - (n.pitch + 60) as f32).abs() <= self.sing_tol();
+                        let ok = self.sung_ok(m, n);
                         (my(shown), self.sung_color(k, ok), if ok { 3.5 } else { 1.5 })
                     }
                     None => (my(m), if many { singer.col().gamma_multiply(0.5) } else { th.dim }, 0.0),

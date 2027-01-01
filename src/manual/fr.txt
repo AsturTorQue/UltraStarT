@@ -13,10 +13,68 @@ L'IA aide énormément, mais elle est loin d'être infaillible : testez chaque c
 - 3. Vérifiez les notes encadrées en orange avec le bouton «Suivante »» du panneau de droite, puis cliquez sur «💾 Enregistrer .txt».
 Copiez ensuite le dossier du projet dans le dossier des chansons d'UltraStar et chantez !
 
+# Comment fonctionnent UltraStar et les fichiers .txt
+Si vous n'avez jamais vu ce genre de karaoké, commencez ici : c'est plus simple qu'il n'y paraît.
+## L'idée
+- La chanson joue avec son audio d'origine. Par-dessus, on voit des barres : chaque barre est une syllabe, d'autant plus haute que la note est aiguë et d'autant plus longue qu'elle dure.
+- Pendant que vous chantez, le micro vous écoute et le programme calcule la note que vous faites. Si elle correspond à la barre, celle-ci se remplit et vous gagnez des points.
+- Inutile de chanter à la même octave que l'artiste : une voix grave et une voix aiguë marquent autant de points si elles font la même note.
+- Le programme ne comprend pas les mots : il compare la hauteur et le moment. Les paroles sont là pour vous guider.
+## Quels programmes existent
+- Pour chanter : UltraStar Deluxe, UltraStar WorldParty, Vocaluxe et Performous sont des jeux libres qui lisent le même type de chansons. Une chanson faite pour l'un marche en général dans tous.
+- Pour créer : un éditeur prépare le .txt en écoutant l'audio. C'est ce que fait UltraStarT, qui a aussi son propre jeu («🎮 Mode Jeu») : pas besoin d'en installer un autre.
+- Les jeux lisent un dossier de chansons (dans UltraStar, il s'appelle en général «songs»). Ajouter une chanson, c'est y copier son dossier et actualiser la liste.
+## Le dossier d'une chanson
+- Le .txt : les notes, les paroles et les infos. Avec l'audio, c'est la seule chose indispensable.
+- L'audio (mp3, ogg, m4a…) : la chanson telle quelle.
+- La pochette et le fond (jpg, png) et la vidéo (mp4, webm…) : facultatifs.
+- Le .txt appelle les autres fichiers par leur nom exact. Si vous en renommez un, changez-le aussi dans le .txt, sinon le jeu ne le trouvera pas.
+## Le .txt vu de l'intérieur
+C'est du texte simple : on peut l'ouvrir avec le bloc-notes. Voici un exemple inventé et complet :
+> #TITLE:Vuelve el tren
+> #ARTIST:Cometa Azul
+> #MP3:Cometa Azul - Vuelve el tren.mp3
+> #COVER:Cometa Azul - Vuelve el tren.jpg
+> #LANGUAGE:Spanish
+> #BPM:240
+> #GAP:2000
+> : 0 4 0 Vuel
+> : 4 4 2 ve
+> : 10 3 4  el
+> * 14 10 5  tren
+> - 26
+> : 32 4 4 muy
+> : 38 3 2  des
+> : 41 3 2 pa
+> : 46 12 0 cio
+> E
+## Les lignes qui commencent par #
+- Ce sont les infos : titre, artiste, langue… et les noms des fichiers. «#MP3» sert pour n'importe quel audio, pas seulement le mp3 ; le nouveau format l'appelle «#AUDIO».
+- «#GAP» : combien de millisecondes s'écoulent entre le début de l'audio et le temps 0. Ici, 2000 = 2 secondes.
+- «#BPM» : la vitesse. Un temps du .txt est un quart de temps de la musique : il dure donc 15 ÷ BPM secondes. Avec 240, chaque temps dure 0,0625 seconde.
+- D'autres courants : «#VIDEO» et «#VIDEOGAP» (la vidéo et son décalage), «#GENRE», «#YEAR», «#EDITION» et «#PREVIEWSTART» (d'où part l'extrait).
+## Les lignes des notes
+- Chacune contient : type, temps où elle commence, nombre de temps qu'elle dure, hauteur et syllabe.
+- «: 10 3 4  el» est une note normale qui commence au temps 10, dure 3, a la hauteur 4 (Mi) et dit «el». À la montre : 2 secondes du GAP + 10 × 0,0625 = seconde 2,6.
+- La hauteur se compte en demi-tons : 0 est le Do central, 1 est Do#, 2 est Ré… et les nombres négatifs sont plus graves.
+- Le type est le premier signe : «:» normale, «*» dorée (compte double), «F» libre (sans points), «R» rap et «G» rap dorée (c'est le rythme qui compte, pas la hauteur).
+- L'espace en plus avant la syllabe sépare les mots : «Vuel» + «ve» se lit «Vuelve», et « el» commence un autre mot.
+- Un «~» à la place d'une syllabe prolonge la précédente sur une autre note.
+- «- 26» termine la phrase : à ce temps, l'écran passe à la suivante. «E» est la fin.
+- Dans les duos, «P1» et «P2» séparent les notes de chaque chanteur.
+## Pourquoi une chanson va parfois de travers
+- Tout est en avance ou en retard de la même façon : le «#GAP» n'est pas celui de votre audio (fréquent avec une autre version de la chanson).
+- Elle commence bien et se décale petit à petit : le «#BPM» n'est pas exact.
+- Les temps sont bons mais rien n'est juste : les hauteurs sont fausses, ou toutes décalées d'autant vers le haut ou le bas.
+- Pas de son, ou elle n'apparaît pas : le nom de l'audio dans le .txt n'est pas celui du fichier.
+- Les accents s'affichent mal : le .txt a été enregistré avec un ancien codage. UltraStarT les lit bien et enregistre en UTF-8.
+Tout cela se corrige sans toucher au texte à la main : l'éditeur déplace les notes sur la carte et écrit le .txt pour vous.
+
 # Façons de travailler recommandées
 Voici les façons qui donnent les meilleurs résultats. Choisissez celle qui ressemble le plus à ce que vous voulez faire.
 ## Avant tout : préparer le programme
 - Aide → « ⬇ Préparer le programme » (s'ouvre tout seul la première fois). Installez toujours ffmpeg ; pour créer des chansons, aussi Demucs + Whisper et RMVPE ; pour télécharger depuis YouTube, yt-dlp.
+- Les téléchargements se font en arrière-plan, en file d'attente : lancez-en plusieurs et continuez à travailler ; la progression s'affiche en bas. Dans les outils d'IA, chaque IA a une fiche avec ses modèles, la mémoire nécessaire à chacun (VRAM de la carte graphique ou RAM de l'ordinateur) et un bouton pour les télécharger avant de vous en servir.
 - À l'étape 2, dans « Comment les notes sont détectées », choisissez RMVPE comme « Détection de la hauteur » : avec guitares et batterie, il est bien plus juste que la détection intégrée.
 ## Créer une nouvelle chanson (le plus fiable)
 - 1. Accueil → « Nouveau depuis un fichier » ou « Nouveau depuis YouTube », avec « Tout automatique ».
@@ -43,7 +101,12 @@ Voici les façons qui donnent les meilleurs résultats. Choisissez celle qui res
 - 4. Réglez la vidéo dans « ⛶ Aperçu » avec « Retard de la vidéo ».
 ## Seulement chanter
 - Cliquez sur « 🎮 Mode Jeu » sur l'écran d'accueil. Avec ffmpeg installé, les vidéos de fond s'affichent.
+- Chansons : un clic en choisit une et «▶ On chante !» ne chante que celle-là (ou double-cliquez dessus). Pour en chanter plusieurs à la suite, mettez-les dans la liste avec «+» et appuyez sur «▶ Chanter la liste».
+- Joueurs : choisissez combien vous êtes et, juste en dessous, le nom, la couleur et le micro de chacun. Chaque nouveau joueur reçoit un micro libre s'il y en a un ; le bouton pour tous les essayer montre lequel s'entend. Les joueurs retirés sont gardés : un clic sous « Ont déjà joué » les ramène avec leur nom, leur couleur et leur micro. «⚙», sur la fiche de chacun, règle le gain et la sensibilité de son micro.
+- Difficulté : Facile, Normal, Difficile ou Sandbox. En Sandbox, la hauteur n'a pas d'importance : toutes les notes comptent comme du rap et seul le rythme compte (ni records ni médailles). Les notes de rap de toute chanson sont aussi notées uniquement au rythme.
+- Mode kiosque : « ↕ Tri et filtres » trie (par dernières ajoutées, par exemple) et filtre ; « 🔲 Grille » change le nombre de pochettes par ligne, l'espacement, ce qu'elles affichent et le panneau de droite. La taille se change aussi avec «−» et «+» en bas à droite ou avec Ctrl + molette, et le volume à côté agit tout de suite sur l'extrait en cours. Au kiosque, les paroles sont à 170 % ; cela se change dans le menu d'aspect de l'écran.
 ## Autres outils utiles
+- Outils → « 🎓 Entraîner sa voix » : un petit test indique les notes que vous atteignez, votre type de voix approximatif, la durée de votre souffle et si vous chantez stable et juste. Il y a aussi des exercices notés adaptés à votre voix, les chansons de votre bibliothèque qui vous vont le mieux, un accordeur avec piano, vos progrès et des conseils. Si cela fait mal ou si votre voix s'enroue, arrêtez : c'est une aide pour s'exercer, pas un médecin ni un professeur.
 - Outils → « 🎸 Séparer les instruments » : sort la voix, la batterie, la basse, la guitare… de n'importe quelle chanson en fichiers.
 - Outils → « 📚 Gestionnaire de chansons » : toute votre collection dans un tableau, avec ce qui manque à chacune.
 - Fichier → « 👤 Exporter ou importer le profil » : une copie de vos réglages, statistiques et projets récents, ou pour les passer sur un autre ordinateur.
@@ -169,7 +232,7 @@ Titre, artiste, langue, genre, année, pochette, fond et vidéo.
 - La petite barre verte sous chaque note montre à quel point vous l'avez réussie, avec un score sur 10000.
 - L'octave n'a pas d'importance : un homme peut chanter une chanson de femme.
 - Dans « 🔊 Mixage », réglez la « Latence du micro » si votre ligne est toujours en retard, et la « Tolérance au chant » (Strict, Normal, Facile).
-- Plusieurs joueurs, comme dans UltraStar : appuyez sur le bouton à côté de « 🎤 Chanter » pour ouvrir « Joueurs ». Ajoutez-en jusqu'à 6, chacun avec son nom, son micro et sa couleur (et dans un duo, quel chanteur il fait). Chacun apparaît dans sa couleur sur les notes et a son score ; l'aperçu montre ceux de tous.
+- Plusieurs joueurs, comme dans UltraStar : en Mode Jeu, jusqu'à 6, chacun avec son nom, son micro et sa couleur (et dans un duo, quel chanteur il fait). Chacun apparaît dans sa couleur sur les notes et a son score.
 ## Aperçu plein écran
 - « ⛶ Aperçu » montre la chanson comme un karaoké : fond, notes, paroles qui se colorent et votre hauteur si vous chantez.
 - Espace : lecture ou pause. Flèches : 5 secondes en arrière ou en avant. M : micro. Échap : quitter.
@@ -225,6 +288,7 @@ Titre, artiste, langue, genre, année, pochette, fond et vidéo.
 
 ## Bibliothèque, orthographe, difficulté et corrections automatiques
 - Bibliothèque (accueil) : filtrez par genre, langue, édition, année, chansons avec des fichiers manquants ou un ancien encodage. Cochez-en plusieurs et appuyez sur « 🏷 Modifier les données… » pour changer genre, langue, édition, année ou auteur d'un coup (une copie .txt.bak est conservée).
+- Au-dessus de la liste : la recherche, l'ordre (aussi par dernières ajoutées), « Filtres » et « En choisir plusieurs ». Dans « ⋯ Options », vous pouvez changer de dossier, l'ouvrir, actualiser la liste ou enregistrer le recueil en PDF.
 - « 📄 Recueil PDF… » enregistre la liste des chansons affichées, triée par artiste, pour l'imprimer ou la partager.
 - La ✖ à côté d'une chanson (dans la bibliothèque ou dans « Projets récents ») la retire de la liste ou supprime ses fichiers, au choix. La suppression les envoie dans la corbeille du système, d'où vous pouvez les récupérer ; si un dossier ne contient que cette chanson, tout le dossier part. « Réafficher les retirées » les remet dans la liste.
 - Les anciens .txt en Windows-1252/Latin-1 ou aux accents abîmés (« canciÃ³n ») sont lus correctement et enregistrés en UTF-8.
@@ -246,8 +310,8 @@ Tout s'installe dans le dossier de l'application, sans droits administrateur.
 - Tempo doublé ou divisé : utilisez «👏 Taper le rythme» ou un «Tempo fixe».
 - Notes en trop là où il y a des chœurs : séparez les chœurs (étape 1) et réanalysez.
 - Notes une octave trop haut ou trop bas : sélectionnez-les et utilisez «+1 octave» ou «−1 octave».
-- YouTube ne télécharge pas : dans Outils → Outils d'IA, cliquez sur «Mettre à jour yt-dlp».
-- Mettre à jour : la même fenêtre propose «Mettre à jour yt-dlp», «Mettre à jour ffmpeg» et «Réinstaller / mettre à jour» pour Demucs et Whisper. Les modèles d'IA n'ont pas besoin de mise à jour.
+- YouTube ne télécharge pas : dans Outils → Outils d'IA, ouvrez «Dépendances» et cliquez sur «Mettre à jour» pour yt-dlp.
+- Mettre à jour : dans la même fenêtre, chaque IA, yt-dlp et ffmpeg ont leur bouton «Mettre à jour». Les modèles d'IA n'ont pas besoin de mise à jour.
 
 # Glossaire
 - Note normale : chantée et notée.

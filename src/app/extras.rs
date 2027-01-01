@@ -423,7 +423,10 @@ impl App {
             let cur = self.song.line_at(&lines, beat);
             let white = Color32::WHITE;
             let dim = Color32::from_gray(150);
-            let look = self.look.clone();
+            let mut look = self.look.clone();
+            if self.kiosk_on() {
+                look.lyrics = look.lyrics_kiosk;
+            }
             // header
             if look.header {
                 let title = format!("{} — {}", self.song.artist, self.song.title);
@@ -893,8 +896,8 @@ impl App {
                     }
                     let near = line.iter().map(|&i| &self.song.notes[i]).find(|n| (n.start as f64) <= bt && bt < n.end() as f64);
                     let Some(n) = near else { continue };
-                    let dm = Self::sung_display(m, n.pitch + 60) - 60.0;
-                    let ok = Self::sung_diff(m, n.pitch + 60).abs() <= self.sing_tol();
+                    let dm = self.sung_at(m, n) - 60.0;
+                    let ok = self.sung_ok(m, n);
                     p.circle_filled(Pos2::new(x(bt), y(dm)), 3.0, self.sung_color(k, ok));
                 }
             }
@@ -930,7 +933,6 @@ impl App {
             }
         }
         if look.sparks {
-            let tol = self.sing_tol();
             for &k in who {
                 let Some(singer) = self.singers.get(k) else { continue };
                 let a = singer.sing.partition_point(|s| s.0 < now - SPARK_S);
@@ -938,7 +940,7 @@ impl App {
                 for &(ts, m) in &singer.sing[a..b] {
                     let bt = self.song.sec_to_beat(ts);
                     let near = line.iter().map(|&i| &self.song.notes[i]).find(|n| (n.start as f64) <= bt && bt < n.end() as f64);
-                    let Some(n) = near.filter(|n| n.kind != NoteKind::Freestyle && Self::sung_diff(m, n.pitch + 60).abs() <= tol) else { continue };
+                    let Some(n) = near.filter(|n| n.kind != NoteKind::Freestyle && self.sung_ok(m, n)) else { continue };
                     // a few of the heard moments throw a spark, always the same ones
                     let seed = ts.to_bits() ^ ((k as u64 + 1) << 56);
                     if rnd(seed) > 0.45 {
@@ -946,7 +948,7 @@ impl App {
                     }
                     let age = (now - ts) as f32;
                     let life = age / SPARK_S as f32;
-                    let from = Pos2::new(x(bt), y(Self::sung_display(m, n.pitch + 60) - 60.0));
+                    let from = Pos2::new(x(bt), y(self.sung_at(m, n) - 60.0));
                     let v = Vec2::new((rnd(seed ^ 1) - 0.5) * 110.0, -(60.0 + rnd(seed ^ 2) * 110.0));
                     let at = from + v * age + Vec2::new(0.0, 160.0 * age * age);
                     let golden = matches!(n.kind, NoteKind::Golden | NoteKind::RapGolden);

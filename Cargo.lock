@@ -3977,7 +3977,7 @@ dependencies = [
 
 [[package]]
 name = "ultrastar-creator"
-version = "0.16.6"
+version = "0.17.0"
 dependencies = [
  "cpal",
  "eframe",

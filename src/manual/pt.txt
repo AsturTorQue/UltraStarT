@@ -13,10 +13,68 @@ A IA ajuda muitíssimo, mas está muito longe de ser infalível: experimenta cad
 - 3. Reveja as notas marcadas a laranja com o botão «Seguinte »» do painel direito e clique em «💾 Guardar .txt».
 Depois copie a pasta do projeto para a pasta de músicas do UltraStar e cante!
 
+# Como funcionam o UltraStar e os ficheiros .txt
+Se nunca viste um karaoke deste tipo, começa por aqui: é mais simples do que parece.
+## A ideia
+- A música toca com o seu áudio original. Por cima veem-se umas barras: cada barra é uma sílaba, mais alta quanto mais aguda é a nota e mais comprida quanto mais dura.
+- Enquanto cantas, o microfone ouve-te e o programa calcula que nota dás. Se coincide com a barra, esta enche-se e ganhas pontos.
+- Não é preciso cantar na mesma oitava que o artista: uma voz grave e uma aguda pontuam igual se derem a mesma nota.
+- O programa não entende as palavras: compara o tom e o momento. A letra está lá para a seguires tu.
+## Que programas há
+- Para cantar: UltraStar Deluxe, UltraStar WorldParty, Vocaluxe e Performous são jogos livres que leem o mesmo tipo de músicas. Uma música feita para um costuma servir em todos.
+- Para criar: um editor prepara o .txt ouvindo o áudio. É o que faz o UltraStarT, que além disso tem o seu próprio jogo («🎮 Modo Jogo»), por isso não precisas de instalar outro.
+- Os jogos leem uma pasta de músicas (no UltraStar costuma chamar-se «songs»). Adicionar uma música é copiar para lá a sua pasta e atualizar a lista.
+## A pasta de uma música
+- O .txt: as notas, a letra e os dados. É a única coisa imprescindível, juntamente com o áudio.
+- O áudio (mp3, ogg, m4a…): a música tal como é.
+- A capa e o fundo (jpg, png) e o vídeo (mp4, webm…): opcionais.
+- O .txt chama os outros ficheiros pelo nome exato. Se mudares o nome de um, muda-o também dentro do .txt, ou o jogo não o encontrará.
+## O .txt por dentro
+É texto normal: pode abrir-se com o bloco de notas. Este é um exemplo inventado e completo:
+> #TITLE:Vuelve el tren
+> #ARTIST:Cometa Azul
+> #MP3:Cometa Azul - Vuelve el tren.mp3
+> #COVER:Cometa Azul - Vuelve el tren.jpg
+> #LANGUAGE:Spanish
+> #BPM:240
+> #GAP:2000
+> : 0 4 0 Vuel
+> : 4 4 2 ve
+> : 10 3 4  el
+> * 14 10 5  tren
+> - 26
+> : 32 4 4 muy
+> : 38 3 2  des
+> : 41 3 2 pa
+> : 46 12 0 cio
+> E
+## As linhas que começam por #
+- São os dados: título, artista, idioma… e os nomes dos ficheiros. «#MP3» serve para qualquer áudio, não só mp3; o formato novo chama-lhe «#AUDIO».
+- «#GAP»: quantos milissegundos passam desde o início do áudio até ao pulso 0. Aqui, 2000 = 2 segundos.
+- «#BPM»: a velocidade. Um pulso do .txt é um quarto do pulso da música, por isso dura 15 ÷ BPM segundos. Com 240, cada pulso dura 0,0625 segundos.
+- Outros habituais: «#VIDEO» e «#VIDEOGAP» (o vídeo e o seu atraso), «#GENRE», «#YEAR», «#EDITION» e «#PREVIEWSTART» (de onde toca a amostra).
+## As linhas das notas
+- Cada uma tem: tipo, pulso em que começa, quantos pulsos dura, tom e sílaba.
+- «: 10 3 4  el» é uma nota normal que começa no pulso 10, dura 3, tem o tom 4 (Mi) e diz «el». No relógio: 2 segundos do GAP + 10 × 0,0625 = segundo 2,6.
+- O tom conta-se em semitons: 0 é o Dó central, 1 é Dó#, 2 é Ré… e os negativos são mais graves.
+- O tipo é o primeiro sinal: «:» normal, «*» dourada (vale o dobro), «F» livre (não pontua), «R» rap e «G» rap dourada (conta o ritmo, não o tom).
+- O espaço extra antes da sílaba separa as palavras: «Vuel» + «ve» lê-se «Vuelve», e « el» começa outra palavra.
+- Um «~» em vez de sílaba prolonga a anterior com outra nota.
+- «- 26» acaba a frase: nesse pulso o ecrã passa à seguinte. «E» é o fim.
+- Nos duetos, «P1» e «P2» separam as notas de cada cantor.
+## Porque é que às vezes uma música não corre bem
+- Está tudo adiantado ou atrasado por igual: o «#GAP» não é o do teu áudio (acontece muito se usas outra versão da música).
+- Começa bem e vai-se afastando pouco a pouco: o «#BPM» não é exato.
+- Os tempos estão bem mas nunca acerta: os tons estão mal, ou todos subidos ou descidos por igual.
+- Não se ouve ou não aparece: o nome do áudio no .txt não coincide com o do ficheiro.
+- Os acentos saem estranhos: o .txt está guardado com uma codificação antiga. O UltraStarT lê-os bem e guarda em UTF-8.
+Tudo isto se corrige sem mexer no texto à mão: o editor move as notas no mapa e escreve o .txt por ti.
+
 # Formas recomendadas de trabalhar
 Estas são as maneiras que dão melhor resultado. Escolhe a que se parece com o que queres fazer.
 ## Antes de tudo: prepara o programa
 - Ajuda → «⬇ Preparar o programa» (abre sozinho da primeira vez). Instala sempre o ffmpeg; para criar músicas, também Demucs + Whisper e RMVPE; para descarregar do YouTube, o yt-dlp.
+- Os downloads vão em segundo plano e em fila: carrega em vários e continua a trabalhar; o progresso vê-se em baixo. Nas ferramentas de IA, cada IA tem uma ficha com os seus modelos, a memória de que cada um precisa (VRAM da placa gráfica ou RAM do computador) e um botão para os descarregar antes de os usares.
 - No passo 2, em «Como se detetam as notas», escolhe RMVPE em «Deteção de tom»: com guitarras e bateria acerta muito mais do que a integrada.
 ## Criar uma música nova (o mais fiável)
 - 1. Início → «Novo a partir de um ficheiro» ou «Novo a partir do YouTube», com «Tudo automático».
@@ -39,7 +97,12 @@ Estas são as maneiras que dão melhor resultado. Escolhe a que se parece com o 
 - 4. Ajusta o vídeo em «⛶ Pré-visualização» com «Atraso do vídeo».
 ## Só cantar
 - Carrega em «🎮 Modo Jogo» no início. Com o ffmpeg instalado veem-se os vídeos de fundo.
+- Músicas: um clique escolhe uma e «▶ A cantar!» canta só essa (ou faz duplo clique nela). Se quiseres várias seguidas, põe-nas na lista com «+» e carrega em «▶ Cantar a lista».
+- Jogadores: escolhe quantos são e, logo abaixo, o nome, a cor e o microfone de cada um. Cada jogador novo recebe um microfone livre, se houver; o botão de testar todos mostra qual se ouve. Quem tirares fica guardado: volta com um clique em «Jogaram antes», com o seu nome, a sua cor e o seu microfone. Com «⚙», na sua ficha, ajustam-se o ganho e a sensibilidade do seu microfone.
+- Dificuldade: Fácil, Normal, Difícil ou Sandbox. No Sandbox o tom não importa: todas as notas valem como se fossem de rap e só conta cantar a tempo (não guarda recordes nem medalhas). As notas de rap de qualquer música também pontuam só pelo ritmo.
+- Modo quiosque: «↕ Ordem e filtros» ordena (por exemplo, pelas últimas adicionadas) e filtra; «🔲 Grade» muda quantas capas cabem por fila, a separação, o que se vê nelas e o painel da direita. O tamanho também se muda com «−» e «+» em baixo à direita ou com Ctrl + roda, e o volume ao lado muda logo a amostra da música que estiver a tocar. No quiosque a letra aparece a 170 %; muda-se no menu do aspeto do ecrã.
 ## Outras ferramentas úteis
+- Ferramentas → «🎓 Treinar a voz»: um teste curto diz que notas alcanças, o teu tipo de voz aproximado, quanto aguentas o ar e quão firme e afinado cantas. Há também exercícios com pontuação adaptados à tua voz, as músicas da tua biblioteca que melhor te ficam, um afinador com piano, o teu progresso e conselhos. Se algo doer ou ficares rouco, para: é uma ajuda para praticar, não um médico nem um professor.
 - Ferramentas → «🎸 Separar instrumentos»: tira a voz, a bateria, o baixo, a guitarra… de qualquer música como ficheiros.
 - Ferramentas → «📚 Gestor de músicas»: toda a tua coleção numa tabela, com o que falta a cada uma.
 - Arquivo → «👤 Exportar ou importar o perfil»: uma cópia das tuas definições, estatísticas e projetos recentes, ou para os passar para outro computador.
@@ -171,7 +234,7 @@ Título, artista, idioma, género, ano, capa, fundo e vídeo.
 - A barrinha verde sob cada nota mostra quanto a acertou, e verá uma pontuação em 10000.
 - A oitava não importa: um homem pode cantar uma música de mulher.
 - Em «🔊 Mistura» pode ajustar o «Atraso do microfone» se a sua linha vier sempre atrasada e a «Margem ao cantar» (Rigoroso, Normal, Fácil).
-- Vários jogadores, como no UltraStar: carrega no botão junto a «🎤 Cantar» para abrir «Jogadores». Adiciona até 6, cada um com o seu nome, microfone e cor (e num dueto, que cantor faz). Cada um aparece na sua cor sobre as notas e tem a sua pontuação; a pré-visualização mostra a de todos.
+- Vários jogadores, como no UltraStar: no Modo Jogo, até 6, cada um com o seu nome, microfone e cor (e num dueto, que cantor faz). Cada um aparece na sua cor sobre as notas e tem a sua pontuação.
 ## Pré-visualização em ecrã inteiro
 - «⛶ Pré-visualização» mostra a música como num karaoke: fundo, notas, letra que se colore e o seu tom se cantar.
 - Espaço: reproduzir ou pausar. Setas: 5 segundos para trás ou para a frente. M: microfone. Esc: sair.
@@ -227,6 +290,7 @@ Título, artista, idioma, género, ano, capa, fundo e vídeo.
 
 ## Biblioteca, ortografia, dificuldade e correções automáticas
 - Biblioteca (início): filtre por género, idioma, edição, ano, músicas a que faltam ficheiros ou com codificação antiga. Marque várias e carregue em «🏷 Alterar dados…» para mudar o género, idioma, edição, ano ou autor de uma vez (fica uma cópia .txt.bak).
+- Por cima da lista estão a pesquisa, a ordem (também pelas últimas adicionadas), «Filtros» e «Escolher várias». Em «⋯ Opções» podes mudar de pasta, abri-la, atualizar a lista ou guardar o cancioneiro em PDF.
 - «📄 Cancioneiro PDF…» guarda a lista das músicas visíveis, ordenada por artista, para imprimir ou partilhar.
 - O ✖ ao lado de uma música (na biblioteca ou em «Projetos recentes») tira-a da lista ou apaga os seus ficheiros, como preferires. Apagar envia-os para o lixo do sistema, de onde os podes recuperar; se uma pasta só tem essa música, vai a pasta inteira. «Voltar a mostrar as tiradas» devolve-as à lista.
 - Os .txt antigos em Windows-1252/Latin-1 ou com acentos estragados («canciÃ³n») leem-se bem e guardam-se em UTF-8.
@@ -248,8 +312,8 @@ Tudo se instala dentro da pasta da app, sem permissões de administrador.
 - O tempo sai a dobrar ou a metade: use «👏 Tocar o ritmo» ou defina um «Tempo fixo».
 - Aparecem notas a mais em partes com coros: separe os coros (passo 1) e analise de novo.
 - Notas uma oitava acima ou abaixo: selecione-as e use «+1 oitava» ou «−1 oitava».
-- O YouTube não descarrega: em Ferramentas → Ferramentas de IA clique em «Atualizar yt-dlp».
-- Atualizar: na mesma janela há «Atualizar yt-dlp», «Atualizar ffmpeg» e «Reinstalar / atualizar» para o Demucs e o Whisper. Os modelos de IA não precisam de ser atualizados.
+- O YouTube não descarrega: em Ferramentas → Ferramentas de IA entre em «Dependências» e clique em «Atualizar» no yt-dlp.
+- Atualizar: na mesma janela, cada IA, o yt-dlp e o ffmpeg têm o seu botão «Atualizar». Os modelos de IA não precisam de ser atualizados.
 
 # Glossário
 - Nota normal: canta-se e pontua.

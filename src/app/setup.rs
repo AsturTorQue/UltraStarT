@@ -20,128 +20,101 @@ impl App {
     }
 
     pub(super) fn setup_window(&mut self, ctx: &egui::Context) {
-        let dim = self.th.dim;
-        let busy = self.busy();
         let mut open = true;
-        let (mut close, mut ff, mut yt, mut ai, mut rmvpe) = (false, false, false, false, false);
-        let ok = |ui: &mut egui::Ui| {
-            ui.label(RichText::new(t("✔ Instalado")).color(pitchcheck::MATCH_GOOD).strong());
-        };
+        // everything in sight at once, whatever the size of the main window
+        let size = (ctx.screen_rect().size() - Vec2::new(40.0, 90.0)).min(Vec2::new(940.0, 580.0));
         Win::new(t("⬇ Preparar el programa"))
             .id(egui::Id::new("setup_window"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
-            .default_width(520.0)
+            .default_width(size.x)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label(RichText::new(t("¡Bienvenido! UltraStarT funciona solo, pero con estos programas gratuitos puede hacer mucho más. Se descargan dentro de la carpeta del programa y no cambian nada más en el ordenador.")).color(dim));
-                ui.add_space(6.0);
+                win::roomy_ui(ui);
+                ui.allocate_ui(size, |ui| {
+                    ui.set_min_size(size);
+                    egui::ScrollArea::vertical().id_salt("setup_all").max_height(size.y).auto_shrink([false, false]).show(ui, |ui| self.in_two_columns(ui, ("setup_page", 0), Self::setup_choice, Self::setup_page));
+                });
+            });
+        if !open {
+            self.finish_setup();
+        }
+    }
 
-                // how much of the program to show: the simple mode hides the advanced tools
-                ui.label(RichText::new(t("⚙ ¿Cómo prefieres el programa?")).strong().size(16.0));
-                ui.horizontal_wrapped(|ui| {
-                    let mut simple = self.simple;
-                    ui.selectable_value(&mut simple, true, RichText::new(t("Sencillo")).strong())
-                        .on_hover_text(t("Solo lo imprescindible para crear una canción: menos botones y opciones"));
-                    ui.selectable_value(&mut simple, false, RichText::new(t("Avanzado")).strong()).on_hover_text(t("Todas las herramientas y ajustes"));
-                    if simple != self.simple {
-                        self.simple = simple;
-                        self.save_config();
-                    }
-                });
-                ui.label(
-                    RichText::new(if self.simple {
-                        t("Sencillo: solo lo imprescindible para crear y cantar. Ideal para empezar.")
-                    } else {
-                        t("Avanzado: todas las herramientas, el tempo, el GAP y los ajustes de detección.")
-                    })
-                    .small()
-                    .color(dim),
-                );
-                ui.label(RichText::new(t("Puedes cambiarlo cuando quieras con «Sencillo / Avanzado» en la barra de arriba o en ⚙ Preferencias.")).small().color(dim));
-                ui.add_space(6.0);
-                ui.separator();
+    /// On the left: how much of the program to show, and the button to go on.
+    fn setup_choice(&mut self, ui: &mut egui::Ui) {
+        let th = self.th;
+        let note = |ui: &mut egui::Ui, text: &str| kit::note(ui, text, th.dim);
+        ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| ui.add(egui::Label::new(RichText::new(t("⚙ ¿Cómo prefieres el programa?")).strong().size(15.0)).wrap()));
+        ui.add_space(4.0);
+        let mut simple = self.simple;
+        kit::tab(ui, &mut simple, true, t("Sencillo"));
+        kit::tab(ui, &mut simple, false, t("Avanzado"));
+        if simple != self.simple {
+            self.simple = simple;
+            self.save_config();
+        }
+        ui.add_space(4.0);
+        note(
+            ui,
+            if self.simple {
+                t("Sencillo: solo lo imprescindible para crear y cantar. Ideal para empezar.")
+            } else {
+                t("Avanzado: todas las herramientas, el tempo, el GAP y los ajustes de detección.")
+            },
+        );
+        note(ui, t("Puedes cambiarlo cuando quieras con «Sencillo / Avanzado» en la barra de arriba o en ⚙ Preferencias."));
+        kit::tabs_end(ui);
+        let all = self.has_ffmpeg && self.has_ytdlp && self.has_demucs && self.has_whisper && self.has_rmvpe;
+        let label = if all { t("¡Listo!") } else { t("Seguir sin instalar más") };
+        if kit::go(ui, &th, true, label) {
+            self.finish_setup();
+        }
+        ui.add_space(4.0);
+        note(ui, t("Todo se puede instalar más tarde: Ayuda → «Preparar el programa», o desde Herramientas."));
+        if self.installs.active() {
+            ui.add_space(4.0);
+            let text = t("Instalando en segundo plano: el progreso se ve abajo. Puedes pulsar más cosas (se ponen en cola) o seguir ya con el programa.");
+            kit::note(ui, text, crate::theme::warn());
+        }
+    }
 
-                ui.label(RichText::new(t("🎮 Para todos (también solo para cantar)")).strong().size(16.0));
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("ffmpeg").strong());
-                    ui.label(t("Vídeos de fondo en el Modo Juego y todos los formatos de audio y vídeo. Muy recomendado."));
-                });
-                ui.horizontal(|ui| {
-                    if self.has_ffmpeg {
-                        ok(ui);
-                    } else if ui.add_enabled(!busy, egui::Button::new(RichText::new(t("Instalar ffmpeg (unos 80 MB)")).strong()).fill(self.th.accent.linear_multiply(0.6))).clicked() {
-                        ff = true;
-                    }
-                });
-                ui.add_space(8.0);
-                ui.separator();
+    /// On the right: each program, what it is for and its button.
+    fn setup_page(&mut self, ui: &mut egui::Ui) {
+        let th = self.th;
+        kit::head(ui, &th, t("📦 Programas gratuitos"), t("¡Bienvenido! UltraStarT funciona solo, pero con estos programas gratuitos puede hacer mucho más. Se descargan dentro de la carpeta del programa y no cambian nada más en el ordenador."));
+        let group = |ui: &mut egui::Ui, text: &str| ui.label(RichText::new(text).strong());
+        group(ui, t("🎮 Para todos (también solo para cantar)"));
+        self.setup_card(ui, "ffmpeg", "ffmpeg", self.has_ffmpeg, t("Vídeos de fondo en el Modo Juego y todos los formatos de audio y vídeo. Muy recomendado."));
+        group(ui, t("✏ Para crear canciones (si quieres)"));
+        self.setup_card(ui, "demucs", t("IA en tu ordenador"), self.has_demucs && self.has_whisper, t("Demucs separa la voz de la música y Whisper escribe la letra sola. Ocupa varios GB y tarda un rato en instalarse."));
+        self.setup_card(ui, "rmvpe", t("Tono con IA (RMVPE)"), self.has_rmvpe, t("Saca el tono de la voz mucho mejor en canciones con mucha música."));
+        self.setup_card(ui, "yt-dlp", "yt-dlp", self.has_ytdlp, t("Crea proyectos a partir de un enlace de YouTube (audio, vídeo y portada)."));
+    }
 
-                ui.label(RichText::new(t("✏ Para crear canciones (si quieres)")).strong().size(16.0));
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(t("IA en tu ordenador")).strong());
-                    ui.label(t("Demucs separa la voz de la música y Whisper escribe la letra sola. Ocupa varios GB y tarda un rato en instalarse."));
-                });
-                ui.horizontal(|ui| {
-                    if self.has_demucs && self.has_whisper {
-                        ok(ui);
-                    } else if ui.add_enabled(!busy, egui::Button::new(t("Instalar lo recomendado (Demucs + Whisper)"))).clicked() {
-                        ai = true;
-                    }
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(t("Tono con IA (RMVPE)")).strong());
-                    ui.label(t("Saca el tono de la voz mucho mejor en canciones con mucha música."));
-                });
-                ui.horizontal(|ui| {
-                    if self.has_rmvpe {
-                        ok(ui);
-                    } else if ui.add_enabled(!busy, egui::Button::new(t("Instalar RMVPE…"))).clicked() {
-                        rmvpe = true;
-                    }
-                });
-                ui.add_space(6.0);
-                ui.label(RichText::new(t("🌐 Para descargar")).strong().size(16.0));
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("yt-dlp").strong());
-                    ui.label(t("Crea proyectos a partir de un enlace de YouTube (audio, vídeo y portada)."));
-                });
-                ui.horizontal(|ui| {
-                    if self.has_ytdlp {
-                        ok(ui);
-                    } else if ui.add_enabled(!busy, egui::Button::new(t("Instalar yt-dlp"))).clicked() {
-                        yt = true;
-                    }
-                });
-                ui.add_space(8.0);
-                ui.separator();
-                if busy {
-                    ui.label(RichText::new(t("Instalando… se ve el progreso abajo. Se instala una cosa cada vez: cuando termine, pulsa la siguiente.")).color(crate::theme::warn()));
+    fn setup_card(&mut self, ui: &mut egui::Ui, key: &'static str, name: &str, there: bool, help: &str) {
+        let th = self.th;
+        kit::block(ui, &th, "", "", |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(name).size(17.0).strong());
+                kit::installed_pill(ui, there);
+                if there {
+                    return;
                 }
-                ui.label(RichText::new(t("Todo se puede instalar más tarde: Ayuda → «Preparar el programa», o desde Herramientas.")).small().color(dim));
-                ui.horizontal(|ui| {
-                    let all = self.has_ffmpeg && self.has_ytdlp && self.has_demucs && self.has_whisper && self.has_rmvpe;
-                    let label = if all { t("¡Listo!") } else { t("Seguir sin instalar más") };
-                    if ui.button(RichText::new(label).strong()).clicked() {
-                        close = true;
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // the AIs go together: the one that separates and the one that writes the lyrics
+                    let waiting = key == "demucs" && !self.installing("demucs") && self.installing("whisper");
+                    if key != "demucs" {
+                        self.install_button(ui, key, false);
+                    } else if waiting || self.installing("demucs") {
+                        self.install_button(ui, if waiting { "whisper" } else { "demucs" }, false);
+                    } else if ui.add(egui::Button::new(RichText::new(t("Instalar")).strong()).fill(th.accent.linear_multiply(0.45)).min_size(Vec2::new(140.0, 0.0))).clicked() {
+                        self.start_install_recommended();
                     }
                 });
             });
-        if !open || close {
-            self.finish_setup();
-        }
-        if ff {
-            self.start_install_ffmpeg();
-        }
-        if yt {
-            self.start_install_ytdlp();
-        }
-        if ai {
-            self.start_install();
-        }
-        if rmvpe {
-            self.start_install_extra("rmvpe");
-        }
+            ui.label(RichText::new(help).color(th.dim));
+        });
     }
 }

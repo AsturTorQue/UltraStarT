@@ -17,6 +17,8 @@ pub(super) struct TranscribeState {
     pub lines: Vec<String>,
     pub words: Vec<Word>,
     pub done: bool,
+    /// the window shows the result, not the options
+    pub result_tab: bool,
 }
 
 const LANGS: [&str; 9] = ["Spanish", "English", "Portuguese", "French", "German", "Italian", "Catalan", "Japanese", "Korean"];
@@ -113,6 +115,7 @@ impl App {
                 st.lines = lines;
                 st.words = words;
                 st.done = true;
+                st.result_tab = true;
                 st.show = true;
                 self.refresh_transcript_text();
                 self.status = t("Transcripción terminada").into();
@@ -158,46 +161,75 @@ impl App {
 
     pub(super) fn transcribe_window(&mut self, ctx: &egui::Context) {
         let mut open = self.transcribe.show;
-        let busy = self.busy();
-        let dim = self.th.dim;
-        let mut start = false;
-        let mut save: Option<&str> = None;
-        let mut refresh = false;
-        let mut use_lyrics = false;
-        let mut copy = false;
-        Win::new(t("📝 Transcribir audio a texto")).open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| {
-            ui.label(RichText::new(t("Saca la letra o lo que se dice en cualquier audio o vídeo, sin crear una canción. Primero aísla la voz (si tienes Demucs) y luego la reconoce con Whisper.")).color(dim));
+        Win::new(t("📝 Transcribir audio a texto")).open(&mut open).default_size([900.0, 580.0]).show(ctx, |ui| {
+            win::roomy_ui(ui);
+            let tab = u8::from(self.transcribe.result_tab);
+            self.in_two_columns(ui, ("transcribe_page", tab), Self::transcribe_sections, Self::transcribe_page);
+        });
+        self.transcribe.show = open;
+    }
+
+    fn transcribe_sections(&mut self, ui: &mut egui::Ui) {
+        let (th, busy) = (self.th, self.busy());
+        kit::tab(ui, &mut self.transcribe.result_tab, false, t("🎵 Audio y opciones"));
+        kit::tab(ui, &mut self.transcribe.result_tab, true, t("📝 Resultado"));
+        kit::tabs_end(ui);
+        let ready = self.transcribe.file.is_some() && self.can_transcribe();
+        if kit::go(ui, &th, ready && !busy, t("▶ Transcribir")) {
+            self.save_config();
+            self.start_transcribe_file();
+        }
+        if self.transcribe.file.is_none() {
             ui.add_space(4.0);
-            egui::Grid::new("tr_grid").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
-                ui.label(t("Archivo"));
-                ui.horizontal(|ui| {
-                    let name = self.transcribe.file.as_ref().and_then(|f| f.file_name()).map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| t("ninguno").to_string());
-                    ui.label(RichText::new(name).strong());
-                    if ui.add_enabled(!busy, egui::Button::new(t("Elegir audio o vídeo…"))).clicked() {
-                        if let Some(p) = rfd::FileDialog::new()
-                            .add_filter(t("Audio y vídeo"), &["mp3", "wav", "ogg", "opus", "m4a", "aac", "flac", "webm", "mp4", "mkv", "mov", "avi"])
-                            .pick_file()
-                        {
-                            self.transcribe.file = Some(p);
-                        }
+            kit::note(ui, t("Primero elige un audio o un vídeo."), th.dim);
+        }
+        self.job_ui(ui);
+    }
+
+    fn transcribe_page(&mut self, ui: &mut egui::Ui) {
+        let th = self.th;
+        if self.transcribe.result_tab {
+            kit::head(ui, &th, t("📝 Resultado"), t("Puedes corregir el texto aquí antes de copiarlo o guardarlo."));
+            self.transcript_ui(ui);
+        } else {
+            kit::head(ui, &th, t("🎵 Audio y opciones"), t("Saca la letra o lo que se dice en cualquier audio o vídeo, sin crear una canción. Primero aísla la voz (si tienes Demucs) y luego la reconoce con Whisper."));
+            self.transcribe_options_ui(ui);
+        }
+    }
+
+    fn transcribe_options_ui(&mut self, ui: &mut egui::Ui) {
+        let (th, busy) = (self.th, self.busy());
+        if !self.can_transcribe() {
+            self.missing_tool(ui, "whisper", t("Whisper no está instalado."));
+        }
+        kit::block(ui, &th, t("Archivo"), "", |ui| {
+            ui.horizontal(|ui| {
+                if ui.add_enabled(!busy, egui::Button::new(t("Elegir audio o vídeo…"))).clicked() {
+                    if let Some(p) = rfd::FileDialog::new()
+                        .add_filter(t("Audio y vídeo"), &["mp3", "wav", "ogg", "opus", "m4a", "aac", "flac", "webm", "mp4", "mkv", "mov", "avi"])
+                        .pick_file()
+                    {
+                        self.transcribe.file = Some(p);
                     }
-                });
-                ui.end_row();
-                ui.label(t("Voz"));
-                ui.add_enabled_ui(self.has_demucs, |ui| {
-                    ui.checkbox(&mut self.transcribe.isolate, t("Aislar la voz antes (Demucs)"))
-                        .on_hover_text(t("Quita la música antes de reconocer el texto: mucho mejor con canciones. Para voz hablada sin música no hace falta."));
-                });
-                ui.end_row();
-                if !self.has_demucs {
-                    ui.label("");
-                    ui.label(RichText::new(t("Sin Demucs se transcribe con la música (instálalo en Herramientas de IA para mejores resultados).")).small().color(crate::theme::warn()));
-                    ui.end_row();
                 }
+                let name = self.transcribe.file.as_deref().map(kit::file_name).unwrap_or_else(|| t("ninguno").to_string());
+                ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
+            });
+        });
+        kit::block(ui, &th, t("Voz"), "", |ui| {
+            ui.add_enabled_ui(self.has_demucs, |ui| ui.checkbox(&mut self.transcribe.isolate, t("Aislar la voz antes (Demucs)")));
+            ui.label(RichText::new(t("Quita la música antes de reconocer el texto: mucho mejor con canciones. Para voz hablada sin música no hace falta.")).color(th.dim));
+            if !self.has_demucs {
+                ui.add_space(4.0);
+                self.missing_tool(ui, "demucs", t("Demucs no está instalado."));
+            }
+        });
+        kit::block(ui, &th, t("Reconocer el texto"), "", |ui| {
+            kit::grid("tr_grid").show(ui, |ui| {
                 ui.label(t("Modelo"));
                 ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt("tr_model").selected_text(self.whisper_model.clone()).show_ui(ui, |ui| {
-                        for m in ["tiny", "base", "small", "medium", "large-v3", "turbo"] {
+                    egui::ComboBox::from_id_salt("tr_model").width(220.0).selected_text(self.whisper_model.clone()).show_ui(ui, |ui| {
+                        for m in tools::WHISPER_MODELS {
                             ui.selectable_value(&mut self.whisper_model, m.to_string(), m);
                         }
                     });
@@ -222,7 +254,7 @@ impl App {
                     })
                     .to_string()
                 };
-                egui::ComboBox::from_id_salt("tr_lang").selected_text(lname(&self.transcribe.lang)).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("tr_lang").width(220.0).selected_text(lname(&self.transcribe.lang)).show_ui(ui, |ui| {
                     ui.selectable_value(&mut self.transcribe.lang, String::new(), lname(""));
                     for l in LANGS {
                         ui.selectable_value(&mut self.transcribe.lang, l.to_string(), lname(l));
@@ -230,75 +262,41 @@ impl App {
                 });
                 ui.end_row();
             });
-            ui.horizontal(|ui| {
-                let can = self.transcribe.file.is_some() && self.can_transcribe() && !busy;
-                if ui.add_enabled(can, egui::Button::new(RichText::new(t("Transcribir")).strong()).fill(self.th.accent.linear_multiply(0.45))).clicked() {
-                    start = true;
-                }
-                if !self.can_transcribe() {
-                    ui.label(RichText::new(t("Necesita Whisper o WhisperX (menú Herramientas → Herramientas de IA).")).color(crate::theme::warn()));
-                } else if busy {
-                    ui.label(RichText::new(t("Trabajando… (mira la barra de abajo)")).color(dim));
-                }
-            });
-            if !self.transcribe.done {
-                return;
-            }
-            ui.separator();
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(t("Resultado")).strong());
-                if !self.transcribe.words.is_empty() && ui.checkbox(&mut self.transcribe.timed, t("Con tiempos")).changed() {
-                    refresh = true;
-                }
-            });
-            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                ui.add(egui::TextEdit::multiline(&mut self.transcribe.text).desired_width(f32::INFINITY).desired_rows(12));
-            });
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(t("Copiar")).clicked() {
-                    copy = true;
-                }
-                if ui.button(t("Guardar .txt…")).clicked() {
-                    save = Some("txt");
-                }
-                let has_times = !self.transcribe.words.is_empty();
-                if ui.add_enabled(has_times, egui::Button::new(t("Guardar subtítulos .srt…"))).clicked() {
-                    save = Some("srt");
-                }
-                if ui.add_enabled(has_times, egui::Button::new(t("Guardar letra sincronizada .lrc…"))).clicked() {
-                    save = Some("lrc");
-                }
-                if ui.button(t("Usar como letra de la canción")).on_hover_text(t("Pone este texto en el paso 3 (Letra) de la canción abierta")).clicked() {
-                    use_lyrics = true;
-                }
-            });
         });
-        self.transcribe.show = open;
-        if refresh {
+    }
+
+    fn transcript_ui(&mut self, ui: &mut egui::Ui) {
+        let th = self.th;
+        if !self.transcribe.done {
+            kit::block(ui, &th, "", "", |ui| ui.label(RichText::new(t("Todavía no hay nada: elige un archivo y pulsa «Transcribir».")).color(th.dim)));
+            return;
+        }
+        let has_times = !self.transcribe.words.is_empty();
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(t("Copiar")).clicked() {
+                ui.ctx().copy_text(self.transcribe.text.clone());
+                self.status = t("Texto copiado").into();
+            }
+            for (ext, label) in [("txt", t("Guardar .txt…")), ("srt", t("Guardar subtítulos .srt…")), ("lrc", t("Guardar letra sincronizada .lrc…"))] {
+                if ui.add_enabled(ext == "txt" || has_times, egui::Button::new(label)).clicked() {
+                    self.save_transcript(ext);
+                }
+            }
+            if ui.button(t("Usar como letra de la canción")).on_hover_text(t("Pone este texto en el paso 3 (Letra) de la canción abierta")).clicked() {
+                // without the [00:00] times
+                let plain: Vec<String> =
+                    self.transcribe.text.lines().map(|l| if l.starts_with('[') { l.split_once("] ").map(|x| x.1).unwrap_or(l).to_string() } else { l.to_string() }).collect();
+                self.lyrics = plain.join("\n");
+                self.status = t("Texto puesto como letra (paso 3)").into();
+            }
+        });
+        if has_times && ui.checkbox(&mut self.transcribe.timed, t("Con tiempos")).changed() {
             self.refresh_transcript_text();
         }
-        if copy {
-            ctx.copy_text(self.transcribe.text.clone());
-            self.status = t("Texto copiado").into();
-        }
-        if let Some(ext) = save {
-            self.save_transcript(ext);
-        }
-        if use_lyrics {
-            // without the [00:00] times
-            let plain: Vec<String> = self
-                .transcribe
-                .text
-                .lines()
-                .map(|l| if l.starts_with('[') { l.split_once("] ").map(|x| x.1).unwrap_or(l).to_string() } else { l.to_string() })
-                .collect();
-            self.lyrics = plain.join("\n");
-            self.status = t("Texto puesto como letra (paso 3)").into();
-        }
-        if start {
-            self.save_config();
-            self.start_transcribe_file();
-        }
+        let h = (ui.available_height() - 8.0).max(160.0);
+        egui::ScrollArea::vertical().id_salt("tr_text").max_height(h).show(ui, |ui| {
+            ui.add(egui::TextEdit::multiline(&mut self.transcribe.text).desired_width(f32::INFINITY).min_size(Vec2::new(0.0, h - 4.0)).margin(Vec2::new(12.0, 10.0)));
+        });
     }
 }
 

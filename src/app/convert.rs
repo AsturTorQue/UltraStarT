@@ -528,9 +528,42 @@ pub(super) enum Outcome {
     Cancelled,
 }
 
+/// The sections of the window.
+#[derive(Clone, Copy, PartialEq, Default)]
+pub(super) enum ConvTab {
+    #[default]
+    Files,
+    Format,
+    Tracks,
+    Folder,
+}
+
+impl ConvTab {
+    const ALL: [ConvTab; 4] = [ConvTab::Files, ConvTab::Format, ConvTab::Tracks, ConvTab::Folder];
+
+    fn title(self) -> &'static str {
+        match self {
+            ConvTab::Files => t("🎵 Archivos"),
+            ConvTab::Format => t("🎬 Formato"),
+            ConvTab::Tracks => t("✂ Recorte y sonido"),
+            ConvTab::Folder => t("💾 Dónde se guarda"),
+        }
+    }
+
+    fn hint(self) -> &'static str {
+        match self {
+            ConvTab::Files => t("Pasa canciones y vídeos a otro formato con ffmpeg. Se crea una copia: el original no se toca y nunca se sobrescribe nada."),
+            ConvTab::Format => t("A qué se convierten todos los archivos de la lista."),
+            ConvTab::Tracks => t("Opcional, y vale para cualquier formato."),
+            ConvTab::Folder => "",
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct ConverterState {
     pub show: bool,
+    pub tab: ConvTab,
     pub files: Vec<PathBuf>,
     pub preset: usize,
     /// None: next to each original
@@ -826,9 +859,9 @@ fn convert_one(ffmpeg: &Path, input: &Path, output: &Path, args: &[String], trim
 }
 
 /// Trimming, loudness and tracks: for any format.
-fn extras_ui(ui: &mut egui::Ui, x: &mut Extras, streams: Option<&[StreamInfo]>, files: usize, dim: egui::Color32) {
-    ui.add_space(4.0);
-    egui::Grid::new("conv_extras").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+fn extras_ui(ui: &mut egui::Ui, x: &mut Extras, streams: Option<&[StreamInfo]>, files: usize, th: &crate::theme::Theme) {
+    let dim = th.dim;
+    kit::block(ui, th, "", "", |ui| kit::grid("conv_extras").show(ui, |ui| {
         ui.label(t("✂ Recortar"));
         ui.horizontal(|ui| {
             ui.label(t("desde"));
@@ -889,14 +922,14 @@ fn extras_ui(ui: &mut egui::Ui, x: &mut Extras, streams: Option<&[StreamInfo]>, 
                 ui.end_row();
             }
         }
-    });
+    }));
 }
 
 /// The «⚙ Personalizado» settings.
-fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, dim: egui::Color32) {
+fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, th: &crate::theme::Theme) {
+    let dim = th.dim;
     let known = !encoders.is_empty();
-    egui::Grid::new("conv_custom").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-        // file type
+    kit::block(ui, th, "", "", |ui| kit::grid("conv_custom").show(ui, |ui| {
         ui.label(t("Tipo de archivo"));
         let mut cont = c.cont;
         egui::ComboBox::from_id_salt("conv_cont").width(200.0).selected_text(format!(".{}", c.cont.ext())).show_ui(ui, |ui| {
@@ -911,10 +944,10 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
             c.set_cont(cont);
         }
         ui.end_row();
-
-        // video
-        if c.cont.has_video() {
-            ui.label(t("Vídeo"));
+    }));
+    if c.cont.has_video() {
+        kit::block(ui, th, t("Vídeo"), "", |ui| kit::grid("conv_custom_video").show(ui, |ui| {
+            ui.label(t("Códec"));
             let mut v = c.v;
             egui::ComboBox::from_id_salt("conv_v").width(200.0).selected_text(c.v.name()).show_ui(ui, |ui| {
                 for k in VCodec::ALL.iter().filter(|k| c.cont.allows_v(**k)) {
@@ -1011,10 +1044,10 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
                 });
                 ui.end_row();
             }
-        }
-
-        // sound
-        ui.label(t("Sonido"));
+        }));
+    }
+    kit::block(ui, th, t("Sonido"), "", |ui| kit::grid("conv_custom_sound").show(ui, |ui| {
+        ui.label(t("Códec"));
         egui::ComboBox::from_id_salt("conv_a").width(200.0).selected_text(c.a.name()).show_ui(ui, |ui| {
             for k in ACodec::ALL.iter().filter(|k| c.cont.allows_a(**k)) {
                 ui.selectable_value(&mut c.a, *k, k.name());
@@ -1050,7 +1083,7 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
             });
             ui.end_row();
         }
-    });
+    }));
     if !known {
         ui.label(RichText::new(t("Comprobando qué códecs trae tu ffmpeg…")).small().color(dim));
     }
@@ -1121,7 +1154,6 @@ impl App {
 
     pub(super) fn converter_window(&mut self, ctx: &egui::Context) {
         let mut open = self.converter.show;
-        let dim = self.th.dim;
         // finished? (the worker sets the flag at the end; a cancel sets it earlier)
         let outcomes: Vec<Outcome> = self.converter.outcomes.lock().unwrap().clone();
         let working = outcomes.iter().any(|o| matches!(o, Outcome::Waiting | Outcome::Working(_)));
@@ -1134,7 +1166,6 @@ impl App {
                 ctx.request_repaint_after(std::time::Duration::from_millis(100));
             }
         }
-        let running = self.converter.running.is_some();
         // which encoders this ffmpeg has (AV1, HEVC, graphics card…), once
         if !self.converter.encoders_asked && self.has_ffmpeg {
             self.converter.encoders_asked = true;
@@ -1190,174 +1221,10 @@ impl App {
         if checking {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
-        Win::new(t("🔁 Convertir audio y vídeo")).id(egui::Id::new("converter_window")).open(&mut open).default_width(620.0).vscroll(true).show(ctx, |ui| {
-            ui.label(RichText::new(t("Pasa canciones y vídeos a otro formato con ffmpeg. Se crea una copia: el original no se toca y nunca se sobrescribe nada.")).small().color(dim));
-            ui.add_space(4.0);
-            if !self.has_ffmpeg {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(t("Hace falta ffmpeg para convertir.")).color(crate::theme::warn()));
-                    let installing = self.job.as_ref().filter(|j| j.label == t("Instalando ffmpeg")).map(|j| j.progress.get());
-                    match installing {
-                        Some(p) => {
-                            ui.add(egui::Spinner::new());
-                            ui.label(tf("Instalando… {} %", &[format!("{:.0}", p * 100.0)]));
-                        }
-                        None => {
-                            if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar ffmpeg (unos 80 MB)"))).clicked() {
-                                self.start_install_ffmpeg();
-                            }
-                        }
-                    }
-                });
-                ui.add_space(4.0);
-            }
-
-            // the files
-            ui.horizontal(|ui| {
-                if ui.add_enabled(!running, egui::Button::new(t("➕ Añadir archivos…"))).clicked() {
-                    self.converter_add_files();
-                }
-                if !self.converter.files.is_empty() && ui.add_enabled(!running, egui::Button::new(t("Vaciar la lista"))).clicked() {
-                    self.converter.files.clear();
-                    self.converter.outcomes.lock().unwrap().clear();
-                }
-            });
-            if self.converter.files.is_empty() {
-                ui.label(RichText::new(t("Todavía no hay archivos: pulsa «Añadir archivos…».")).color(dim));
-            }
-            let mut remove = None;
-            egui::ScrollArea::vertical().max_height(220.0).auto_shrink([false, true]).show(ui, |ui| {
-                egui::Grid::new("conv_files").num_columns(3).spacing([10.0, 4.0]).striped(true).show(ui, |ui| {
-                    for (i, f) in self.converter.files.iter().enumerate() {
-                        let name = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                        ui.label(&name).on_hover_text(f.display().to_string());
-                        match outcomes.get(i) {
-                            Some(Outcome::Working(p)) => {
-                                ui.add(egui::ProgressBar::new(*p).desired_width(180.0).show_percentage());
-                            }
-                            Some(Outcome::Waiting) => {
-                                ui.label(RichText::new(t("En espera")).color(dim));
-                            }
-                            Some(Outcome::Done(out)) => {
-                                ui.horizontal(|ui| {
-                                    let out_name = out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                                    ui.label(RichText::new(format!("✔ {out_name}")).color(self.th.accent)).on_hover_text(out.display().to_string());
-                                    if ui.small_button("📂").on_hover_text(t("Abrir la carpeta")).clicked() {
-                                        if let Some(d) = out.parent() {
-                                            tools::open_folder(d);
-                                        }
-                                    }
-                                });
-                            }
-                            Some(Outcome::Failed(e)) => {
-                                ui.label(RichText::new(t("✖ No se pudo")).color(egui::Color32::from_rgb(255, 110, 110))).on_hover_text(e);
-                            }
-                            Some(Outcome::Cancelled) => {
-                                ui.label(RichText::new(t("Cancelado")).color(dim));
-                            }
-                            None => {
-                                ui.label("");
-                            }
-                        }
-                        if !running && ui.small_button("✖").on_hover_text(t("Quitar de la lista")).clicked() {
-                            remove = Some(i);
-                        }
-                        ui.end_row();
-                    }
-                });
-            });
-            if let Some(i) = remove {
-                self.converter.files.remove(i);
-                self.converter.outcomes.lock().unwrap().clear();
-            }
-
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.add_enabled_ui(!running, |ui| {
-                    ui.selectable_value(&mut self.converter.custom_mode, false, t("Formatos listos"));
-                    ui.selectable_value(&mut self.converter.custom_mode, true, t("⚙ Personalizado"))
-                        .on_hover_text(t("Elige tú el tipo de archivo, los códecs (H.264, HEVC, AV1, VP9, Opus…), la calidad o el bitrate, la resolución…"));
-                });
-            });
-            let encoders = self.converter.encoders.lock().unwrap().clone();
-            if self.converter.custom_mode {
-                ui.add_enabled_ui(!running, |ui| custom_ui(ui, &mut self.converter.custom, encoders.as_deref().unwrap_or(""), checking, dim));
-            }
-            egui::Grid::new("conv_opts").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                if !self.converter.custom_mode {
-                    ui.label(t("Formato"));
-                    let cur = self.converter.preset.min(PRESETS.len() - 1);
-                    ui.add_enabled_ui(!running, |ui| {
-                        egui::ComboBox::from_id_salt("conv_preset").width(360.0).selected_text(t(PRESETS[cur].name)).show_ui(ui, |ui| {
-                            for video in [false, true] {
-                                ui.label(RichText::new(if video { t("Vídeo") } else { t("Solo audio") }).strong().color(self.th.accent));
-                                for (i, p) in PRESETS.iter().enumerate().filter(|(_, p)| p.video == video) {
-                                    ui.selectable_value(&mut self.converter.preset, i, t(p.name));
-                                }
-                            }
-                        });
-                    });
-                    ui.end_row();
-                }
-                ui.label(t("Guardar en"));
-                ui.add_enabled_ui(!running, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        let mut beside = self.converter.out_dir.is_none();
-                        if ui.radio_value(&mut beside, true, t("La misma carpeta que el original")).clicked() {
-                            self.converter.out_dir = None;
-                        }
-                        let other = match &self.converter.out_dir {
-                            Some(d) => d.display().to_string(),
-                            None => t("Otra carpeta…").to_string(),
-                        };
-                        if ui.radio(!beside, other).clicked() {
-                            if let Some(d) = rfd::FileDialog::new().pick_folder() {
-                                self.converter.out_dir = Some(d);
-                            }
-                        }
-                    });
-                });
-                ui.end_row();
-            });
-            let streams = self.converter.streams.lock().unwrap().clone();
-            ui.add_enabled_ui(!running, |ui| extras_ui(ui, &mut self.converter.extras, streams.as_ref().map(|s| s.1.as_slice()), self.converter.files.len(), dim));
-            let video = if self.converter.custom_mode { self.converter.custom.v.encodes() } else { PRESETS[self.converter.preset.min(PRESETS.len() - 1)].video };
-            if video {
-                ui.label(RichText::new(t("Convertir vídeo puede tardar varios minutos por canción.")).small().color(dim));
-            }
-            let plan = self.converter.plan();
-            match &plan {
-                Err(e) => {
-                    ui.label(RichText::new(format!("⚠ {e}")).color(crate::theme::warn()));
-                }
-                Ok((ext, args, _, _)) => {
-                    egui::CollapsingHeader::new(RichText::new(t("Ver la orden de ffmpeg")).small()).id_salt("conv_cmd").show(ui, |ui| {
-                        let cmd = format!("ffmpeg -i <{}> {} <{}.{}>", t("archivo"), args.join(" "), t("archivo"), ext);
-                        ui.add(egui::Label::new(RichText::new(cmd).monospace().small()).wrap());
-                    });
-                }
-            }
-
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                if running {
-                    let done = outcomes.iter().filter(|o| !matches!(o, Outcome::Waiting | Outcome::Working(_))).count();
-                    let cur = outcomes.iter().find_map(|o| if let Outcome::Working(p) = o { Some(*p) } else { None }).unwrap_or(0.0);
-                    let total = outcomes.len().max(1) as f32;
-                    ui.add(egui::ProgressBar::new((done as f32 + cur) / total).desired_width(260.0).text(tf("{} de {}", &[(done + 1).min(outcomes.len()).to_string(), outcomes.len().to_string()])));
-                    if ui.button(t("⏹ Cancelar")).clicked() {
-                        if let Some(s) = &self.converter.running {
-                            s.store(true, Ordering::Relaxed);
-                        }
-                    }
-                } else {
-                    let can = self.has_ffmpeg && !self.converter.files.is_empty() && plan.is_ok();
-                    let b = egui::Button::new(RichText::new(t("▶ Convertir")).strong().color(egui::Color32::WHITE)).fill(self.th.accent);
-                    if ui.add_enabled(can, b).clicked() {
-                        self.converter_start();
-                    }
-                }
-            });
+        Win::new(t("🔁 Convertir audio y vídeo")).id(egui::Id::new("converter_window")).open(&mut open).default_size([940.0, 620.0]).show(ctx, |ui| {
+            win::roomy_ui(ui);
+            let tab = self.converter.tab as u8;
+            self.in_two_columns(ui, ("converter_page", tab), Self::converter_sections, Self::converter_page);
         });
         // closing the window stops the conversion
         if !open {
@@ -1366,6 +1233,162 @@ impl App {
             }
         }
         self.converter.show = open;
+    }
+
+    /// The steps, and under them the button that converts (or how it is going).
+    fn converter_sections(&mut self, ui: &mut egui::Ui) {
+        let (th, running) = (self.th, self.converter.running.is_some());
+        for s in ConvTab::ALL {
+            let n = self.converter.files.len();
+            let title = if s == ConvTab::Files && n > 0 { format!("{} ({n})", s.title()) } else { s.title().to_string() };
+            kit::tab(ui, &mut self.converter.tab, s, &title);
+        }
+        kit::tabs_end(ui);
+        if running {
+            let outcomes: Vec<Outcome> = self.converter.outcomes.lock().unwrap().clone();
+            let done = outcomes.iter().filter(|o| !matches!(o, Outcome::Waiting | Outcome::Working(_))).count();
+            let cur = outcomes.iter().find_map(|o| if let Outcome::Working(p) = o { Some(*p) } else { None }).unwrap_or(0.0);
+            let total = outcomes.len().max(1) as f32;
+            ui.add(egui::ProgressBar::new((done as f32 + cur) / total).text(tf("{} de {}", &[(done + 1).min(outcomes.len()).to_string(), outcomes.len().to_string()])));
+            if ui.button(t("⏹ Cancelar")).clicked() {
+                if let Some(s) = &self.converter.running {
+                    s.store(true, Ordering::Relaxed);
+                }
+            }
+            return;
+        }
+        let plan = self.converter.plan();
+        if kit::go(ui, &th, self.has_ffmpeg && !self.converter.files.is_empty() && plan.is_ok(), t("▶ Convertir")) {
+            self.converter.tab = ConvTab::Files;
+            self.converter_start();
+        }
+        // what it will do, or what is missing
+        let c = &self.converter;
+        let (text, col) = match &plan {
+            Err(e) => (format!("⚠ {e}"), crate::theme::warn()),
+            Ok(_) if c.files.is_empty() => (t("Primero añade algún archivo.").to_string(), th.dim),
+            Ok((ext, ..)) if c.custom_mode => (tf("Se convertirá a {}", &[format!(".{ext}")]), th.dim),
+            Ok(_) => (tf("Se convertirá a {}", &[t(PRESETS[c.preset.min(PRESETS.len() - 1)].name).to_string()]), th.dim),
+        };
+        ui.add_space(4.0);
+        kit::note(ui, &text, col);
+    }
+
+    fn converter_page(&mut self, ui: &mut egui::Ui) {
+        let (th, tab, running) = (self.th, self.converter.tab, self.converter.running.is_some());
+        kit::head(ui, &th, tab.title(), tab.hint());
+        if !self.has_ffmpeg {
+            self.missing_tool(ui, "ffmpeg", t("Hace falta ffmpeg para convertir."));
+        }
+        match tab {
+            ConvTab::Files => self.converter_files_ui(ui, running),
+            ConvTab::Format => {
+                ui.add_enabled_ui(!running, |ui| self.converter_format_ui(ui));
+            }
+            ConvTab::Tracks => {
+                let streams = self.converter.streams.lock().unwrap().clone();
+                let n = self.converter.files.len();
+                ui.add_enabled_ui(!running, |ui| extras_ui(ui, &mut self.converter.extras, streams.as_ref().map(|s| s.1.as_slice()), n, &th));
+            }
+            ConvTab::Folder => {
+                ui.add_enabled_ui(!running, |ui| {
+                    kit::block(ui, &th, t("Guardar en"), "", |ui| kit::folder_choice(ui, &th, &mut self.converter.out_dir, t("La misma carpeta que el original")));
+                });
+            }
+        }
+    }
+
+    fn converter_files_ui(&mut self, ui: &mut egui::Ui, running: bool) {
+        let th = self.th;
+        let outcomes: Vec<Outcome> = self.converter.outcomes.lock().unwrap().clone();
+        ui.horizontal(|ui| {
+            if ui.add_enabled(!running, egui::Button::new(t("➕ Añadir archivos…"))).clicked() {
+                self.converter_add_files();
+            }
+            if !self.converter.files.is_empty() && ui.add_enabled(!running, egui::Button::new(t("Vaciar la lista"))).clicked() {
+                self.converter.files.clear();
+                self.converter.outcomes.lock().unwrap().clear();
+            }
+        });
+        ui.add_space(4.0);
+        if self.converter.files.is_empty() {
+            kit::block(ui, &th, "", "", |ui| ui.label(RichText::new(t("Todavía no hay archivos: pulsa «Añadir archivos…».")).color(th.dim)));
+            return;
+        }
+        let mut remove = None;
+        kit::block(ui, &th, "", "", |ui| {
+            for (i, f) in self.converter.files.iter().enumerate() {
+                if i > 0 {
+                    ui.separator();
+                }
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if !running && ui.small_button("✖").on_hover_text(t("Quitar de la lista")).clicked() {
+                            remove = Some(i);
+                        }
+                        match outcomes.get(i) {
+                            Some(Outcome::Working(p)) => {
+                                ui.add(egui::ProgressBar::new(*p).desired_width(180.0).show_percentage());
+                            }
+                            Some(Outcome::Waiting) => kit::pill(ui, t("En espera"), th.dim),
+                            Some(Outcome::Done(out)) => {
+                                if ui.small_button("📂").on_hover_text(t("Abrir la carpeta")).clicked() {
+                                    if let Some(d) = out.parent() {
+                                        tools::open_folder(d);
+                                    }
+                                }
+                                ui.scope(|ui| kit::pill(ui, &format!("✔ {}", t("convertido")), crate::theme::good())).response.on_hover_text(out.display().to_string());
+                            }
+                            Some(Outcome::Failed(e)) => {
+                                ui.scope(|ui| kit::pill(ui, t("✖ No se pudo"), pitchcheck::MATCH_OFF)).response.on_hover_text(e);
+                            }
+                            Some(Outcome::Cancelled) => kit::pill(ui, t("Cancelado"), th.dim),
+                            None => {}
+                        }
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.add(egui::Label::new(kit::file_name(f)).truncate()).on_hover_text(f.display().to_string());
+                        });
+                    });
+                });
+            }
+        });
+        if let Some(i) = remove {
+            self.converter.files.remove(i);
+            self.converter.outcomes.lock().unwrap().clear();
+        }
+    }
+
+    fn converter_format_ui(&mut self, ui: &mut egui::Ui) {
+        let th = self.th;
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.converter.custom_mode, false, t("Formatos listos"));
+            ui.selectable_value(&mut self.converter.custom_mode, true, t("⚙ Personalizado"))
+                .on_hover_text(t("Elige tú el tipo de archivo, los códecs (H.264, HEVC, AV1, VP9, Opus…), la calidad o el bitrate, la resolución…"));
+        });
+        ui.add_space(4.0);
+        if self.converter.custom_mode {
+            let checking = self.converter.encoders_asked && !self.converter.hw_checked.load(Ordering::Relaxed);
+            let encoders = self.converter.encoders.lock().unwrap().clone();
+            custom_ui(ui, &mut self.converter.custom, encoders.as_deref().unwrap_or(""), checking, &th);
+        } else {
+            for (video, title) in [(false, t("Solo audio")), (true, t("Vídeo"))] {
+                kit::block(ui, &th, title, "", |ui| {
+                    for (i, p) in PRESETS.iter().enumerate().filter(|(_, p)| p.video == video) {
+                        ui.radio_value(&mut self.converter.preset, i, t(p.name));
+                    }
+                });
+            }
+        }
+        let video = if self.converter.custom_mode { self.converter.custom.v.encodes() } else { PRESETS[self.converter.preset.min(PRESETS.len() - 1)].video };
+        if video {
+            ui.label(RichText::new(t("Convertir vídeo puede tardar varios minutos por canción.")).color(th.dim));
+        }
+        if let Ok((ext, args, _, _)) = self.converter.plan() {
+            egui::CollapsingHeader::new(t("Ver la orden de ffmpeg")).id_salt("conv_cmd").show(ui, |ui| {
+                let cmd = format!("ffmpeg -i <{}> {} <{}.{}>", t("archivo"), args.join(" "), t("archivo"), ext);
+                ui.add(egui::Label::new(RichText::new(cmd).monospace().size(12.0)).wrap());
+            });
+        }
     }
 }
 

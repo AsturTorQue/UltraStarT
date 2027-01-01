@@ -47,7 +47,7 @@ impl App {
         let need_dict = kanji && !tools::has_kakasi();
         if need_dict {
             ui.colored_label(crate::theme::warn(), t("Tiene kanji: para leerlos hace falta un diccionario pequeño (unos 20 MB, necesita Python). Sin él, los kanji se quedan como están."));
-            if ui.add_enabled(!self.busy(), egui::Button::new(t("⬇ Instalar el diccionario de kanji"))).clicked() {
+            if ui.add_enabled(!self.installing("kakasi"), egui::Button::new(t("⬇ Instalar el diccionario de kanji"))).clicked() {
                 self.start_install_extra("kakasi");
             }
         }

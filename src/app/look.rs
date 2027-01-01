@@ -14,6 +14,8 @@ pub(super) struct Look {
     pub notes: f32,
     /// lyric size, 1 = normal
     pub lyrics: f32,
+    /// lyric size when singing from the kiosk
+    pub lyrics_kiosk: f32,
     /// where the notes sit: 0 = up high, 1 = close to the lyrics
     pub lane_low: f32,
     pub next_line: bool,
@@ -90,6 +92,7 @@ impl Default for Look {
             dim: 0.10,
             notes: 0.55,
             lyrics: 2.0,
+            lyrics_kiosk: 1.7,
             lane_low: 0.0,
             next_line: true,
             voice: true,
@@ -137,6 +140,7 @@ impl Look {
                 "oscuro" => l.dim = f.unwrap_or(l.dim).clamp(0.0, 0.95),
                 "notas" => l.notes = f.unwrap_or(l.notes).clamp(0.1, 1.0),
                 "letra" => l.lyrics = f.unwrap_or(l.lyrics).clamp(0.6, 2.5),
+                "letra_kiosko" => l.lyrics_kiosk = f.unwrap_or(l.lyrics_kiosk).clamp(0.6, 2.5),
                 "carril" => l.lane_low = f.unwrap_or(l.lane_low).clamp(0.0, 1.0),
                 "siguiente" => l.next_line = b,
                 "voz" => l.voice = b,
@@ -178,10 +182,11 @@ impl Look {
     pub fn to_config(&self) -> String {
         let b = |x: bool| if x { "1" } else { "0" };
         format!(
-            "oscuro={:.2};notas={:.2};letra={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={};aviso={};chispas={};destellos={};valoracion={};escena={};portada_fondo={};franja_letra={};llegada={};llegada_letra={};apagadas={};puntos_tam={:.2};puntos_sitio={}",
+            "oscuro={:.2};notas={:.2};letra={:.2};letra_kiosko={:.2};carril={:.2};siguiente={};voz={};cabecera={};teclas={};video={};letra_y={:.2};fondo_letra={};color_cantado={};rebote={};brillo={};aparecer={};mayus={};carriles={};cuadro={};borde={};ancho={:.2};alto={:.2};grosor={:.2};guias={};aviso={};chispas={};destellos={};valoracion={};escena={};portada_fondo={};franja_letra={};llegada={};llegada_letra={};apagadas={};puntos_tam={:.2};puntos_sitio={}",
             self.dim,
             self.notes,
             self.lyrics,
+            self.lyrics_kiosk,
             self.lane_low,
             b(self.next_line),
             b(self.voice),
@@ -280,8 +285,16 @@ impl App {
                 .on_hover_text(t("Bájalo para que las notas sean más transparentes y se vea más el vídeo"));
             ui.end_row();
             ui.label(t("Tamaño de la letra"));
-            value_slider(ui, kiosk, &mut self.look.lyrics, 0.6..=2.5, |v| format!("{:.0} %", v * 100.0));
+            // the kiosk has its own size: it is seen from further away, with more people
+            let size = if kiosk { &mut self.look.lyrics_kiosk } else { &mut self.look.lyrics };
+            value_slider(ui, kiosk, size, 0.6..=2.5, |v| format!("{:.0} %", v * 100.0));
             ui.end_row();
+            if !kiosk {
+                ui.label(t("Tamaño de la letra en el kiosko"));
+                value_slider(ui, kiosk, &mut self.look.lyrics_kiosk, 0.6..=2.5, |v| format!("{:.0} %", v * 100.0))
+                    .on_hover_text(t("El que se usa al cantar desde el modo kiosko"));
+                ui.end_row();
+            }
             ui.label(t("Tamaño de las puntuaciones"));
             value_slider(ui, kiosk, &mut self.look.score_size, 0.5..=1.5, |v| format!("{:.0} %", v * 100.0))
                 .on_hover_text(t("Las puntuaciones de arriba a la derecha mientras se canta. Con muchos jugadores se hacen algo más pequeñas solas"));
@@ -435,7 +448,7 @@ mod tests {
 
     #[test]
     fn look_is_saved_and_read_back() {
-        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true, countdown: false, sparks: false, bursts: true, rating: false, scene: 3, cover_bg: true, band: 2, lead_in: true, lyric_lead: true, pale: true, score_size: 1.3, score_room: true };
+        let l = Look { dim: 0.8, notes: 0.3, lyrics: 1.25, lyrics_kiosk: 2.1, lane_low: 1.0, next_line: false, voice: true, header: false, keys: false, video: false, lyric_y: 1.0, backdrop: 3, sung: 2, bounce: true, glow: true, fade: false, upper: true, split: true, box_bg: 2, box_border: true, box_w: 0.9, box_h: 1.2, note_size: 1.5, guides: true, countdown: false, sparks: false, bursts: true, rating: false, scene: 3, cover_bg: true, band: 2, lead_in: true, lyric_lead: true, pale: true, score_size: 1.3, score_room: true };
         assert!(Look::from_config(Some(&l.to_config())) == l);
         assert!(Look::from_config(None) == Look::default());
         assert!(Look::from_config(Some("oscuro=5;notas=x")) == Look { dim: 0.95, ..Look::default() });

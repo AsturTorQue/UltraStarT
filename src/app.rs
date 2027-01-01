@@ -55,12 +55,16 @@ mod ytlinks;
 mod romaji;
 mod profile;
 mod stems;
+mod voicecoach;
 mod setup;
 mod notetools;
 mod csvimport;
 mod lyricsbox;
 mod lyricfix;
 mod insttracks;
+mod installs;
+mod toolswin;
+mod kit;
 mod blockclone;
 mod lyricsdraft;
 #[cfg(test)]
@@ -167,13 +171,14 @@ enum JobMsg {
     Audio(Result<AudioData, String>),
     Vocal(Result<AudioData, String>),
     Separated(Result<(AudioData, Option<AudioData>), String>),
-    Install(Result<(), String>),
     YtInstall(Result<(), String>),
     Lead(Result<(AudioData, Option<AudioData>), String>),
     KaraokeInstall(Result<(), String>),
     /// CREPE or WhisperX installed (or failed)
     ExtraInstall(Result<(), String>, &'static str),
     FfInstall(Result<(), String>),
+    /// a model downloaded before it is needed
+    ModelDone(Result<(), String>),
     YtDone(Result<(PathBuf, tools::YtInfo, tools::YtFiles), String>),
     NewProject(Result<(PathBuf, PathBuf, Option<PathBuf>, String, String), String>),
     Analysis(AnalysisResult),
@@ -269,8 +274,12 @@ pub struct App {
     demucs_model: String,
     tool_log: tools::Log,
     show_tools: bool,
+    /// the section of the tools window being shown
+    tools_tab: toolswin::ToolsTab,
     show_about: bool,
     show_prefs: bool,
+    /// the section of the preferences being shown
+    prefs_tab: prefs::PrefsTab,
     /// «Reemplazar el audio»: what was found, waiting for the person to decide
     replace: Option<replace::ReplaceState>,
     /// another .txt drawn faintly over the map to compare with
@@ -282,6 +291,10 @@ pub struct App {
     /// size of the lyrics written over the notes in the map
     map_text_size: f32,
     show_log: bool,
+    /// the log shows only the warnings and the errors
+    log_trouble: bool,
+    /// the section of the players and their microphones being shown
+    players_tab: singers::PlayersTab,
     th: Theme,
     theme_id: ThemeId,
     screen: Screen,
@@ -357,10 +370,15 @@ pub struct App {
     /// the players singing along (at least one), each with their own microphone
     singers: Vec<singers::Singer>,
     show_singers: bool,
+    /// downloads in the background, one after another
+    installs: installs::Installs,
     /// «Modo Juego»: songs to sing, players' scores
     game: game::GameState,
     /// audio inputs last seen
     mic_inputs: Vec<crate::mic::InputDevice>,
+    mic_inputs_read: bool,
+    /// players taken off with the number of players: they come back as they were
+    spare_singers: Vec<singers::Singer>,
     /// microphones being tried in the players window (several at once)
     mic_test: Vec<singers::MicTest>,
     /// simple interface: only the essential buttons
@@ -391,6 +409,8 @@ pub struct App {
     overview: overview::Overview,
     profile: profile::ProfileState,
     stems: stems::StemsState,
+    /// «Entrenar la voz»
+    voice: voicecoach::VoiceCoach,
     /// «Preparar el programa» (new installations)
     show_setup: bool,
     /// the notes copied with Ctrl+C (also in the system clipboard as text)
@@ -602,14 +622,18 @@ impl App {
             demucs_model: config.get("modelo_demucs").unwrap_or("htdemucs").to_string(),
             tool_log: Arc::new(std::sync::Mutex::new(vec![])),
             show_tools: false,
+            tools_tab: Default::default(),
             show_about: false,
             show_prefs: false,
+            prefs_tab: Default::default(),
             replace: None,
             ghost: None,
             lyrics_box_h: 220.0,
             glue_ticks: vec![],
             map_text_size: config.get_f32("tamano_letra_mapa", 12.0).clamp(8.0, 28.0),
             show_log: false,
+            log_trouble: false,
+            players_tab: Default::default(),
             th,
             theme_id,
             screen: Screen::Home,
@@ -684,6 +708,7 @@ impl App {
             midi_import: None,
             singers: singers::singers_from_config(config.get("jugadores"), config.get("microfono").unwrap_or("")),
             show_singers: false,
+            installs: Default::default(),
             game: game::GameState {
                 difficulty: game::Difficulty::from_index(config.get_f32("dificultad_juego", 1.0) as usize),
                 tones: config.get("tonos_juego") == Some("1"),
@@ -701,6 +726,8 @@ impl App {
                 ..Default::default()
             },
             mic_inputs: vec![],
+            mic_inputs_read: false,
+            spare_singers: singers::read_singers(config.get("jugadores_guardados"), singers::MAX_SPARE),
             mic_test: Vec::new(),
             simple: config.get("modo_interfaz") == Some("sencillo"),
             reviewed: Default::default(),
@@ -725,6 +752,7 @@ impl App {
             overview: Default::default(),
             profile: Default::default(),
             stems: Default::default(),
+            voice: Default::default(),
             show_setup: Self::setup_wanted(&config) && screenshot.is_none(),
             note_clip: vec![],
             find: Default::default(),
@@ -809,6 +837,7 @@ impl App {
             pv: Default::default(),
             libview: library::LibraryView {
                 to_utf8: true,
+                sort: kiosk::KSort::from_config(&config, "orden_biblioteca"),
                 hidden: config.get("canciones_quitadas").unwrap_or("").split('|').filter(|s| !s.is_empty()).map(PathBuf::from).collect(),
                 ..Default::default()
             },
@@ -843,7 +872,7 @@ impl App {
     // ------------------------------------------------------------ jobs
 
     fn busy(&self) -> bool {
-        self.job.is_some()
+        self.job.is_some() || self.installs.alone()
     }
 
     fn spawn_job_logged(&self, label: &str) {
@@ -884,7 +913,13 @@ impl App {
             None => return,
         };
         self.job = None;
+        self.job_done(msg);
+    }
+
+    /// What a finished task (or a download) leaves ready.
+    fn job_done(&mut self, msg: JobMsg) {
         match msg {
+            JobMsg::ModelDone(_) => {}
             JobMsg::Audio(Ok(a)) => {
                 let name = a.file_name();
                 let from_txt = self.skip_analyze_once;
@@ -968,6 +1003,7 @@ impl App {
                 match r {
                     Ok(()) => {
                         if what == "demucs" {
+                            self.sep_ai = true;
                             self.status = t("Demucs instalado: ya puedes aislar la voz").into();
                         } else if what == "whisper" {
                             self.status = t("Whisper instalado: ya puedes reconocer la letra").into();
@@ -1042,19 +1078,6 @@ impl App {
             }
             JobMsg::NewProject(Ok((dir, audio, video, artist, title))) => {
                 self.setup_new_project(dir, &artist, &title, audio, video, None);
-            }
-            JobMsg::Install(r) => {
-                self.refresh_ai_tools();
-                match r {
-                    Ok(()) => {
-                        self.sep_ai = true;
-                        self.status = t("Herramientas de IA instaladas: ya puedes aislar la voz con Demucs y transcribir con Whisper").into();
-                    }
-                    Err(e) => {
-                        self.status = tf("Error: {}", std::slice::from_ref(&(e)));
-                        self.show_tools = true;
-                    }
-                }
             }
             JobMsg::Vocal(Ok(v)) => {
                 self.status = t("Voz separada. Pulsa «Analizar audio» para usarla.").into();
@@ -1336,16 +1359,6 @@ impl App {
         });
     }
 
-    fn start_install_ytdlp(&mut self) {
-        let log = self.tool_log.clone();
-        self.spawn_job(t("Instalando yt-dlp"), move |p| JobMsg::YtInstall(tools::install_ytdlp(&log, p)));
-    }
-
-    fn start_install_ffmpeg(&mut self) {
-        let log = self.tool_log.clone();
-        self.spawn_job(t("Instalando ffmpeg"), move |p| JobMsg::FfInstall(tools::install_ffmpeg(&log, p)));
-    }
-
     fn go_home(&mut self) {
         self.player.pause();
         self.library_list = None;
@@ -1355,41 +1368,6 @@ impl App {
     /// Whisper or WhisperX is there to recognise the lyrics.
     fn can_transcribe(&self) -> bool {
         self.has_whisper || self.has_whisperx
-    }
-
-    /// Install CREPE ("crepe"), RMVPE ("rmvpe") or WhisperX ("whisperx").
-    fn start_install_extra(&mut self, what: &'static str) {
-        if self.busy() {
-            return;
-        }
-        let log = self.tool_log.clone();
-        self.show_log = true;
-        if what == "crepe" {
-            self.spawn_job(t("Instalando CREPE"), move |p| JobMsg::ExtraInstall(tools::install_crepe(&log, p), "crepe"));
-        } else if what == "demucs" {
-            self.spawn_job(t("Instalando Demucs"), move |p| JobMsg::ExtraInstall(tools::install_demucs(&log, p), "demucs"));
-        } else if what == "whisper" {
-            self.spawn_job(t("Instalando Whisper"), move |p| JobMsg::ExtraInstall(tools::install_whisper(&log, p), "whisper"));
-        } else if what == "karaoke" {
-            self.spawn_job(t("Instalando el separador de coros"), move |p| JobMsg::KaraokeInstall(tools::install_karaoke(&log, p)));
-        } else if what == "kakasi" {
-            self.spawn_job(t("Instalando el diccionario de kanji"), move |p| JobMsg::ExtraInstall(tools::install_kakasi(&log, p), "kakasi"));
-        } else if what == "rmvpe" {
-            self.spawn_job(t("Instalando RMVPE"), move |p| JobMsg::ExtraInstall(tools::install_rmvpe(&log, p), "rmvpe"));
-        } else if what == "torch" {
-            self.spawn_job(t("Instalando PyTorch"), move |p| JobMsg::ExtraInstall(tools::prepare_torch(&log, p), what));
-        } else {
-            self.spawn_job(t("Instalando WhisperX"), move |p| JobMsg::ExtraInstall(tools::install_whisperx(&log, p), "whisperx"));
-        }
-    }
-
-    fn start_install(&mut self) {
-        if self.busy() {
-            return;
-        }
-        let log = self.tool_log.clone();
-        self.show_log = true;
-        self.spawn_job(t("Instalando Demucs y Whisper"), move |p| JobMsg::Install(tools::install_ai_tools(&log, p)));
     }
 
     fn start_whisper(&mut self) {
@@ -1480,6 +1458,7 @@ impl App {
         self.config.set("yt_po_token", self.yt_auth.po_token.as_str());
         self.config.set("microfono", self.singers.first().map(|s| s.device.as_str()).unwrap_or(""));
         self.config.set("jugadores", singers::singers_to_config(&self.singers));
+        self.config.set("jugadores_guardados", singers::singers_to_config(&self.spare_singers));
         self.config.set("dificultad_juego", self.game.difficulty.index());
         self.config.set("aspecto_canto", self.look.to_config());
         self.config.set("tonos_juego", if self.game.tones { "1" } else { "0" });
@@ -1497,6 +1476,7 @@ impl App {
         self.config.set("modo_interfaz", if self.simple { "sencillo" } else { "avanzado" });
         tools::set_yt_auth(self.yt_auth.clone());
         self.config.set("canciones_quitadas",self.libview.hidden.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("|"));
+        self.config.set("orden_biblioteca", self.libview.sort.index());
         self.config.set("recientes",self.recents.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("|"));
         self.config.save();
     }
@@ -1550,6 +1530,7 @@ impl App {
         self.has_crepe = tools::has_crepe();
         self.has_rmvpe = tools::has_rmvpe();
         self.has_whisperx = tools::find_whisperx().is_some();
+        self.forget_models();
     }
 
     /// The AI pitch engine to use ("tiny"/"full" = CREPE, "rmvpe"), if it is installed.
@@ -2611,6 +2592,7 @@ impl eframe::App for App {
         // in the full-screen kiosk (and for the screenshots) the windows stay inside
         win::set_apart(self.windows_apart && self.screenshot.is_none() && !(self.screen == Screen::Game && self.game.kiosk));
         self.poll_job();
+        self.installs_tick(ctx);
         // the debug log follows what the status line says (tasks, errors, saves…)
         if crate::debug::enabled() && self.status != self.logged_status {
             self.logged_status = self.status.clone();
@@ -2618,6 +2600,7 @@ impl eframe::App for App {
         }
         self.anchors.clear();
         self.mic_tick();
+        self.voice_tick(ctx);
         self.timing_tick();
         if self.singing() {
             ctx.request_repaint();
@@ -2641,6 +2624,7 @@ impl eframe::App for App {
         // the kiosk is the whole screen: no menu bar
         if !(self.screen == Screen::Game && self.game.kiosk) {
             self.top_bar(ctx);
+            self.installs_strip(ctx);
         }
         if self.screen == Screen::Home {
             self.home(ctx);
@@ -2677,8 +2661,8 @@ impl eframe::App for App {
         if self.replace.is_some() {
             self.replace_window(ctx);
         }
-        // (the kiosk shows the players inside its own «Jugadores» menu, usable with a controller)
-        if self.show_singers && !(self.screen == Screen::Game && self.game.kiosk) {
+        // (in the game, the players and their microphones are in its own screen)
+        if self.show_singers && self.screen != Screen::Game {
             self.singers_window(ctx);
         }
         if self.ghost.as_ref().is_some_and(|g| g.show_window) {
@@ -2749,6 +2733,9 @@ impl eframe::App for App {
         }
         if self.stems.show {
             self.stems_window(ctx);
+        }
+        if self.voice.show && !self.in_game() {
+            self.voice_window(ctx);
         }
         if self.screen == Screen::Editor {
             self.find_window(ctx);

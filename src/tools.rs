@@ -65,7 +65,7 @@ pub fn find_tool(name: &str) -> Option<PathBuf> {
     in_path(name)
 }
 
-fn home() -> PathBuf {
+pub fn home() -> PathBuf {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default()
 }
 
@@ -200,8 +200,13 @@ fn run_streaming_with(mut cmd: Command, log: &Log, progress: Option<(&Progress, 
         }));
     }
     drop(tx);
+    // (the log is shared with the downloads in the background: what this one said last is kept)
+    let mut last = String::new();
     for (line, newline) in rx {
         let pct = parse(&line);
+        if newline && !line.trim().is_empty() {
+            last = line.trim().to_string();
+        }
         if let (Some((p, a, b)), Some(v)) = (progress, pct) {
             p.set(a + (b - a) * v / 100.0);
         }
@@ -217,8 +222,7 @@ fn run_streaming_with(mut cmd: Command, log: &Log, progress: Option<(&Progress, 
     if status.success() {
         Ok(())
     } else {
-        let last = log.lock().ok().and_then(|l| l.iter().rev().find(|x| !x.trim().is_empty()).cloned()).unwrap_or_default();
-        Err(last)
+        Err(if last.is_empty() { tf("terminó con un error ({})", &[status.to_string()]) } else { last })
     }
 }
 
@@ -228,20 +232,10 @@ fn parse_percent(s: &str) -> Option<f32> {
     digits.parse::<f32>().ok().filter(|v| *v <= 100.0)
 }
 
-pub const PACKAGES: [&str; 7] = ["openai-whisper", "demucs", "torch<2.9", "torchaudio<2.9", "soundfile", "audio-separator[cpu]", "audioread"];
-/// Just what's needed to tell the lead voice from backing vocals.
-pub const KARAOKE_PACKAGES: [&str; 3] = ["audio-separator[cpu]", "audioread", "soundfile"];
-
-/// Install Demucs + Whisper (+ the backing-vocals separator) into the app's own folder.
-pub fn install_ai_tools(log: &Log, progress: &Progress) -> Result<(), String> {
-    pip_install(&PACKAGES, log, progress)?;
-    if find_tool("demucs").is_some() && find_tool("whisper").is_some() {
-        push_log(log, t("✔ Listo: Demucs y Whisper instalados"));
-        Ok(())
-    } else {
-        Err(t("La instalación terminó pero no se encuentran los programas").to_string())
-    }
-}
+/// Just what's needed to tell the lead voice from backing vocals. It shares PyTorch with Demucs,
+/// and its torchvision has to be the one of that PyTorch (with a newer one, the fast choir model
+/// fails: «operator torchvision::nms does not exist»).
+pub const KARAOKE_PACKAGES: [&str; 6] = ["audio-separator[cpu]", "audioread", "soundfile", "torch<2.9", "torchaudio<2.9", "torchvision<0.24"];
 
 /// Install (or update) only Demucs.
 pub fn install_demucs(log: &Log, progress: &Progress) -> Result<(), String> {
@@ -442,7 +436,7 @@ fn forced_device() -> Option<&'static str> {
 /// PyTorch for each card. Keep it at the version the other tools need.
 const ROCM_INDEX: &str = "https://download.pytorch.org/whl/rocm6.4";
 const CUDA_INDEX: &str = "https://download.pytorch.org/whl/cu128";
-const TORCH_PINNED: [&str; 2] = ["torch==2.8.*", "torchaudio==2.8.*"];
+const TORCH_PINNED: [&str; 3] = ["torch==2.8.*", "torchaudio==2.8.*", "torchvision==0.23.*"];
 
 /// Where this computer's card gets its PyTorch, when PyPI's isn't the right one.
 fn torch_index() -> Option<&'static str> {
@@ -515,7 +509,7 @@ fn torch_from(index: Option<&str>, log: &Log, progress: &Progress) -> Result<(),
     progress.set(0.05);
     let mut c = if let Some(uv) = find_uv() {
         let mut c = Command::new(uv);
-        c.args(["pip", "install", "--python"]).arg(venv_dir()).args(["--reinstall-package", "torch", "--reinstall-package", "torchaudio"]);
+        c.args(["pip", "install", "--python"]).arg(venv_dir()).args(["--reinstall-package", "torch", "--reinstall-package", "torchaudio", "--reinstall-package", "torchvision"]);
         c
     } else {
         let mut c = Command::new(venv_python());
@@ -875,6 +869,49 @@ pub const VOCAL_MODELS: [(&str, &str); 5] = [
     ("mel_band_roformer_kim_ft_unwa.ckpt", "RoFormer — Alternativo (Kim FT)"),
 ];
 
+/// The sizes of Whisper, from the fastest to the most accurate.
+pub const WHISPER_MODELS: [&str; 6] = ["tiny", "base", "small", "medium", "large-v3", "turbo"];
+
+fn whisperx_python() -> PathBuf {
+    if cfg!(windows) { whisperx_dir().join("Scripts").join("python.exe") } else { whisperx_dir().join("bin").join("python") }
+}
+
+/// Installed by the app itself (not found elsewhere in the system): its models can be downloaded
+/// ahead, with its own Python.
+pub fn is_ours(tool: &str) -> bool {
+    match tool {
+        "whisperx" => whisperx_python().is_file(),
+        _ => venv_bin(tool).is_file(),
+    }
+}
+
+/// Download a model of an AI tool now, where the tool itself will look for it later.
+pub fn download_model(tool: &str, model: &str, log: &Log, progress: &Progress) -> Result<(), String> {
+    push_log(log, &tf("Descargando el modelo {}…", &[model.to_string()]));
+    let python = |exe: PathBuf, code: &str| {
+        let mut c = Command::new(exe);
+        c.args(["-I", "-c", code, model]);
+        c
+    };
+    let cmd = match tool {
+        "demucs" => python(venv_python(), "import sys; from demucs.pretrained import get_model; get_model(sys.argv[1])"),
+        "whisper" => python(
+            venv_python(),
+            "import os, sys, whisper; base = os.getenv('XDG_CACHE_HOME', os.path.join(os.path.expanduser('~'), '.cache')); whisper._download(whisper._MODELS[sys.argv[1]], os.path.join(base, 'whisper'), False)",
+        ),
+        "whisperx" => python(whisperx_python(), "import sys; from faster_whisper.utils import download_model; download_model(sys.argv[1])"),
+        _ => {
+            let exe = find_tool("audio-separator").ok_or_else(|| t("El separador con IA (audio-separator) no está instalado").to_string())?;
+            let mut c = Command::new(exe);
+            c.args(["--download_model_only", "-m", model, "--model_file_dir"]).arg(data_dir().join("separator-models"));
+            c
+        }
+    };
+    run_streaming(cmd, log, Some((progress, 0.02, 0.99)))?;
+    push_log(log, &tf("✔ Modelo {} descargado", &[model.to_string()]));
+    Ok(())
+}
+
 /// RoFormer models run with audio-separator; the rest with Demucs.
 pub fn is_roformer(model: &str) -> bool {
     model.ends_with(".ckpt")
@@ -891,11 +928,8 @@ pub fn roformer(audio: &Path, model: &str, log: &Log, progress: &Progress) -> Re
     let out = work_dir("voz-ia");
     let _ = std::fs::remove_dir_all(&out);
     let _ = std::fs::create_dir_all(&out);
-    let models = data_dir().join("separator-models");
-    let mut cmd = Command::new(exe);
-    cmd.arg(audio).args(["-m", model, "--output_format", "WAV", "--model_file_dir"]).arg(&models).arg("--output_dir").arg(&out);
     push_log(log, &tf("Aislando la voz con {} (la primera vez se descarga el modelo)…", &[model.to_string()]));
-    run_streaming(cmd, log, Some((progress, 0.05, 0.97))).map_err(|e| tf("La separación con RoFormer falló: {}", &[e]))?;
+    run_separator(&exe, audio, model, false, &out, log, Some((progress, 0.05, 0.97))).map_err(|e| tf("La separación con RoFormer falló: {}", &[e]))?;
     let find = |tags: &[&str]| {
         std::fs::read_dir(&out).ok()?.flatten().map(|e| e.path()).find(|p| {
             let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -919,11 +953,8 @@ pub fn karaoke(audio: &Path, model: &str, log: &Log, progress: &Progress) -> Res
     let out = work_dir("coros");
     let _ = std::fs::remove_dir_all(&out);
     let _ = std::fs::create_dir_all(&out);
-    let models = data_dir().join("separator-models");
-    let mut cmd = Command::new(exe);
-    cmd.arg(audio).args(["-m", model, "--output_format", "WAV", "--model_file_dir"]).arg(&models).arg("--output_dir").arg(&out);
     push_log(log, &tf("Separando la voz principal de los coros con {} (la primera vez se descarga el modelo)…", &[model.to_string()]));
-    run_streaming(cmd, log, Some((progress, 0.05, 0.97))).map_err(|e| tf("El separador de coros falló: {}", &[e]))?;
+    run_separator(&exe, audio, model, false, &out, log, Some((progress, 0.05, 0.97))).map_err(|e| tf("El separador de coros falló: {}", &[e]))?;
     let find = |tag: &str| {
         std::fs::read_dir(&out).ok()?.flatten().map(|e| e.path()).find(|p| p.file_name().map(|n| n.to_string_lossy().contains(tag)).unwrap_or(false))
     };
@@ -966,33 +997,42 @@ fn is_whisper_hallucination(text: &str) -> bool {
 
 pub fn whisper(audio: &Path, model: &str, lang: &str, x: bool, log: &Log, progress: &Progress) -> Result<(Vec<String>, Vec<Word>), String> {
     let out = work_dir("whisper");
-    let mut cmd = if x {
-        // WhisperX: faster-whisper + forced alignment, so every word gets its exact time
-        let exe = find_whisperx().ok_or_else(|| t("WhisperX no está instalado. Instálalo en Herramientas → Herramientas de IA.").to_string())?;
-        let mut c = Command::new(exe);
-        c.arg(audio)
-            .args(["--model", model, "--output_format", "json", "--compute_type", "default", "--print_progress", "True", "--output_dir"])
-            .arg(&out);
-        c
+    let exe = if x {
+        find_whisperx().ok_or_else(|| t("WhisperX no está instalado. Instálalo en Herramientas → Herramientas de IA.").to_string())?
     } else {
-        let exe = find_tool("whisper").ok_or_else(|| t("Whisper no está instalado. Usa «Instalar herramientas de IA».").to_string())?;
-        let mut c = Command::new(exe);
-        c.arg(audio)
-            .args(["--model", model, "--word_timestamps", "True", "--output_format", "json", "--verbose", "False", "--output_dir"])
-            .arg(&out);
+        find_tool("whisper").ok_or_else(|| t("Whisper no está instalado. Usa «Instalar herramientas de IA».").to_string())?
+    };
+    // the general choice of processor or graphics card (WhisperX only knows NVIDIA's)
+    let device = forced_device().filter(|d| !x || *d == "cpu" || gpu().vendor == GpuVendor::Nvidia);
+    let make = |device: Option<&str>| {
+        let mut c = Command::new(&exe);
+        c.arg(audio).args(["--model", model, "--output_format", "json"]);
+        if x {
+            // WhisperX: faster-whisper + forced alignment, so every word gets its exact time
+            c.args(["--compute_type", "default", "--print_progress", "True"]);
+        } else {
+            c.args(["--word_timestamps", "True", "--verbose", "False"]);
+        }
+        c.arg("--output_dir").arg(&out);
+        if let Some(code) = language_code(lang) {
+            c.args(["--language", code]);
+        }
+        if let Some(d) = device {
+            c.args(["--device", d]);
+        }
+        add_ffmpeg_to_path(&mut c);
         c
     };
-    if let Some(code) = language_code(lang) {
-        cmd.args(["--language", code]);
-    }
-    // the general choice of processor or graphics card (WhisperX only knows NVIDIA's)
-    if let Some(d) = forced_device().filter(|d| !x || *d == "cpu" || gpu().vendor == GpuVendor::Nvidia) {
-        cmd.args(["--device", d]);
-    }
-    add_ffmpeg_to_path(&mut cmd);
     let name = if x { "WhisperX" } else { "Whisper" };
     push_log(log, &tf("Transcribiendo con {} y el modelo {} (la primera vez se descarga)…", &[name.to_string(), model.to_string()]));
-    run_streaming(cmd, log, Some((progress, 0.05, 0.98))).map_err(|e| tf("{} falló: {}", &[name.to_string(), e]))?;
+    let done = match run_streaming(make(device), log, Some((progress, 0.05, 0.98))) {
+        Err(_) if device != Some("cpu") && gpu_memory_in_log(log) => {
+            push_log(log, t("La tarjeta gráfica no tiene memoria libre: se repite con el procesador (más lento)"));
+            run_streaming(make(Some("cpu")), log, Some((progress, 0.05, 0.98)))
+        }
+        r => r,
+    };
+    done.map_err(|e| tf("{} falló: {}", &[name.to_string(), e]))?;
     let stem = audio.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let json_path = out.join(format!("{stem}.json"));
     let txt = std::fs::read_to_string(&json_path).map_err(|e| tf("No se encontró el resultado de Whisper: {}", &[e.to_string()]))?;
@@ -2150,13 +2190,13 @@ fn demucs_stems_on(audio: &Path, model: &str, o: &DemucsOpts, out: &Path, log: &
     Ok(found)
 }
 
-/// Separate `audio` with an audio-separator model (RoFormer, karaoke…) into WAVs in `out`.
-pub fn separator_stems(audio: &Path, model: &str, cpu: bool, out: &Path, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<Vec<(String, PathBuf)>, String> {
-    let exe = find_tool("audio-separator").ok_or_else(|| t("El separador con IA (audio-separator) no está instalado").to_string())?;
+/// Run audio-separator on the graphics card or the processor (`cpu`, or the general choice); if the
+/// card runs out of memory, it is done again on the processor.
+fn run_separator(exe: &Path, audio: &Path, model: &str, cpu: bool, out: &Path, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<(), String> {
     let models = data_dir().join("separator-models");
     let cpu = cpu || ai_device() == AiDevice::Cpu;
     let make = |cpu: bool| {
-        let mut cmd = Command::new(&exe);
+        let mut cmd = Command::new(exe);
         cmd.arg(audio).args(["-m", model, "--output_format", "WAV", "--model_file_dir"]).arg(&models).arg("--output_dir").arg(out);
         if cpu {
             // no graphics card for it: it runs on the processor
@@ -2165,16 +2205,21 @@ pub fn separator_stems(audio: &Path, model: &str, cpu: bool, out: &Path, log: &L
         add_ffmpeg_to_path(&mut cmd);
         cmd
     };
-    push_log(log, &tf("Separando con el modelo {} (la primera vez se descarga)…", &[model.to_string()]));
-    let r = match run_streaming(make(cpu), log, progress) {
+    match run_streaming(make(cpu), log, progress) {
         Err(_) if !cpu && gpu_memory_in_log(log) => {
             push_log(log, t("La tarjeta gráfica no tiene memoria libre: se repite con el procesador (más lento)"));
             let _ = std::fs::remove_dir_all(out);
             run_streaming(make(true), log, progress)
         }
         r => r,
-    };
-    r.map_err(|e| tf("La separación falló: {}", &[e]))?;
+    }
+}
+
+/// Separate `audio` with an audio-separator model (RoFormer, karaoke…) into WAVs in `out`.
+pub fn separator_stems(audio: &Path, model: &str, cpu: bool, out: &Path, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<Vec<(String, PathBuf)>, String> {
+    let exe = find_tool("audio-separator").ok_or_else(|| t("El separador con IA (audio-separator) no está instalado").to_string())?;
+    push_log(log, &tf("Separando con el modelo {} (la primera vez se descarga)…", &[model.to_string()]));
+    run_separator(&exe, audio, model, cpu, out, log, progress).map_err(|e| tf("La separación falló: {}", &[e]))?;
     let found = stems_in(out);
     if found.is_empty() {
         return Err(t("El separador no produjo ninguna pista").to_string());

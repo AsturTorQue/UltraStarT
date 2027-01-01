@@ -3,6 +3,7 @@
 use crate::i18n::{t, tf};
 
 use super::*;
+use super::toolswin::ToolsTab;
 use egui::{RichText, Sense};
 
 pub(super) struct Section {
@@ -18,12 +19,11 @@ impl Section {
     }
 }
 
-/// One block of the side panel: a framed box with a title, an optional short explanation and its
-/// controls, so every step reads the same way.
-/// The day a development ffmpeg was built («N-118896-g9f0970ee35-20250317» → «17/03/2025»).
-fn dev_build_date(version: &str) -> Option<String> {
-    let d = version.rsplit('-').next()?;
-    (d.len() == 8 && d.chars().all(|c| c.is_ascii_digit())).then(|| format!("{}/{}/{}", &d[6..8], &d[4..6], &d[0..4]))
+/// A line of the log that tells of something that went wrong.
+fn is_trouble(line: &str) -> bool {
+    let l = line.to_lowercase();
+    let word = |w: &str| l.split(|c: char| !c.is_alphanumeric()).any(|x| x == w);
+    line.contains('✖') || line.contains('⚠') || ["error", "errors", "errores", "warning", "traceback", "failed", "falló", "exception"].iter().any(|w| word(w)) || l.contains("error:") || l.contains("no se pudo")
 }
 
 /// Name of a #BPM multiplier in the analysis options.
@@ -36,6 +36,8 @@ pub(super) fn resolution_label(m: f64) -> &'static str {
     }
 }
 
+/// One block of the side panel: a framed box with a title, an optional short explanation and its
+/// controls, so every step reads the same way.
 pub(super) fn card<R>(ui: &mut egui::Ui, title: &str, hint: Option<&str>, dim: Color32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let fill = ui.visuals().faint_bg_color;
     let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
@@ -46,7 +48,8 @@ pub(super) fn card<R>(ui: &mut egui::Ui, title: &str, hint: Option<&str>, dim: C
         .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 6.0;
+            let y = ui.spacing().item_spacing.y;
+            ui.spacing_mut().item_spacing.y = y.max(6.0);
             ui.label(RichText::new(title).strong().size(15.0));
             if let Some(h) = hint {
                 ui.label(RichText::new(h).small().color(dim));
@@ -121,6 +124,7 @@ impl App {
                 let need_notes = t("Primero abre o crea una canción con notas");
                 let need_both = t("Hace falta una canción con notas y su audio");
                 ui.menu_button(t("Archivo"), |ui| {
+                    win::roomy_menu(ui);
                     // ---- start
                     if ui.button(t("Nuevo proyecto…")).on_hover_text(t("Desde un archivo de audio o vídeo, o desde YouTube (pantalla de inicio)")).clicked() {
                         ui.close_menu();
@@ -217,6 +221,7 @@ impl App {
                     }
                 });
                 ui.menu_button(t("Editar"), |ui| {
+                    win::roomy_menu(ui);
                     let u = self.undo_label().map(|l| tf("Deshacer: {}  (Ctrl+Z)", &[t(l).to_string()])).unwrap_or_else(|| t("Deshacer  (Ctrl+Z)").to_string());
                     if ui.add_enabled(self.undo_label().is_some(), egui::Button::new(u)).clicked() {
                         ui.close_menu();
@@ -266,6 +271,7 @@ impl App {
                     // ---- grouped tools
                     ui.add_enabled_ui(has_notes && has_audio && !busy, |ui| {
                         ui.menu_button(t("🎤 Notas y voz"), |ui| {
+                            win::roomy_menu(ui);
                             if ui
                                 .button(t("🎤 Encajar las notas con la voz"))
                                 .on_hover_text(t("Escucha la voz del audio y busca el GAP y el BPM con los que tus notas casan con lo que canta. Sirve aunque sea otra versión (un cover, otra velocidad u otra tonalidad)."))
@@ -302,6 +308,7 @@ impl App {
                     });
                     ui.add_enabled_ui(has_notes, |ui| {
                         ui.menu_button(t("🔧 Limpiar y corregir notas"), |ui| {
+                            win::roomy_menu(ui);
                             if ui.button(t("🔧 Limpiar notas…")).clicked() {
                                 ui.close_menu();
                                 self.cleanup.show = true;
@@ -349,6 +356,7 @@ impl App {
                         .response
                         .on_disabled_hover_text(need_notes);
                         ui.menu_button(t("📝 Frases y notas doradas"), |ui| {
+                            win::roomy_menu(ui);
                             if ui.button(t("Poner los saltos de frase en las pausas de la voz")).on_hover_text(t("Vuelve a colocar todos los finales de frase donde la voz calla, y corta las frases demasiado largas")).clicked() {
                                 ui.close_menu();
                                 self.breaks_at_pauses();
@@ -362,6 +370,7 @@ impl App {
                         .on_disabled_hover_text(need_notes);
                     });
                     ui.menu_button(t("👥 Dueto"), |ui| {
+                        win::roomy_menu(ui);
                         if adv && ui.add_enabled(has_audio, egui::Button::new(t("👥 Dueto desde dos pistas de voz…"))).clicked() {
                             ui.close_menu();
                             self.duet.show = true;
@@ -370,9 +379,10 @@ impl App {
                     });
                 });
                 ui.menu_button(t("Herramientas"), |ui| {
+                    win::roomy_menu(ui);
                     if ui.button(t("Herramientas de IA local y dependencias…")).on_hover_text(t("Instala, actualiza o comprueba ffmpeg, yt-dlp, Demucs, Whisper y las demás IA")).clicked() {
                         ui.close_menu();
-                        self.show_tools = true;
+                        self.open_tools(ToolsTab::Deps);
                     }
                     if ui.button(t("⬇ Preparar el programa…")).on_hover_text(t("Instala ffmpeg, las herramientas de IA y yt-dlp")).clicked() {
                         ui.close_menu();
@@ -400,6 +410,11 @@ impl App {
                         ui.close_menu();
                         self.open_stems();
                     }
+                    ui.separator();
+                    if ui.button(t("🎓 Entrenar la voz…")).on_hover_text(t("Prueba cómo es tu voz, haz ejercicios, mira qué canciones te van y sigue tu progreso")).clicked() {
+                        ui.close_menu();
+                        self.open_voice();
+                    }
                     if adv {
                         ui.separator();
                         if ui.button(t("Ver registro de tareas")).clicked() {
@@ -409,6 +424,7 @@ impl App {
                     }
                 });
                 ui.menu_button(t("Ver"), |ui| {
+                    win::roomy_menu(ui);
                     if ui.add_enabled(has_song, egui::Button::new(t("Ajustar a toda la canción"))).clicked() {
                         ui.close_menu();
                         self.fit_pending = true;
@@ -431,6 +447,7 @@ impl App {
                     }
                 });
                 ui.menu_button(t("❓ Ayuda"), |ui| {
+                    win::roomy_menu(ui);
                     if ui.button(t("📖 Manual de uso  (F1)")).clicked() {
                         ui.close_menu();
                         self.show_manual = true;
@@ -748,13 +765,13 @@ impl App {
                 if self.sep_ai && !self.ai_isolation_ready() {
                     if tools::is_roformer(&self.demucs_model) {
                         ui.label(RichText::new(t("RoFormer necesita el separador con IA (audio-separator), que no está instalado.")).color(crate::theme::warn()));
-                        if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar el separador con IA"))).clicked() {
+                        if ui.add_enabled(!self.installing("karaoke"), egui::Button::new(t("Instalar el separador con IA"))).clicked() {
                             self.start_install_extra("karaoke");
                         }
                     } else {
                         ui.label(RichText::new(t("Demucs no está instalado todavía.")).color(crate::theme::warn()));
-                        if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar herramientas de IA…"))).clicked() {
-                            self.show_tools = true;
+                        if ui.button(t("Instalar herramientas de IA…")).clicked() {
+                            self.open_tools(ToolsTab::Voice);
                         }
                     }
                 }
@@ -1091,7 +1108,7 @@ impl App {
                 if !self.has_crepe || !self.has_rmvpe {
                     let txt = if self.has_crepe { t("Instalar RMVPE…") } else if self.has_rmvpe { t("Instalar CREPE…") } else { t("Instalar CREPE o RMVPE…") };
                     if ui.add_enabled(!self.busy(), egui::Button::new(txt).small()).clicked() {
-                        self.show_tools = true;
+                        self.open_tools(ToolsTab::Pitch);
                     }
                 }
             });
@@ -1247,7 +1264,7 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(t("Modelo"));
                     egui::ComboBox::from_id_salt("wm").selected_text(self.whisper_model.clone()).show_ui(ui, |ui| {
-                        for m in ["tiny", "base", "small", "medium", "large-v3", "turbo"] {
+                        for m in tools::WHISPER_MODELS {
                             ui.selectable_value(&mut self.whisper_model, m.to_string(), m);
                         }
                     });
@@ -1269,16 +1286,16 @@ impl App {
                         if r.changed() {
                             self.save_config();
                         }
-                        if !self.has_whisperx && ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar WhisperX…")).small()).clicked() {
-                            self.show_tools = true;
+                        if !self.has_whisperx && ui.small_button(t("Instalar WhisperX…")).clicked() {
+                            self.open_tools(ToolsTab::Lyrics);
                         }
                     });
                 }
                 if !self.can_transcribe() {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(t("Whisper no está instalado.")).color(dim));
-                        if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar herramientas de IA…"))).clicked() {
-                            self.show_tools = true;
+                        if ui.button(t("Instalar herramientas de IA…")).clicked() {
+                            self.open_tools(ToolsTab::Lyrics);
                         }
                     });
                 }
@@ -1822,281 +1839,83 @@ impl App {
         });
     }
 
-    pub(super) fn tools_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_tools;
-        Win::new(t("Herramientas de IA local y dependencias")).open(&mut open).default_width(560.0).show(ctx, |ui| {
-            ui.label(t("Todas las IAs funcionan en tu ordenador y se instalan dentro de la carpeta de la aplicación, sin tocar el resto del sistema. Instala las que quieras: en cada paso solo se pueden elegir las que estén instaladas."));
-            ui.add_space(4.0);
-            let busy = self.busy();
-            // (name, installed, id, what it does)
-            type Tool<'a> = (&'a str, bool, &'static str, &'a str);
-            let groups: [(&str, Vec<Tool>); 3] = [
-                (t("Separar la voz de la música (paso 1)"), vec![
-                    ("Demucs", self.has_demucs, "demucs", t("Separa la voz de la música. Equilibrado y probado. Unos 3 GB con PyTorch.")),
-                    ("RoFormer", self.has_karaoke, "karaoke", t("Separador con IA (audio-separator): aísla la voz con los modelos RoFormer y separa la voz principal de los coros. Los modelos se descargan al usarlos.")),
-                ]),
-                (t("Detectar el tono de la voz (paso 2)"), vec![
-                    ("CREPE", self.has_crepe, "crepe", t("Detecta el tono de la voz con IA (más preciso). Poco más de espacio: usa el PyTorch de Demucs.")),
-                    ("RMVPE", self.has_rmvpe, "rmvpe", t("Detecta el tono de la voz con una IA entrenada con canto; aguanta bien la música de fondo. Unos 450 MB, no necesita PyTorch.")),
-                ]),
-                (t("Reconocer la letra (paso 3)"), vec![
-                    ("Whisper", self.has_whisper, "whisper", t("Reconoce la letra cantada. Usa el PyTorch de Demucs.")),
-                    ("WhisperX", self.has_whisperx, "whisperx", t("Reconoce la letra con el momento exacto de cada palabra. Unos 2–3 GB, en su propia carpeta.")),
-                ]),
-            ];
-            for (gi, (title, rows)) in groups.into_iter().enumerate() {
-                ui.label(RichText::new(title).strong().color(self.th.accent));
-                egui::Grid::new(("tools_grid_ai", gi)).num_columns(4).min_col_width(90.0).spacing([10.0, 6.0]).show(ui, |ui| {
-                    for (name, ok, key, help) in rows {
-                        ui.label(RichText::new(format!("  {name}")).strong()).on_hover_text(help);
-                        if ok {
-                            ui.colored_label(RAP, t("✔ instalado"));
-                        } else {
-                            ui.colored_label(crate::theme::warn(), t("no instalado"));
-                        }
-                        let label = if ok { tf("Actualizar {}", &[name.to_string()]) } else { tf("Instalar {}", &[name.to_string()]) };
-                        if ui.add_enabled(!busy, egui::Button::new(label).min_size(egui::vec2(190.0, 0.0))).on_hover_text(help).clicked() {
-                            self.start_install_extra(key);
-                        }
-                        ui.label(RichText::new(help).small().color(self.th.dim));
-                        ui.end_row();
-                    }
-                });
-                ui.add_space(2.0);
-            }
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                let all = self.has_demucs && self.has_whisper;
-                let label = if all { t("Actualizar Demucs y Whisper") } else { t("Instalar lo recomendado (Demucs + Whisper)") };
-                if ui.add_enabled(!busy, egui::Button::new(RichText::new(label).strong()).fill(self.th.accent.linear_multiply(0.45))).clicked() {
-                    self.start_install();
-                }
-                if ui.button(t("Volver a comprobar")).clicked() {
-                    self.refresh_ai_tools();
-                    self.has_ytdlp = tools::find_ytdlp().is_some();
-                    self.has_ffmpeg = tools::has_ffmpeg();
-                    self.deps_asked = false;
-                    self.deps_latest_asked = false;
-                }
-                if ui.button(t("Ver registro")).clicked() {
-                    self.show_log = true;
-                }
-            });
-            ui.label(RichText::new(t("Con una tarjeta gráfica NVIDIA todo va mucho más rápido. Cada modelo se descarga la primera vez que se usa; los ya descargados no hace falta actualizarlos.")).small().color(self.th.dim));
-            // the graphics card found, and what the AIs run on
-            {
-                ui.add_space(4.0);
-                let g = tools::gpu();
-                let installed = self.has_demucs || self.has_whisper || self.has_crepe;
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(t("Tarjeta gráfica:")).strong());
-                    if g.name.is_empty() {
-                        ui.label(t("no se ha encontrado"));
-                    } else {
-                        ui.label(&g.name);
-                    }
-                    if g.usable() {
-                        ui.colored_label(RAP, t("✔ las IAs pueden usarla"));
-                    } else if !g.name.is_empty() {
-                        ui.colored_label(crate::theme::warn(), t("las IAs no pueden usarla: irán con el procesador"));
-                    }
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(t("Las IAs usan"));
-                    let mut d = tools::ai_device();
-                    let before = d;
-                    ui.radio_value(&mut d, tools::AiDevice::Auto, t("Automático")).on_hover_text(t("La tarjeta gráfica si hay una compatible y tiene memoria libre; si no, el procesador"));
-                    ui.add_enabled_ui(g.usable(), |ui| {
-                        ui.radio_value(&mut d, tools::AiDevice::Gpu, t("Tarjeta gráfica")).on_hover_text(t("Siempre la tarjeta gráfica (si se queda sin memoria, se repite con el procesador)"));
-                    });
-                    ui.radio_value(&mut d, tools::AiDevice::Cpu, t("Procesador")).on_hover_text(t("Siempre el procesador: más lento, pero deja la tarjeta gráfica libre"));
-                    if d != before {
-                        tools::set_ai_device(d);
-                        self.save_config();
-                    }
-                });
-                if installed && tools::torch_needs_card() {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.colored_label(crate::theme::warn(), t("El PyTorch instalado no es el de tu tarjeta gráfica."));
-                        if ui
-                            .add_enabled(!busy, egui::Button::new(t("Preparar PyTorch para tu tarjeta")))
-                            .on_hover_text(t("Cambia el PyTorch de Demucs, Whisper y CREPE por el de tu tarjeta. Son varios GB."))
-                            .clicked()
-                        {
-                            self.start_install_extra("torch");
-                        }
-                    });
-                }
-                ui.label(
-                    RichText::new(t("Al instalar, se pone el PyTorch de tu tarjeta: NVIDIA en Linux y Windows, y AMD recientes (Radeon RX 6000 o más nuevas) en Linux. Intel, Mac y AMD en Windows usan el procesador. WhisperX solo usa tarjetas NVIDIA, y el separador RoFormer siempre el procesador. Vulkan y VA-API no sirven para estas IAs."))
-                        .small()
-                        .color(self.th.dim),
-                );
-            }
-            ui.label(RichText::new(tf("Carpeta: {}", &[tools::venv_dir().display().to_string()])).small().color(self.th.dim));
-            ui.separator();
-            ui.label(RichText::new(t("Dependencias")).strong());
-            ui.label(RichText::new(t("YouTube cambia a menudo: si una descarga falla, actualiza yt-dlp. ffmpeg solo hace falta actualizarlo si un formato no se convierte.")).color(self.th.dim));
-            // version and place, looked up in the background (each one is run once)
-            if !self.deps_asked && !self.busy() {
-                self.deps_asked = true;
-                let (slot, ctx) = (self.deps.clone(), ui.ctx().clone());
-                std::thread::spawn(move || {
-                    let found = [tools::dep_info("yt-dlp"), tools::dep_info("ffmpeg")];
-                    if let Ok(mut s) = slot.lock() {
-                        *s = Some(found);
-                    }
-                    ctx.request_repaint();
-                });
-            }
-            // and the newest ones published, once per session (it asks GitHub)
-            if !self.deps_latest_asked {
-                self.deps_latest_asked = true;
-                let (slot, ctx) = (self.deps_latest.clone(), ui.ctx().clone());
-                std::thread::spawn(move || {
-                    let found = [crate::net::latest_ytdlp(), crate::net::latest_ffmpeg()];
-                    if let Ok(mut s) = slot.lock() {
-                        *s = Some(found);
-                    }
-                    ctx.request_repaint();
-                });
-            }
-            let deps = self.deps.lock().ok().and_then(|d| d.clone());
-            let latest = self.deps_latest.lock().ok().and_then(|d| d.clone());
-            let busy = self.busy();
-            for (i, (name, ok, yt)) in [("yt-dlp", self.has_ytdlp, true), ("ffmpeg", self.has_ffmpeg, false)].into_iter().enumerate() {
-                let info = deps.as_ref().and_then(|d| d[i].clone());
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.add_sized([70.0, 18.0], egui::Label::new(RichText::new(name).strong()));
-                    if ok {
-                        ui.colored_label(RAP, t("✔ instalado"));
-                    } else {
-                        ui.colored_label(crate::theme::warn(), t("no instalado"));
-                    }
-                    if let Some(d) = &info {
-                        let v = if d.version.is_empty() { "?".to_string() } else { d.version.clone() };
-                        ui.label(RichText::new(tf("versión {}", &[v])).strong());
-                    } else if ok && deps.is_none() {
-                        ui.add(egui::Spinner::new().size(12.0));
-                    }
-                    let label = if ok { tf("Actualizar {}", &[name.to_string()]) } else { tf("Instalar {}", &[name.to_string()]) };
-                    if ui.add_enabled(!busy, egui::Button::new(label)).clicked() {
-                        self.show_log = true;
-                        if yt {
-                            self.start_install_ytdlp();
-                        } else {
-                            self.start_install_ffmpeg();
-                        }
-                    }
-                });
-                // the newest one published, and whether the installed one is behind
-                ui.horizontal_wrapped(|ui| {
-                    ui.add_space(74.0);
-                    let small = RichText::new;
-                    match latest.as_ref().map(|l| l[i].clone()) {
-                        None => {
-                            ui.add(egui::Spinner::new().size(11.0));
-                            ui.label(small(t("Buscando la última versión…").to_string()).color(self.th.dim));
-                        }
-                        Some(None) => {
-                            ui.label(small(t("No se pudo consultar la última versión (¿sin internet?)").to_string()).color(self.th.dim));
-                        }
-                        Some(Some(last)) => {
-                            let what = if yt { t("Última disponible: {}") } else { t("Última estable: {}") };
-                            ui.label(small(tf(what, std::slice::from_ref(&last))).strong());
-                            if let Some(d) = info.as_ref().filter(|_| ok) {
-                                match crate::net::is_outdated(&d.version, &last) {
-                                    Some(false) => {
-                                        ui.label(small(t("✔ tienes la última").to_string()).color(RAP));
-                                    }
-                                    Some(true) => {
-                                        ui.label(small(tf("⬆ hay una más nueva: pulsa «Actualizar {}»", &[name.to_string()])).color(crate::theme::warn()));
-                                    }
-                                    None => {
-                                        let when = dev_build_date(&d.version).map(|d| tf("la tuya es una versión de desarrollo del {}", &[d])).unwrap_or_else(|| t("la tuya es una versión de desarrollo").to_string());
-                                        ui.label(small(format!("({when})")).color(self.th.dim));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                });
-                if let Some(d) = &info {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.add_space(74.0);
-                        let from = if d.own { t("Descargado por la app, en:") } else { t("Del sistema (PATH), en:") };
-                        ui.label(RichText::new(from).small().color(self.th.dim));
-                        let place = d.real.as_ref().unwrap_or(&d.found);
-                        ui.add(egui::Label::new(RichText::new(place.display().to_string()).small().monospace()).selectable(true));
-                        if ui.small_button("📂").on_hover_text(t("Abrir la carpeta")).clicked() {
-                            if let Some(dir) = place.parent() {
-                                tools::open_folder(dir);
-                            }
-                        }
-                    });
-                    if d.real.is_some() {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.add_space(74.0);
-                            ui.label(RichText::new(tf("(se llama desde {}, que es un enlace a ese archivo)", &[d.found.display().to_string()])).small().color(self.th.dim));
-                        });
-                    }
-                }
-            }
-        });
-        if !open {
-            // look again the next time the window opens
-            self.deps_asked = false;
-        }
-        self.show_tools = open;
-    }
-
     pub(super) fn log_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_log;
-        Win::new(t("Registro de tareas")).open(&mut open).default_size([620.0, 320.0]).show(ctx, |ui| {
-            if let Some(j) = &self.job {
-                ui.horizontal(|ui| {
-                    ui.add(egui::Spinner::new());
-                    ui.label(j.label);
-                    ui.add(egui::ProgressBar::new(j.progress.get()).show_percentage());
-                });
-            }
-            let lines = self.tool_log.lock().map(|l| l.clone()).unwrap_or_default();
-            let text = lines.join("\n");
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(t("📋 Copiar todo")).on_hover_text(t("Copia el registro entero para pegarlo en otro sitio")).clicked() {
-                    ui.ctx().copy_text(text.clone());
-                    self.status = t("Registro copiado").to_string();
-                }
-                if ui.button(t("💾 Guardar en un archivo…")).clicked() {
-                    if let Some(p) = rfd::FileDialog::new().set_title(t("Guardar el registro")).set_file_name("registro_tareas.txt").add_filter("txt", &["txt"]).save_file() {
-                        self.status = match std::fs::write(&p, &text) {
-                            Ok(()) => tf("Guardado en {}", &[p.display().to_string()]),
-                            Err(e) => e.to_string(),
-                        };
-                    }
-                }
-                if ui.button(t("📄 Abrir en el editor de texto")).clicked() {
-                    let p = crate::config::data_dir().join("registro_tareas.txt");
-                    match std::fs::write(&p, &text) {
-                        Ok(()) => tools::open_folder(&p),
-                        Err(e) => self.status = e.to_string(),
-                    }
-                }
-                if ui.add_enabled(self.job.is_none(), egui::Button::new(t("🗑 Vaciar"))).on_hover_text(t("Borra lo que hay en esta ventana (no toca ningún archivo)")).clicked() {
-                    if let Ok(mut l) = self.tool_log.lock() {
-                        l.clear();
-                    }
-                }
-            });
-            ui.label(RichText::new(t("Para copiar un trozo: selecciónalo con el ratón (Mayús+clic amplía la selección, Ctrl+A lo selecciona todo) y pulsa Ctrl+C.")).small().color(self.th.dim));
-            // one block of text (not a label per line): it can be selected whole and copied
-            egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
-                let mut view = text.as_str();
-                ui.add(egui::TextEdit::multiline(&mut view).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).desired_rows(1));
-            });
+        Win::new(t("Registro de tareas")).open(&mut open).default_size([940.0, 560.0]).show(ctx, |ui| {
+            win::roomy_ui(ui);
+            let tab = u8::from(self.log_trouble);
+            self.in_two_columns(ui, ("log_page", tab), Self::log_sections, Self::log_page);
         });
         self.show_log = open;
+    }
+
+    /// The log, or only its lines that tell of a problem.
+    fn log_text(&self, trouble: bool) -> String {
+        let lines = self.tool_log.lock().map(|l| l.clone()).unwrap_or_default();
+        lines.into_iter().filter(|l| !trouble || is_trouble(l)).collect::<Vec<_>>().join("\n")
+    }
+
+    fn log_sections(&mut self, ui: &mut egui::Ui) {
+        let n = self.tool_log.lock().map(|l| l.iter().filter(|l| is_trouble(l)).count()).unwrap_or(0);
+        kit::tab(ui, &mut self.log_trouble, false, t("📄 Todo el registro"));
+        kit::tab(ui, &mut self.log_trouble, true, &format!("{} ({n})", t("⚠ Solo avisos y errores")));
+        kit::tabs_end(ui);
+        if ui.button(t("📋 Copiar todo")).on_hover_text(t("Copia el registro entero para pegarlo en otro sitio")).clicked() {
+            ui.ctx().copy_text(self.log_text(false));
+            self.status = t("Registro copiado").to_string();
+        }
+        if ui.button(t("💾 Guardar en un archivo…")).clicked() {
+            if let Some(p) = rfd::FileDialog::new().set_title(t("Guardar el registro")).set_file_name("registro_tareas.txt").add_filter("txt", &["txt"]).save_file() {
+                self.status = match std::fs::write(&p, self.log_text(false)) {
+                    Ok(()) => tf("Guardado en {}", &[p.display().to_string()]),
+                    Err(e) => e.to_string(),
+                };
+            }
+        }
+        if ui.button(t("📄 Abrir en el editor de texto")).clicked() {
+            let p = crate::config::data_dir().join("registro_tareas.txt");
+            match std::fs::write(&p, self.log_text(false)) {
+                Ok(()) => tools::open_folder(&p),
+                Err(e) => self.status = e.to_string(),
+            }
+        }
+        if ui.add_enabled(self.job.is_none() && !self.installs.active(), egui::Button::new(t("🗑 Vaciar"))).on_hover_text(t("Borra lo que hay en esta ventana (no toca ningún archivo)")).clicked() {
+            if let Ok(mut l) = self.tool_log.lock() {
+                l.clear();
+            }
+        }
+    }
+
+    fn log_page(&mut self, ui: &mut egui::Ui) {
+        let th = self.th;
+        let title = if self.log_trouble { t("⚠ Solo avisos y errores") } else { t("📄 Todo el registro") };
+        kit::head(ui, &th, title, t("Lo que van diciendo las herramientas mientras trabajan. Para copiar un trozo, selecciónalo con el ratón y pulsa Ctrl+C."));
+        if self.job.is_some() || self.installs.active() {
+            kit::block(ui, &th, "", "", |ui| {
+                if let Some(j) = &self.job {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Spinner::new());
+                        ui.label(j.label);
+                        ui.add(egui::ProgressBar::new(j.progress.get()).show_percentage());
+                    });
+                }
+                self.installs_row(ui);
+            });
+        }
+        let text = self.log_text(self.log_trouble);
+        egui::Frame::new().fill(th.extreme).corner_radius(10).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let h = (ui.available_height() - 16.0).max(140.0);
+            // one block of text (not a label per line): it can be selected whole and copied
+            egui::ScrollArea::vertical().id_salt(("log_text", self.log_trouble)).stick_to_bottom(true).max_height(h).auto_shrink([false, false]).show(ui, |ui| {
+                if text.is_empty() {
+                    ui.label(RichText::new(if self.log_trouble { t("No hay avisos ni errores.") } else { t("Todavía no hay nada.") }).color(th.dim));
+                    return;
+                }
+                let mut view = text.as_str();
+                ui.add(egui::TextEdit::multiline(&mut view).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).desired_rows(1).frame(false));
+            });
+        });
     }
 
     /// Name, version, license, and the notices: independent project, third-party tools, rights.
@@ -2219,5 +2038,20 @@ fn menu_bar_style(ui: &mut egui::Ui) {
 pub(super) fn keep_together(ui: &mut egui::Ui, w: f32) {
     if ui.available_size_before_wrap().x < w && ui.cursor().min.x > ui.max_rect().min.x + 1.0 {
         ui.end_row();
+    }
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::*;
+
+    #[test]
+    fn the_log_tells_problems_apart() {
+        for l in ["RuntimeError: operator does not exist", "ERROR: no matching distribution", "Demucs falló: 1", "✖ nada", "No se pudo crear el entorno"] {
+            assert!(is_trouble(l), "{l}");
+        }
+        for l in ["✔ Listo: Demucs instalado", "Installed 6 packages", "onnx-errorless 1.0"] {
+            assert!(!is_trouble(l), "{l}");
+        }
     }
 }

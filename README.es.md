@@ -116,14 +116,18 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 - **Elige las canciones** de tu biblioteca, de la carpeta de canciones de UltraStar que tengas en el
   equipo (las encuentra solo) o de cualquier carpeta, o añade `.txt` sueltos. Funciona con listas
   de miles de canciones, con buscador, «3 al azar», mezclar y reordenar.
+- **Una sola o una lista entera:** haz clic en una canción y canta solo esa, o pon varias en la lista
+  con «+» y cántalas seguidas.
 - **Escucha 30 segundos** de cada canción antes de elegirla: suena su `#PREVIEWSTART`, su medley
   (normalmente el estribillo) o, si no tiene, un trozo pasado el primer tercio.
-- **De 1 a 6 jugadores**, cada uno con su nombre, su micrófono y su color. En los duetos cada uno
-  elige qué cantante hace.
+- **De 1 a 6 jugadores**, cada uno con su nombre, su micrófono y su color, todo junto bajo el número
+  de jugadores (a los nuevos se les pone un micrófono libre). En los duetos cada uno elige qué
+  cantante hace. Los que quitas se recuerdan y vuelven con un clic.
 - **Notas compartidas o una fila por jugador**, como en UltraStar: en los duetos cada jugador ve las
   notas de su cantante.
-- **Tres dificultades** (Fácil, Normal, Difícil) que deciden cuánto fallo se perdona; cuanto más
-  cerca de la nota cantes, más puntos. Hasta 10000 puntos por canción, las doradas valen el doble.
+- **Cuatro dificultades:** Fácil, Normal y Difícil deciden cuánto fallo se perdona (cuanto más cerca
+  de la nota cantes, más puntos), y en **Sandbox** da igual el tono y solo cuenta cantar a tiempo.
+  Hasta 10000 puntos por canción, las doradas valen el doble y las de rap puntúan por el ritmo.
 - **Empezar justo antes de cantar** (se salta la introducción) **o desde el principio**, y el
   pitido de las notas como guía, si lo quieres.
 - **⚡ Canciones cortas:** solo el estribillo de cada canción (su medley o unos 40 segundos), para
@@ -159,14 +163,17 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   velocidad, veces cantada y récord…). Se maneja con el teclado, el ratón o **un mando** (Xbox,
   PlayStation o genérico) y todas las opciones están en sus menús:
   - **Ordenar y agrupar** por artista, título, año (por décadas), género, idioma, edición, las más
-    cantadas o las recientes, y ver **solo los duetos**, **solo las que tienen vídeo** o **solo las
+    cantadas, las cantadas hace poco o las **últimas añadidas**, y ver **solo los duetos**, **solo las que tienen vídeo** o **solo las
     favoritas** (★).
+  - **🔲 Cuadrícula a tu gusto:** cuántas portadas por fila (también con − y + o Ctrl + rueda), la
+    separación, qué se ve en ellas y el panel de la canción normal, estrecho u oculto.
   - **Cola de peticiones:** cada uno escribe su nombre al añadir su canción y la pantalla avisa
     «¡Le toca a Marta!».
   - Menús con mucho contraste que se manejan enteros con el mando, también **los nombres y los
     micrófonos** de los jugadores.
   - **▶ Cantar ya** o **🎵 Solo escuchar** una canción suelta sin meterla en la lista.
-  - **Volumen** siempre a mano y salir con Esc (pregunta antes).
+  - **Volumen** siempre a mano, que cambia al momento también la muestra que está sonando, y salir
+    con Esc (pregunta antes).
   - **🎲 Sorpréndeme:** elige una canción al azar con una ruleta de carátulas.
   - **🏆 Récords:** las canciones más cantadas y la mejor puntuación de cada una (quién, cuándo y en
     qué dificultad).
@@ -175,6 +182,14 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
     un jugador de cada equipo en cada ronda, para muchos jugadores y pocos micrófonos.
   - **Salvapantallas:** si nadie toca nada, va enseñando canciones a pantalla completa con su
     portada, su vídeo y su música.
+
+### Entrenar la voz
+- **Prueba de voz** en cuatro pasos: qué notas alcanzas, tu tipo de voz aproximado, cuánto aguantas el
+  aire, y lo firme y afinado que cantas.
+- **Ejercicios con puntuación** adaptados a tu voz: control del aire, nota larga, cinco notas,
+  arpegio, escala, saltos, agilidad y repetir de oído; sueltos o en una sesión de unos 5 minutos.
+- **Canciones para tu voz:** tu biblioteca ordenada por lo bien que te va cada una.
+- **Afinador y piano**, tu **progreso** por jugador y **consejos** para cuidar la voz.
 
 ### Comprobaciones antes de guardar
 - Encuentra notas solapadas, sílabas vacías, frases demasiado rápidas para cantarlas, espacios mal
@@ -288,6 +303,11 @@ solo las que quieras (en cada paso solo se pueden elegir las instaladas):
 | | **WhisperX** | 2–3 GB, en su propia carpeta |
 | Dependencias | **ffmpeg** (convertir audio y vídeo) y **yt-dlp** (YouTube) | unos 80 MB y 35 MB |
 
+Se descargan en segundo plano y de una en una: puedes poner varias en cola y seguir trabajando, y
+también dejar descargados de antemano los modelos de las IAs. Junto a cada modelo se ve cuánta
+memoria necesita aproximadamente (VRAM con la tarjeta gráfica, RAM con el procesador) y si cabe en tu
+equipo: de 1 GB los más pequeños a unos 10 GB Whisper large-v3.
+
 No hace falta tener Python: si no lo encuentra, la app descarga **uv**, que trae su propio Python.
 
 **Tarjeta gráfica:** la app detecta la tuya (NVIDIA, AMD, Intel o Apple) e instala el PyTorch que le
@@ -314,15 +334,15 @@ En Linux el sonido sale por PipeWire, PulseAudio o ALSA (`pw-cat`, `pacat`, `apl
 - **Todas las notas están desplazadas:** revisa el GAP, o el BPM si se van separando poco a poco.
 - **El tempo sale al doble o a la mitad:** usa *Tocar el ritmo* o pon un tempo fijo y vuelve a analizar.
 - **Notas una octava arriba o abajo:** selecciónalas y usa *+1 octava* / *−1 octava*.
-- **YouTube no descarga:** en *Herramientas → Herramientas de IA local y dependencias* pulsa *Actualizar yt-dlp*. En esa ventana se actualizan también ffmpeg y todas las IAs.
+- **YouTube no descarga:** en *Herramientas → Herramientas de IA local y dependencias* entra en *Dependencias* y pulsa *Actualizar* en yt-dlp. En esa ventana se actualizan también ffmpeg y todas las IAs.
 - **Las palabras de Whisper caen fuera de sitio:** en el paso 3 pulsa *Ajustar las palabras a la voz*.
 - **He cambiado el audio por otra versión y las notas no casan:** en *Reemplazar el audio* pulsa
   *Encajar las notas con la voz* y repasa con la *Revisión final*; ajusta el vídeo con *Retraso del vídeo*.
 - **No veo las opciones de abajo o una ventana no cabe:** las herramientas son ventanas aparte que se
   pueden agrandar; en *Preferencias* puedes también reducir el *tamaño de la interfaz*.
 - **Dos micrófonos en un adaptador y los dos jugadores oyen lo mismo:** la entrada llega en mono.
-  Ponla en estéreo en el sistema (en Windows, el botón *Abrir la grabación de Windows* de *Nombres y
-  micrófonos* lleva directo a ese ajuste).
+  Ponla en estéreo en el sistema (en Windows, el botón *Abrir la grabación de Windows* de la tarjeta
+  *Jugadores* lleva directo a ese ajuste).
 - **El metrónomo va muy rápido:** no debería: suena al ritmo real aunque el BPM esté multiplicado para tener más resolución. Si no, revisa el BPM.
 
 ## Línea de comandos y depuración

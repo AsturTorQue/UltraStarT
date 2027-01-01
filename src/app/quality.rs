@@ -48,6 +48,38 @@ pub(crate) struct LibRow {
     pub error: Option<String>,
 }
 
+/// The sections of «Revisar la biblioteca»: which songs are shown, and what gets fixed.
+#[derive(Clone, Copy, PartialEq, Default)]
+pub(crate) enum LibTab {
+    #[default]
+    Problems,
+    Fine,
+    All,
+    Fixes,
+}
+
+impl LibTab {
+    const ALL: [LibTab; 4] = [LibTab::Problems, LibTab::Fine, LibTab::All, LibTab::Fixes];
+
+    fn title(self) -> &'static str {
+        match self {
+            LibTab::Problems => t("⚠ Con algo que revisar"),
+            LibTab::Fine => t("✔ Sin problemas"),
+            LibTab::All => t("🎵 Todas las canciones"),
+            LibTab::Fixes => t("⚙ Qué se arregla"),
+        }
+    }
+
+    fn shows(self, r: &LibRow) -> bool {
+        let bad = !r.issues.is_empty() || r.error.is_some();
+        match self {
+            LibTab::Problems => bad,
+            LibTab::Fine => !bad,
+            _ => true,
+        }
+    }
+}
+
 pub(crate) struct LibCheck {
     pub show: bool,
     pub scanning: bool,
@@ -55,13 +87,13 @@ pub(crate) struct LibCheck {
     pub fix_overlap: bool,
     pub fix_empty: bool,
     pub fix_long: bool,
-    pub only_problems: bool,
+    pub tab: LibTab,
     pub report: String,
 }
 
 impl Default for LibCheck {
     fn default() -> Self {
-        LibCheck { show: false, scanning: false, rows: vec![], fix_overlap: true, fix_empty: true, fix_long: true, only_problems: true, report: String::new() }
+        LibCheck { show: false, scanning: false, rows: vec![], fix_overlap: true, fix_empty: true, fix_long: true, tab: LibTab::Problems, report: String::new() }
     }
 }
 
@@ -545,98 +577,122 @@ impl App {
         let bad = rows.iter().filter(|r| !r.issues.is_empty() || r.error.is_some()).count();
         self.status = tf("Biblioteca revisada: {} canciones, {} con algo que revisar", &[rows.len().to_string(), bad.to_string()]);
         self.libcheck.rows = rows;
+        self.libcheck.tab = LibTab::Problems;
     }
 
     pub(super) fn library_window(&mut self, ctx: &egui::Context) {
         let mut open = self.libcheck.show;
-        let mut open_song: Option<PathBuf> = None;
-        let mut do_fix = false;
-        let mut restore = false;
-        Win::new(t("🔧 Revisar la biblioteca")).open(&mut open).default_size([620.0, 480.0]).resizable(true).show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(self.library.display().to_string()).color(self.th.dim));
-                if ui.add_enabled(!self.busy(), egui::Button::new(t("🔎 Revisar todas"))).clicked() {
-                    self.start_library_scan();
-                }
-            });
-            ui.label(RichText::new(t("Antes de cambiar un archivo se guarda una copia del original al lado (.txt.bak), y puedes restaurarla.")).small().color(self.th.dim));
-            ui.separator();
-            if self.libcheck.rows.is_empty() {
-                ui.label(if self.libcheck.scanning { t("Revisando…") } else { t("Pulsa «Revisar todas» para buscar problemas en todas las canciones de la carpeta.") });
-                return;
+        Win::new(t("🔧 Revisar la biblioteca")).open(&mut open).default_size([940.0, 620.0]).show(ctx, |ui| {
+            win::roomy_ui(ui);
+            let tab = self.libcheck.tab as u8;
+            self.in_two_columns(ui, ("libcheck_page", tab), Self::library_sections, Self::library_page);
+        });
+        self.libcheck.show = open;
+    }
+
+    /// Which songs to see, and under them what can be done.
+    fn library_sections(&mut self, ui: &mut egui::Ui) {
+        let (th, busy) = (self.th, self.busy());
+        for s in LibTab::ALL {
+            let n = self.libcheck.rows.iter().filter(|r| s.shows(r)).count();
+            let title = if self.libcheck.rows.is_empty() || s == LibTab::Fixes { s.title().to_string() } else { format!("{} ({n})", s.title()) };
+            kit::tab(ui, &mut self.libcheck.tab, s, &title);
+        }
+        kit::tabs_end(ui);
+        let sel = self.libcheck.rows.iter().filter(|r| r.selected).count();
+        let fixed = self.libcheck.rows.iter().filter(|r| r.fixed).count();
+        if self.libcheck.rows.is_empty() {
+            if kit::go(ui, &th, !busy, t("🔎 Revisar todas")) {
+                self.start_library_scan();
             }
+        } else {
+            if kit::go(ui, &th, sel > 0, &tf("🔧 Arreglar las {} marcadas", &[sel.to_string()])) {
+                self.fix_library_selected();
+            }
+            if fixed > 0 && ui.button(tf("Restaurar los originales ({})", &[fixed.to_string()])).clicked() {
+                self.restore_library_backups();
+            }
+            if ui.add_enabled(!busy, egui::Button::new(t("🔎 Revisar todas"))).clicked() {
+                self.start_library_scan();
+            }
+        }
+        if !self.libcheck.report.is_empty() {
+            ui.add_space(4.0);
+            kit::note(ui, &self.libcheck.report, th.dim);
+        }
+        self.job_ui(ui);
+    }
+
+    fn library_page(&mut self, ui: &mut egui::Ui) {
+        let (th, tab) = (self.th, self.libcheck.tab);
+        kit::head(ui, &th, tab.title(), &tf("Carpeta: {}", &[self.library.display().to_string()]));
+        if tab == LibTab::Fixes {
             let lc = &mut self.libcheck;
-            ui.horizontal_wrapped(|ui| {
-                ui.label(t("Arreglar:"));
+            kit::block(ui, &th, t("Arreglar:"), t("Antes de cambiar un archivo se guarda una copia del original al lado (.txt.bak), y puedes restaurarla."), |ui| {
                 ui.checkbox(&mut lc.fix_overlap, Kind::Overlap.label());
                 ui.checkbox(&mut lc.fix_empty, Kind::Empty.label());
                 ui.checkbox(&mut lc.fix_long, Kind::LongPhrase.label());
             });
+            return;
+        }
+        if self.libcheck.rows.is_empty() {
+            let text = if self.libcheck.scanning { t("Revisando…") } else { t("Pulsa «Revisar todas» para buscar problemas en todas las canciones de la carpeta.") };
+            kit::block(ui, &th, "", "", |ui| ui.label(RichText::new(text).color(th.dim)));
+            return;
+        }
+        let mut open_song: Option<PathBuf> = None;
+        let lc = &mut self.libcheck;
+        if tab != LibTab::Fine {
             ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut lc.only_problems, t("Solo las que tienen problemas"));
-                if ui.small_button(t("Marcar las que se pueden arreglar")).clicked() {
+                if ui.button(t("Marcar las que se pueden arreglar")).clicked() {
                     for r in lc.rows.iter_mut() {
                         r.selected = r.issues.iter().any(|i| i.kind.fixable());
                     }
                 }
-                if ui.small_button(t("Desmarcar todas")).clicked() {
+                if ui.button(t("Desmarcar todas")).clicked() {
                     for r in lc.rows.iter_mut() {
                         r.selected = false;
                     }
                 }
             });
-            let total = lc.rows.len();
-            let bad = lc.rows.iter().filter(|r| !r.issues.is_empty() || r.error.is_some()).count();
-            ui.label(tf("{} canciones · {} con algo que revisar", &[total.to_string(), bad.to_string()]));
-            egui::ScrollArea::vertical().max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
-                egui::Grid::new("libcheck").striped(true).num_columns(3).spacing([10.0, 4.0]).show(ui, |ui| {
-                    for r in lc.rows.iter_mut() {
-                        if lc.only_problems && r.issues.is_empty() && r.error.is_none() {
-                            continue;
-                        }
-                        let can_fix = r.issues.iter().any(|i| i.kind.fixable());
-                        ui.add_enabled(can_fix, egui::Checkbox::without_text(&mut r.selected));
-                        ui.vertical(|ui| {
-                            ui.set_min_width(430.0);
-                            let title = if r.fixed { format!("✔ {}", r.name) } else { r.name.clone() };
-                            ui.label(RichText::new(title).strong());
-                            if let Some(e) = &r.error {
-                                ui.colored_label(Color32::from_rgb(255, 110, 90), e);
-                            } else if r.issues.is_empty() {
-                                ui.colored_label(RAP, t("✔ Sin problemas"));
-                            } else {
-                                ui.label(RichText::new(check::summary(&r.issues)).small().color(crate::theme::warn()));
-                            }
-                        });
-                        if ui.small_button(t("Abrir")).clicked() {
-                            open_song = Some(r.txt.clone());
-                        }
-                        ui.end_row();
-                    }
-                });
-            });
-            ui.separator();
-            let sel = lc.rows.iter().filter(|r| r.selected).count();
-            ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(sel > 0, egui::Button::new(RichText::new(tf("🔧 Arreglar las {} marcadas", &[sel.to_string()])).strong())).clicked() {
-                    do_fix = true;
-                }
-                let fixed = lc.rows.iter().filter(|r| r.fixed).count();
-                if fixed > 0 && ui.button(tf("Restaurar los originales ({})", &[fixed.to_string()])).clicked() {
-                    restore = true;
-                }
-            });
-            if !lc.report.is_empty() {
-                ui.label(RichText::new(&lc.report).color(self.th.dim));
+        }
+        let shown: Vec<usize> = (0..lc.rows.len()).filter(|i| tab.shows(&lc.rows[*i])).collect();
+        kit::frame(&th).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if shown.is_empty() {
+                ui.label(RichText::new(t("No hay ninguna.")).color(th.dim));
             }
+            ui.spacing_mut().item_spacing.y = 6.0;
+            let h = (ui.available_height() - 24.0).max(140.0);
+            // however many songs there are, only the rows on screen are drawn
+            egui::ScrollArea::vertical().id_salt(("libcheck", tab as u8)).max_height(h).auto_shrink([false, true]).show_rows(ui, 42.0, shown.len(), |ui, range| {
+                for i in &shown[range] {
+                    let r = &mut lc.rows[*i];
+                    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), egui::Sense::hover());
+                    ui.painter().hline(rect.x_range(), rect.max.y + 3.0, egui::Stroke::new(1.0_f32, th.dim.gamma_multiply(0.18)));
+                    let mut ui = ui.new_child(egui::UiBuilder::new().id_salt(*i).max_rect(rect).layout(egui::Layout::right_to_left(egui::Align::Center)));
+                    ui.add_space(8.0);
+                    if ui.button(t("Abrir")).clicked() {
+                        open_song = Some(r.txt.clone());
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let can_fix = r.issues.iter().any(|i| i.kind.fixable());
+                        ui.add_enabled(can_fix, egui::Checkbox::without_text(&mut r.selected)).on_disabled_hover_text(t("Esto hay que arreglarlo a mano: pulsa «Abrir»"));
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            let title = if r.fixed { format!("✔ {}", r.name) } else { r.name.clone() };
+                            ui.add(egui::Label::new(RichText::new(title).strong()).truncate());
+                            let (text, col) = match &r.error {
+                                Some(e) => (e.clone(), Color32::from_rgb(255, 110, 90)),
+                                None if r.issues.is_empty() => (t("✔ Sin problemas").to_string(), crate::theme::good()),
+                                None => (check::summary(&r.issues), crate::theme::warn()),
+                            };
+                            ui.add(egui::Label::new(RichText::new(&text).size(12.0).color(col)).truncate()).on_hover_text(&text);
+                        });
+                    });
+                }
+            });
         });
-        self.libcheck.show = open;
-        if do_fix {
-            self.fix_library_selected();
-        }
-        if restore {
-            self.restore_library_backups();
-        }
         if let Some(p) = open_song {
             self.open_txt_path(p);
         }

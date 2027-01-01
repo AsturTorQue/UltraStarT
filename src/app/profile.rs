@@ -14,7 +14,7 @@ pub(crate) const EXT: &str = "ustperfil";
 const MANIFEST: &str = "perfil.json";
 const SETTINGS: &str = "ajustes/ajustes.txt";
 /// the program's own data that belongs to the person (not tools, models or caches)
-const DATA_FILES: [&str; 3] = ["estadisticas_juego.json", "estrofas.json", "palabras_propias.txt"];
+const DATA_FILES: [&str; 4] = ["estadisticas_juego.json", "estrofas.json", "palabras_propias.txt", super::voicecoach::LOG_FILE];
 
 // ------------------------------------------------------------------ tar
 
@@ -477,9 +477,31 @@ pub(crate) fn backup_path() -> PathBuf {
 
 // ------------------------------------------------------------------ App side
 
+/// The sections of the window.
+#[derive(Clone, Copy, PartialEq, Default)]
+pub(super) enum ProfileTab {
+    #[default]
+    Export,
+    Import,
+    Reset,
+}
+
+impl ProfileTab {
+    const ALL: [ProfileTab; 3] = [ProfileTab::Export, ProfileTab::Import, ProfileTab::Reset];
+
+    fn title(self) -> &'static str {
+        match self {
+            ProfileTab::Export => t("📤 Exportar"),
+            ProfileTab::Import => t("📥 Importar"),
+            ProfileTab::Reset => t("🔄 Opciones predeterminadas"),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct ProfileState {
     pub show: bool,
+    pub tab: ProfileTab,
     pub with_projects: bool,
     /// recent projects: how many and how much they take (worked out when the window opens)
     pub size: Option<(usize, u64)>,
@@ -494,7 +516,7 @@ pub(super) struct ProfileState {
 
 /// What «Restaurar las opciones predeterminadas» keeps: the language, the folders, the
 /// players and their microphones, the recent projects and what was already seen or chosen once.
-const KEEP_ON_RESET: [&str; 15] = [
+const KEEP_ON_RESET: [&str; 16] = [
     "idioma",
     "biblioteca",
     "recientes",
@@ -503,6 +525,7 @@ const KEEP_ON_RESET: [&str; 15] = [
     "carpeta_ultrastar",
     "canciones_quitadas",
     "jugadores",
+    "jugadores_guardados",
     "microfono",
     "preparar_visto",
     "recorrido_visto",
@@ -551,7 +574,10 @@ impl App {
 
     pub(super) fn load_pending_profile(&mut self, path: PathBuf) {
         match read_manifest(&path) {
-            Ok(m) => self.profile.pending = Some((path, m)),
+            Ok(m) => {
+                self.profile.pending = Some((path, m));
+                self.profile.tab = ProfileTab::Import;
+            }
             Err(e) => self.status = tf("Error: {}", &[e]),
         }
     }
@@ -630,133 +656,133 @@ impl App {
         if self.profile.size.is_none() {
             self.profile.size = Some(projects_size(&self.recents));
         }
-        let (n, size) = self.profile.size.unwrap_or_default();
-        let dim = self.th.dim;
-        let busy = self.busy();
         let mut open = true;
-        let (mut exp, mut pick, mut go, mut cancel, mut restart, mut undo, mut reset) = (false, false, false, false, false, false, false);
-        let backup = backup_path();
-        Win::new(t("👤 Perfil"))
-            .id(egui::Id::new("profile_window"))
-            .open(&mut open)
-            .default_width(460.0)
-            .collapsible(false)
-            .show(ctx, |ui| {
-                if let Some(msg) = &self.profile.imported {
-                    let title = if self.profile.reset { t("✔ Opciones predeterminadas restauradas") } else { t("✔ Perfil importado") };
-                    ui.label(RichText::new(title).strong().color(pitchcheck::MATCH_GOOD));
-                    ui.label(msg);
-                    ui.label(RichText::new(t("Los ajustes nuevos se usan al volver a abrir el programa.")).strong());
-                    if ui.button(RichText::new(t("🔄 Reiniciar ahora")).strong()).clicked() {
-                        restart = true;
-                    }
-                    return;
-                }
-                ui.label(RichText::new(t("Tu perfil: los ajustes (idioma, aspecto, carpetas, proyectos recientes…), las estadísticas del Modo Juego, tus palabras del corrector y las estrofas de la letra. Sirve para hacer una copia o para pasarlo a otro ordenador.")).small().color(dim));
-                ui.add_space(4.0);
-                ui.heading(t("📤 Exportar"));
-                ui.checkbox(&mut self.profile.with_projects, tf("Incluir los proyectos recientes: {} ({})", &[n.to_string(), human_size(size)]))
-                    .on_hover_text(t("Copia la carpeta de cada uno: notas, audio, vídeo y portada. Puede ocupar mucho."));
-                if ui.add_enabled(!busy, egui::Button::new(t("📤 Exportar perfil…"))).clicked() {
-                    exp = true;
-                }
-                ui.add_space(6.0);
-                ui.separator();
-                ui.heading(t("📥 Importar"));
-                match &self.profile.pending {
-                    None => {
-                        ui.horizontal_wrapped(|ui| {
-                            if ui.add_enabled(!busy, egui::Button::new(t("📥 Importar perfil…"))).clicked() {
-                                pick = true;
-                            }
-                            if backup.is_file() && ui.add_enabled(!busy, egui::Button::new(t("↩ Volver al perfil de antes de importar"))).clicked() {
-                                undo = true;
-                            }
-                        });
-                    }
-                    Some((path, m)) => {
-                        ui.label(RichText::new(path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()).strong());
-                        if !m.date.is_empty() {
-                            ui.label(RichText::new(tf("Hecho el {} con la versión {}", &[m.date.clone(), m.version.clone()])).small().color(dim));
-                        }
-                        let mut has = vec![];
-                        if m.settings {
-                            has.push(t("ajustes").to_string());
-                        }
-                        if m.data.iter().any(|d| d == "estadisticas_juego.json") {
-                            has.push(t("estadísticas del Modo Juego").to_string());
-                        }
-                        if m.data.iter().any(|d| d == "palabras_propias.txt") {
-                            has.push(t("palabras del corrector").to_string());
-                        }
-                        if m.data.iter().any(|d| d == "estrofas.json") {
-                            has.push(t("estrofas").to_string());
-                        }
-                        has.push(tf("{} proyectos", &[m.projects.len().to_string()]));
-                        ui.label(tf("Contiene: {}", &[has.join(", ")]));
-                        for p in m.projects.iter().take(8) {
-                            ui.label(RichText::new(format!("• {}", p.folder)).small());
-                        }
-                        ui.label(
-                            RichText::new(tf("Tus ajustes actuales se sustituyen (antes se guarda una copia). Los proyectos se copian a tu biblioteca ({}); si ya hay una carpeta con el mismo nombre, se deja la tuya.", &[self.library.display().to_string()]))
-                            .small()
-                            .color(crate::theme::warn()),
-                        );
-                        ui.horizontal(|ui| {
-                            if ui.add_enabled(!busy, egui::Button::new(RichText::new(t("📥 Importar")).strong())).clicked() {
-                                go = true;
-                            }
-                            if ui.button(t("Cancelar")).clicked() {
-                                cancel = true;
-                            }
-                        });
-                    }
-                }
-                ui.add_space(6.0);
-                ui.separator();
-                ui.heading(t("🔄 Opciones predeterminadas"));
-                ui.label(RichText::new(t("Vuelve a dejar todas las opciones como vienen al instalar el programa (aspecto, tema, tamaño, volúmenes, Modo Juego, herramientas…). Se mantienen el idioma, las carpetas, los jugadores con sus micrófonos y los proyectos recientes; las estadísticas, las medallas y tus palabras del corrector no se tocan.")).small().color(dim));
-                if self.profile.confirm_reset {
-                    ui.label(RichText::new(t("¿Seguro? Antes se guarda una copia de tu perfil, por si quieres volver a él con «↩ Volver al perfil de antes de importar».")).color(crate::theme::warn()));
-                    ui.horizontal(|ui| {
-                        if ui.add_enabled(!busy, egui::Button::new(RichText::new(t("🔄 Sí, restaurar")).strong())).clicked() {
-                            reset = true;
-                        }
-                        if ui.button(t("Cancelar")).clicked() {
-                            self.profile.confirm_reset = false;
-                        }
-                    });
-                } else if ui.add_enabled(!busy, egui::Button::new(t("🔄 Restaurar las opciones predeterminadas…"))).clicked() {
-                    self.profile.confirm_reset = true;
-                }
-            });
+        Win::new(t("👤 Perfil")).id(egui::Id::new("profile_window")).open(&mut open).collapsible(false).default_size([860.0, 480.0]).show(ctx, |ui| {
+            win::roomy_ui(ui);
+            if self.profile.imported.is_some() {
+                self.profile_imported_ui(ui);
+                return;
+            }
+            let tab = self.profile.tab as u8;
+            self.in_two_columns(ui, ("profile_page", tab), Self::profile_sections, Self::profile_page);
+        });
         if !open {
             self.profile.show = false;
             self.profile.pending = None;
             self.profile.confirm_reset = false;
         }
-        if reset {
-            self.profile.confirm_reset = false;
-            self.reset_settings();
+    }
+
+    /// Imported or reset: the new settings are used when the program starts again.
+    fn profile_imported_ui(&mut self, ui: &mut egui::Ui) {
+        let th = self.th;
+        let Some(msg) = self.profile.imported.clone() else { return };
+        let title = if self.profile.reset { t("✔ Opciones predeterminadas restauradas") } else { t("✔ Perfil importado") };
+        kit::head(ui, &th, title, "");
+        kit::block(ui, &th, t("Los ajustes nuevos se usan al volver a abrir el programa."), &msg, |ui| {
+            ui.add_space(4.0);
+            if kit::go(ui, &th, true, t("🔄 Reiniciar ahora")) {
+                self.restart_app(&ui.ctx().clone());
+            }
+        });
+    }
+
+    fn profile_sections(&mut self, ui: &mut egui::Ui) {
+        for s in ProfileTab::ALL {
+            kit::tab(ui, &mut self.profile.tab, s, s.title());
         }
-        if exp {
-            self.export_profile();
+        self.job_ui(ui);
+    }
+
+    fn profile_page(&mut self, ui: &mut egui::Ui) {
+        let (th, tab, busy) = (self.th, self.profile.tab, self.busy());
+        match tab {
+            ProfileTab::Export => {
+                kit::head(ui, &th, tab.title(), t("Tu perfil: los ajustes (idioma, aspecto, carpetas, proyectos recientes…), las estadísticas del Modo Juego, tus palabras del corrector y las estrofas de la letra. Sirve para hacer una copia o para pasarlo a otro ordenador."));
+                let (n, size) = self.profile.size.unwrap_or_default();
+                kit::block(ui, &th, "", "", |ui| {
+                    ui.checkbox(&mut self.profile.with_projects, tf("Incluir los proyectos recientes: {} ({})", &[n.to_string(), human_size(size)]));
+                    ui.label(RichText::new(t("Copia la carpeta de cada uno: notas, audio, vídeo y portada. Puede ocupar mucho.")).color(th.dim));
+                    ui.add_space(4.0);
+                    if kit::go(ui, &th, !busy, t("📤 Exportar perfil…")) {
+                        self.export_profile();
+                    }
+                });
+            }
+            ProfileTab::Import => {
+                kit::head(ui, &th, tab.title(), t("Trae un perfil guardado antes o de otro ordenador. Antes de cambiar nada ves lo que contiene."));
+                if self.profile.pending.is_some() {
+                    self.profile_pending_ui(ui);
+                    return;
+                }
+                kit::block(ui, &th, "", "", |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        if kit::go(ui, &th, !busy, t("📥 Importar perfil…")) {
+                            self.pick_profile();
+                        }
+                        let backup = backup_path();
+                        if backup.is_file() && ui.add_enabled(!busy, egui::Button::new(t("↩ Volver al perfil de antes de importar"))).clicked() {
+                            self.load_pending_profile(backup);
+                        }
+                    });
+                });
+            }
+            ProfileTab::Reset => {
+                kit::head(ui, &th, tab.title(), t("Vuelve a dejar todas las opciones como vienen al instalar el programa (aspecto, tema, tamaño, volúmenes, Modo Juego, herramientas…). Se mantienen el idioma, las carpetas, los jugadores con sus micrófonos y los proyectos recientes; las estadísticas, las medallas y tus palabras del corrector no se tocan."));
+                if !self.profile.confirm_reset {
+                    if ui.add_enabled(!busy, egui::Button::new(t("🔄 Restaurar las opciones predeterminadas…"))).clicked() {
+                        self.profile.confirm_reset = true;
+                    }
+                    return;
+                }
+                kit::notice(ui, crate::theme::warn(), |ui| {
+                    ui.label(t("¿Seguro? Antes se guarda una copia de tu perfil, por si quieres volver a él con «↩ Volver al perfil de antes de importar»."));
+                    ui.horizontal(|ui| {
+                        if kit::go(ui, &th, !busy, t("🔄 Sí, restaurar")) {
+                            self.profile.confirm_reset = false;
+                            self.reset_settings();
+                        }
+                        if ui.button(t("Cancelar")).clicked() {
+                            self.profile.confirm_reset = false;
+                        }
+                    });
+                });
+            }
         }
-        if pick {
-            self.pick_profile();
-        }
-        if undo {
-            self.load_pending_profile(backup);
-        }
-        if go {
-            self.import_profile();
-        }
-        if cancel {
-            self.profile.pending = None;
-        }
-        if restart {
-            self.restart_app(ctx);
-        }
+    }
+
+    /// What the chosen profile brings, before importing it.
+    fn profile_pending_ui(&mut self, ui: &mut egui::Ui) {
+        let (th, busy) = (self.th, self.busy());
+        let Some((path, m)) = self.profile.pending.clone() else { return };
+        let made = if m.date.is_empty() { String::new() } else { tf("Hecho el {} con la versión {}", &[m.date.clone(), m.version.clone()]) };
+        kit::block(ui, &th, &kit::file_name(&path), &made, |ui| {
+            let mut has = vec![];
+            if m.settings {
+                has.push(t("ajustes").to_string());
+            }
+            for (file, name) in [("estadisticas_juego.json", t("estadísticas del Modo Juego")), ("palabras_propias.txt", t("palabras del corrector")), ("estrofas.json", t("estrofas")), (super::voicecoach::LOG_FILE, t("progreso de la voz"))] {
+                if m.data.iter().any(|d| d == file) {
+                    has.push(name.to_string());
+                }
+            }
+            has.push(tf("{} proyectos", &[m.projects.len().to_string()]));
+            ui.label(tf("Contiene: {}", &[has.join(", ")]));
+            for p in m.projects.iter().take(8) {
+                ui.label(RichText::new(format!("• {}", p.folder)).color(th.dim));
+            }
+        });
+        kit::notice(ui, crate::theme::warn(), |ui| {
+            ui.label(tf("Tus ajustes actuales se sustituyen (antes se guarda una copia). Los proyectos se copian a tu biblioteca ({}); si ya hay una carpeta con el mismo nombre, se deja la tuya.", &[self.library.display().to_string()]));
+        });
+        ui.horizontal(|ui| {
+            if kit::go(ui, &th, !busy, t("📥 Importar")) {
+                self.import_profile();
+            }
+            if ui.button(t("Cancelar")).clicked() {
+                self.profile.pending = None;
+            }
+        });
     }
 }
 

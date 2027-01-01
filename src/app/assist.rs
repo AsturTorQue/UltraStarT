@@ -145,10 +145,8 @@ impl App {
                 });
                 if self.lead_ai && !self.has_karaoke {
                     ui.label(RichText::new(t("El separador de coros con IA no está instalado (unos 300 MB si ya tienes Demucs).")).color(crate::theme::warn()));
-                    if ui.add_enabled(!self.busy(), egui::Button::new(t("Instalar separador de coros"))).clicked() {
-                        let log = self.tool_log.clone();
-                        self.show_log = true;
-                        self.spawn_job(t("Instalando el separador de coros"), move |p| JobMsg::KaraokeInstall(tools::install_karaoke(&log, p)));
+                    if ui.add_enabled(!self.installing("karaoke"), egui::Button::new(t("Instalar separador de coros"))).clicked() {
+                        self.start_install_extra("karaoke");
                     }
                 }
                 let have_voice = self.vocal.is_some() || self.voice_full.is_some();
@@ -763,9 +761,9 @@ fn find_all(text: &[char], q: &[char]) -> Vec<usize> {
     (0..=text.len() - q.len()).filter(|&i| text[i..i + q.len()] == *q).collect()
 }
 
-/// A line without its «# », «## » or «- » mark.
+/// A line without its «# », «## », «- » or «> » mark.
 fn strip_marks(l: &str) -> &str {
-    l.strip_prefix("## ").or_else(|| l.strip_prefix("- ")).unwrap_or(l)
+    l.strip_prefix("## ").or_else(|| l.strip_prefix("- ")).or_else(|| l.strip_prefix("> ")).unwrap_or(l)
 }
 
 /// The text of a line: names of buttons and menus «like this» stand out, and what is being
@@ -840,6 +838,13 @@ fn manual_line(ui: &mut egui::Ui, l: &str, query: &[char], colors: &ManualColors
             ui.add(egui::Label::new(manual_job(rest, SIZE, colors.text, colors, query)).wrap());
         });
         ui.add_space(3.0);
+    } else if let Some(c) = l.strip_prefix("> ") {
+        // a line of a file, as it is written in it (several in a row make one box)
+        egui::Frame::new().fill(ui.visuals().extreme_bg_color).inner_margin(egui::Margin::symmetric(14, 3)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(egui::Label::new(RichText::new(c).monospace().size(14.0).color(colors.text)).wrap());
+        });
+        ui.add_space(-ui.spacing().item_spacing.y);
     } else if l.trim().is_empty() {
         ui.add_space(6.0);
     } else {

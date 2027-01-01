@@ -13,10 +13,68 @@ The AI helps enormously, but it is far from infallible: test each song by singin
 - 3. Check the notes marked in orange with the «Next »» button in the right panel and press «💾 Save .txt».
 Then copy the project folder into your UltraStar songs folder and sing!
 
+# How UltraStar and .txt files work
+If you have never seen this kind of karaoke, start here: it is simpler than it looks.
+## The idea
+- The song plays with its original audio. Over it you see some bars: each bar is a syllable, higher the higher the note is and longer the longer it lasts.
+- While you sing, the microphone listens to you and the program works out which note you are singing. If it matches the bar, the bar fills up and you win points.
+- You don't have to sing in the same octave as the artist: a low voice and a high one score the same if they sing the same note.
+- The program doesn't understand the words: it compares the pitch and the moment. The lyrics are there for you to follow.
+## Which programs there are
+- For singing: UltraStar Deluxe, UltraStar WorldParty, Vocaluxe and Performous are free games that read the same kind of songs. A song made for one usually works in all of them.
+- For creating: an editor prepares the .txt by listening to the audio. That is what UltraStarT does, and it also has its own game («🎮 Game mode»), so you don't need to install another one.
+- The games read a folder of songs (in UltraStar it is usually called «songs»). Adding a song means copying its folder there and refreshing the list.
+## The folder of a song
+- The .txt: the notes, the lyrics and the details. Together with the audio, it is the only thing that is essential.
+- The audio (mp3, ogg, m4a…): the song as it is.
+- The cover and the background (jpg, png) and the video (mp4, webm…): optional.
+- The .txt calls the other files by their exact name. If you rename one of them, change it inside the .txt too, or the game won't find it.
+## Inside the .txt
+It is plain text: you can open it with any text editor. This is a complete, made-up example:
+> #TITLE:Vuelve el tren
+> #ARTIST:Cometa Azul
+> #MP3:Cometa Azul - Vuelve el tren.mp3
+> #COVER:Cometa Azul - Vuelve el tren.jpg
+> #LANGUAGE:Spanish
+> #BPM:240
+> #GAP:2000
+> : 0 4 0 Vuel
+> : 4 4 2 ve
+> : 10 3 4  el
+> * 14 10 5  tren
+> - 26
+> : 32 4 4 muy
+> : 38 3 2  des
+> : 41 3 2 pa
+> : 46 12 0 cio
+> E
+## The lines that start with #
+- They are the details: title, artist, language… and the names of the files. «#MP3» is used for any audio, not only mp3; the new format calls it «#AUDIO».
+- «#GAP»: how many milliseconds go by from the start of the audio to beat 0. Here, 2000 = 2 seconds.
+- «#BPM»: the speed. A beat of the .txt is a quarter of a beat of the music, so it lasts 15 ÷ BPM seconds. With 240, each beat lasts 0.0625 seconds.
+- Other usual ones: «#VIDEO» and «#VIDEOGAP» (the video and its delay), «#GENRE», «#YEAR», «#EDITION» and «#PREVIEWSTART» (where the preview starts).
+## The lines of the notes
+- Each one has: type, beat where it starts, how many beats it lasts, pitch and syllable.
+- «: 10 3 4  el» is a normal note that starts at beat 10, lasts 3, has pitch 4 (E) and says «el». On the clock: 2 seconds of the GAP + 10 × 0.0625 = second 2.6.
+- The pitch is counted in semitones: 0 is middle C, 1 is C#, 2 is D… and negative numbers are lower.
+- The type is the first sign: «:» normal, «*» golden (worth double), «F» freestyle (no points), «R» rap and «G» golden rap (the rhythm counts, not the pitch).
+- The extra space before the syllable separates the words: «Vuel» + «ve» reads «Vuelve», and « el» starts another word.
+- A «~» instead of a syllable holds the one before with another note.
+- «- 26» ends the phrase: at that beat the screen moves on to the next one. «E» is the end.
+- In duets, «P1» and «P2» separate the notes of each singer.
+## Why a song sometimes goes wrong
+- Everything is early or late by the same amount: the «#GAP» is not the one for your audio (very common if you use another version of the song).
+- It starts well and drifts apart little by little: the «#BPM» is not exact.
+- The timing is right but it never hits: the pitches are wrong, or all of them are shifted up or down by the same amount.
+- There is no sound or it doesn't show up: the name of the audio in the .txt is not the name of the file.
+- Accents look strange: the .txt was saved with an old encoding. UltraStarT reads them well and saves in UTF-8.
+All of this is corrected without touching the text by hand: the editor moves the notes on the map and writes the .txt for you.
+
 # Recommended ways to work
 These are the ways that give the best results. Pick the one closest to what you want to do.
 ## First of all: set up the program
 - Help → «⬇ Set up the program» (it opens by itself the first time). Always install ffmpeg; to create songs, also Demucs + Whisper and RMVPE; to download from YouTube, yt-dlp.
+- Downloads run in the background, in a queue: press several and keep working; their progress is shown at the bottom. In Tools → AI tools, each AI has a card with its models, the memory each one needs (VRAM of the graphics card or RAM of the computer) and a button to download them before you need them.
 - In step 2, under «How notes are detected», choose RMVPE as «Pitch detection»: with guitars and drums it is far more accurate than the built-in one.
 ## Creating a new song (the most reliable way)
 - 1. Start → «New from a file» or «New from YouTube», with «Fully automatic».
@@ -39,7 +97,12 @@ These are the ways that give the best results. Pick the one closest to what you 
 - 4. Adjust the video in «⛶ Preview» with «Video delay».
 ## Just singing
 - Press «🎮 Game Mode» on the start screen. With ffmpeg installed you also get the background videos.
+- Songs: one click chooses a song and «▶ Let's sing!» sings only that one (or double-click it). If you want several in a row, put them in the list with «+» and press «▶ Sing the list».
+- Players: choose how many you are and, right below, each one's name, colour and microphone. Every new player gets a free microphone if there is one; «🎤 Test all at once» shows which one is heard. Anyone you remove is remembered: one click under «Played before» brings them back with their name, colour and microphone. «⚙», on each player's card, adjusts the gain and sensitivity of their microphone.
+- Difficulty: Easy, Normal, Hard or Sandbox. In Sandbox the pitch doesn't matter: every note counts as if it were rap and only singing in time counts (no records or medals). The rap notes of any song are also scored by rhythm alone.
+- Kiosk mode: «↕ Order and filters» sorts (by last added, for example) and filters; «🔲 Grid» changes how many covers fit in a row, the spacing, what is shown on them and the panel on the right. The size also changes with «−» and «+» at the bottom right or with Ctrl + wheel, and the volume next to them changes the song preview at once, while it plays. In the kiosk the lyrics are shown at 170 %; change it in «🎨 Screen look».
 ## Other useful tools
+- Tools → «🎓 Voice training»: a short test tells you which notes you reach, your approximate voice type, how long your breath lasts and how steady and in tune you sing. There are also scored exercises adapted to your voice, the songs in your library that suit you best, a tuner with a piano, your progress and tips. If anything hurts or you go hoarse, stop: it helps you practise, it isn't a doctor or a teacher.
 - Tools → «🎸 Separate instruments»: takes the voice, drums, bass, guitar… out of any song as files.
 - Tools → «📚 Song manager»: your whole collection in a table, with what each song is missing.
 - File → «👤 Export or import the profile»: a backup of your settings, statistics and recent projects, or to move them to another computer.
@@ -177,7 +240,7 @@ Title, artist, language, genre, year, cover, background and video.
 - The green bar under each note shows how well you hit it, and you get a score out of 10000.
 - The octave doesn't matter: a man can sing a woman's song.
 - In “🔊 Mix” you can adjust the “Microphone delay” if your line is always late, and the “Singing tolerance” (Strict, Normal, Easy).
-- Several players, as in UltraStar: press the button next to “🎤 Sing” to open “Players”. Add up to 6, each with their name, microphone and colour (and in a duet, which singer they are). Each one shows up in their colour over the notes and gets their own score; the preview shows everybody's.
+- Several players, as in UltraStar: in Game Mode, up to 6, each with their name, microphone and colour (and in a duet, which singer they are). Each one shows up in their colour over the notes and gets their own score.
 ## Full-screen preview
 - “⛶ Preview” shows the song like a karaoke: background, notes, lyrics that light up and your pitch if you sing.
 - Space: play or pause. Arrows: 5 seconds back or forward. M: microphone. Esc: exit.
@@ -233,6 +296,7 @@ Title, artist, language, genre, year, cover, background and video.
 
 ## Library, spelling, difficulty and automatic fixes
 - Library (start screen): filter by genre, language, edition, year, songs with missing files or an old encoding. Tick several and press "🏷 Change data…" to change their genre, language, edition, year or author at once (a .txt.bak copy is kept).
+- Above the list are the search, the order (also by last added), «Filters» and «Pick several». In «⋯ Options» you can change the folder, open it, refresh the list or save the songbook as a PDF.
 - "📄 PDF songbook…" saves the list of shown songs, sorted by artist, to print or share.
 - The ✖ next to a song (in the library or in «Recent projects») removes it from the list or deletes its files, as you choose. Deleting sends them to the system trash, where you can get them back; if a folder holds only that song, the whole folder goes. «Show the removed again» brings them back to the list.
 - Old .txt files in Windows-1252/Latin-1 or with broken accents ("canciÃ³n") are read correctly and saved in UTF-8.
@@ -255,8 +319,8 @@ Everything is installed inside the app's folder, without admin rights.
 - The tempo comes out double or half: use «👏 Tap the beat» or set a «Fixed tempo» and analyse again.
 - Extra notes where there are choirs: separate the backing vocals (step 1) and analyse again.
 - Notes an octave too high or low: select them and use «+1 octave» or «−1 octave».
-- YouTube won't download: in Tools → AI tools press «Update yt-dlp».
-- Updating: that same window has «Update yt-dlp», «Update ffmpeg» and «Reinstall / update» for Demucs and Whisper. AI models don't need updating.
+- YouTube won't download: in Tools → AI tools go to «Dependencies» and press «Update» on yt-dlp.
+- Updating: in that same window each AI, yt-dlp and ffmpeg have their own «Update» button. AI models don't need updating.
 - A video won't convert to a format: press «Install full ffmpeg».
 
 # Glossary

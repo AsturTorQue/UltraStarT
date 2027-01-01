@@ -7,6 +7,8 @@ use super::*;
 use egui::{Rect, RichText};
 
 pub(super) const MAX_SINGERS: usize = 6;
+/// How many players who left are remembered.
+pub(super) const MAX_SPARE: usize = 24;
 
 /// Colours players can pick (the first one is the usual green). New ones go at the end, so
 /// saved players keep theirs.
@@ -31,6 +33,35 @@ const GAIN_MIN: f32 = -12.0;
 const GAIN_MAX: f32 = 24.0;
 const GATE_MIN: f32 = -75.0;
 const GATE_MAX: f32 = -30.0;
+
+/// The sections of the players and their microphones.
+#[derive(Clone, Copy, PartialEq, Default)]
+pub(crate) enum PlayersTab {
+    #[default]
+    People,
+    Notes,
+}
+
+impl PlayersTab {
+    pub(super) const ALL: [PlayersTab; 2] = [PlayersTab::People, PlayersTab::Notes];
+
+    pub(super) fn title(self) -> &'static str {
+        match self {
+            PlayersTab::People => t("👥 Jugadores"),
+            PlayersTab::Notes => t("🔥 Duelo y notas"),
+        }
+    }
+}
+
+/// Something to do with the players, clicked in their list.
+#[derive(Clone, Copy)]
+enum PlayersChange {
+    Remove(usize),
+    New,
+    /// one of those who left (their place in `spare_singers`)
+    Back(usize),
+    Forget(usize),
+}
 
 /// A microphone being tried out in the players window: which player, the microphone, its level
 /// (dB) and the note it hears.
@@ -62,6 +93,8 @@ pub(super) struct Singer {
     /// which side of a stereo input is theirs (mic::CH_BOTH / CH_LEFT / CH_RIGHT): two players
     /// can share a two-microphone adapter
     pub channel: u8,
+    /// the settings of their microphone are unfolded
+    pub open: bool,
 }
 
 impl Singer {
@@ -77,6 +110,7 @@ impl Singer {
             gain_db: 0.0,
             gate_db: crate::mic::DEFAULT_GATE_DB,
             channel: crate::mic::CH_BOTH,
+            open: false,
         }
     }
 
@@ -91,11 +125,20 @@ impl Singer {
 
 /// Players as saved in the settings: one per entry, fields name, input, part, colour.
 pub(super) fn singers_from_config(saved: Option<&str>, first_device: &str) -> Vec<Singer> {
-    let mut out: Vec<Singer> = saved
+    let mut out = read_singers(saved, MAX_SINGERS);
+    if out.is_empty() {
+        out.push(Singer::new(0, first_device));
+    }
+    out
+}
+
+/// The players written in `saved` (none if there is nothing), up to `max`.
+pub(super) fn read_singers(saved: Option<&str>, max: usize) -> Vec<Singer> {
+    saved
         .unwrap_or("")
         .split('\u{1e}')
         .filter(|e| !e.is_empty())
-        .take(MAX_SINGERS)
+        .take(max)
         .enumerate()
         .map(|(k, e)| {
             let f: Vec<&str> = e.split('\u{1f}').collect();
@@ -110,11 +153,7 @@ pub(super) fn singers_from_config(saved: Option<&str>, first_device: &str) -> Ve
             s.channel = f.get(6).and_then(|v| v.parse().ok()).unwrap_or(crate::mic::CH_BOTH).min(crate::mic::CH_RIGHT);
             s
         })
-        .collect();
-    if out.is_empty() {
-        out.push(Singer::new(0, first_device));
-    }
-    out
+        .collect()
 }
 
 pub(super) fn singers_to_config(v: &[Singer]) -> String {
@@ -122,6 +161,46 @@ pub(super) fn singers_to_config(v: &[Singer]) -> String {
         .map(|s| format!("{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{:.0}\u{1f}{:.0}\u{1f}{}", s.name.replace(['\u{1e}', '\u{1f}'], " "), s.device, s.part, s.color, s.gain_db, s.gate_db, s.channel))
         .collect::<Vec<_>>()
         .join("\u{1e}")
+}
+
+/// How player `k`'s microphone is heard: the gain and the sensitivity (changed live) and, while it
+/// is being tried, what it hears. Returns whether something changed.
+fn tuning_ui(ui: &mut egui::Ui, k: usize, s: &mut Singer, tests: &[MicTest], th: &crate::theme::Theme) -> bool {
+    let (mut changed, dim) = (false, th.dim);
+    let test = tests.iter().find(|m| m.k == k);
+    if let Some(mt) = test {
+        let heard = mt.level >= s.gate_db && !mt.bleed;
+        let db = format!("{:.0}", mt.level);
+        let txt = match mt.midi {
+            _ if mt.bleed => tf("Eco de otro micrófono, no cuenta ({} dB)", &[db]),
+            Some(m) if heard => tf("Se oye: {} ({} dB)", &[crate::song::midi_name(m.round() as i32), db]),
+            _ if mt.level > -3.0 => t("¡Satura! Baja la ganancia").to_string(),
+            _ if heard => tf("Se oye sonido, pero no una nota clara ({} dB)", &[db]),
+            _ => tf("Silencio ({} dB)", &[db]),
+        };
+        ui.label(RichText::new(txt).color(if heard { s.col() } else { dim }));
+    }
+    ui.scope(|ui| {
+        ui.spacing_mut().slider_width = (ui.available_width() - 220.0).clamp(100.0, 420.0);
+        let mut sens = -s.gate_db;
+        let a = ui.add(egui::Slider::new(&mut s.gain_db, GAIN_MIN..=GAIN_MAX).step_by(1.0).fixed_decimals(0).suffix(" dB").text(t("Ganancia")));
+        let b = ui.add(egui::Slider::new(&mut sens, -GATE_MAX..=-GATE_MIN).step_by(1.0).show_value(false).text(t("Sensibilidad"))).on_hover_text(t("Más a la derecha: capta voces más suaves (y también más ruido)"));
+        if a.changed() || b.changed() {
+            s.gate_db = -sens;
+            changed = true;
+        }
+        if (s.gain_db != 0.0 || s.gate_db != crate::mic::DEFAULT_GATE_DB) && ui.small_button(t("Restablecer")).clicked() {
+            s.gain_db = 0.0;
+            s.gate_db = crate::mic::DEFAULT_GATE_DB;
+            changed = true;
+        }
+    });
+    // the change is heard at once
+    for m in s.mic.iter().chain(test.map(|mt| &mt.mic)) {
+        m.settings.set(s.gain_db, s.gate_db);
+    }
+    kit::note(ui, t("Ganancia: sube si se te oye poco, baja si satura. Sensibilidad: más alta para voces suaves, más baja si se cuela el ruido o la música. Pulsa «Probar» y canta: la barra debe pasar la raya blanca cuando cantas y quedarse por debajo en silencio."), dim);
+    changed
 }
 
 /// How a channel choice is shown.
@@ -154,6 +233,11 @@ fn shared_input(v: &[Singer]) -> Option<Option<(usize, usize)>> {
     clash
 }
 
+/// Share of a note that goes by rhythm: `heard` readings with voice out of `expected`.
+fn rhythm_share(heard: usize, expected: f64) -> f32 {
+    (heard as f64 / (expected * game::RHYTHM_NEED as f64)).min(1.0) as f32
+}
+
 /// How much quieter (dB) than another microphone hearing the same note a reading must be to be
 /// taken as that singer's voice leaking in (microphones close together, or a two-microphone adapter).
 const BLEED_DB: f32 = 15.0;
@@ -180,6 +264,58 @@ pub(super) fn next_singer(v: &[Singer], device: &str) -> Singer {
         s.color = c;
     }
     s
+}
+
+fn same_name(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+/// Still called «Jugador N»: nobody wrote their name.
+fn unnamed(s: &Singer) -> bool {
+    s.name.trim().is_empty() || (0..MAX_SINGERS * 2).any(|n| same_name(&s.name, &tf("Jugador {}", &[(n + 1).to_string()])))
+}
+
+/// Keep a player who leaves, as they were (the last one to leave goes at the end).
+fn remember(spare: &mut Vec<Singer>, mut s: Singer) {
+    s.mic = None;
+    s.sing.clear();
+    s.open = false;
+    spare.retain(|x| !same_name(&x.name, &s.name));
+    spare.push(s);
+    if spare.len() > MAX_SPARE {
+        // those without a name of their own are the first to be forgotten
+        let k = spare.iter().position(unnamed).unwrap_or(0);
+        spare.remove(k);
+    }
+}
+
+/// The last player who left and can come back: nobody playing has their name.
+fn last_spare(spare: &[Singer], now: &[Singer]) -> Option<usize> {
+    spare.iter().rposition(|b| !now.iter().any(|s| same_name(&s.name, &b.name)))
+}
+
+/// Somebody comes back: if another player has taken their colour or their microphone meanwhile,
+/// they get a free one (`free`, when there is any).
+fn settle(mut s: Singer, now: &[Singer], free: &str) -> Singer {
+    if now.iter().any(|x| x.color == s.color) {
+        if let Some(c) = (0..SINGER_COLORS.len()).find(|c| !now.iter().any(|x| x.color == *c)) {
+            s.color = c;
+        }
+    }
+    let both = crate::mic::CH_BOTH;
+    let taken = now.iter().any(|x| x.device == s.device && (x.channel == both || s.channel == both || x.channel == s.channel));
+    if taken && !free.is_empty() {
+        s.device = free.to_string();
+        s.channel = both;
+    }
+    s
+}
+
+/// A microphone nobody is using yet, for a new player ("" = the system's default one).
+/// `system`: which input is the default one, so it isn't given to two players.
+fn free_input(v: &[Singer], inputs: &[crate::mic::InputDevice], system: Option<&str>) -> String {
+    let takes = |s: &Singer, id: &str| s.device == id || (s.device.is_empty() && system == Some(id));
+    inputs.iter().find(|d| !v.iter().any(|s| takes(s, &d.id))).map(|d| d.id.clone()).unwrap_or_default()
 }
 
 impl App {
@@ -242,6 +378,10 @@ impl App {
 
     /// Collect what each microphone heard and place it on the song's timeline.
     pub(super) fn mic_tick(&mut self) {
+        // the microphones being tried are turned off when they stop being on screen
+        if !self.mic_test.is_empty() && !self.mics_on_screen() {
+            self.mic_test.clear();
+        }
         let now = std::time::Instant::now();
         let pos = self.player.position();
         let lat = self.mic_latency_ms as f64 / 1000.0;
@@ -308,6 +448,26 @@ impl App {
         note_midi as f32 + Self::sung_diff(sung, note_midi)
     }
 
+    /// Does this note go by rhythm, whatever the pitch? Rap notes always; in the game's
+    /// «Sandbox» difficulty, all of them.
+    pub(super) fn by_rhythm(&self, n: &song::Note) -> bool {
+        matches!(n.kind, NoteKind::Rap | NoteKind::RapGolden) || (self.in_game() && self.game.difficulty == game::Difficulty::Sandbox)
+    }
+
+    /// Is this sung pitch right for note `n`?
+    pub(super) fn sung_ok(&self, sung: f32, n: &song::Note) -> bool {
+        self.by_rhythm(n) || Self::sung_diff(sung, n.pitch + 60).abs() <= self.sing_tol()
+    }
+
+    /// Where to draw (MIDI) a sung pitch over note `n`: on the note itself when it goes by rhythm.
+    pub(super) fn sung_at(&self, sung: f32, n: &song::Note) -> f32 {
+        if self.by_rhythm(n) {
+            (n.pitch + 60) as f32
+        } else {
+            Self::sung_display(sung, n.pitch + 60)
+        }
+    }
+
     /// Does player `k` sing note `n`? (in a duet, only the notes of their part)
     pub(super) fn sings_note(&self, k: usize, n: &song::Note) -> bool {
         // «Pasa el micro»: only the phrases of their turn
@@ -342,6 +502,9 @@ impl App {
         }
         // readings come every 10 ms: compare with the note's length
         let expected = ((t1 - t0) / 0.01).max(1.0);
+        if self.by_rhythm(n) {
+            return Some(rhythm_share(b - a, expected));
+        }
         if self.in_game() {
             // game mode: closer to the note gives more, and some of the note may be missed
             let (tol, need) = self.game.difficulty.rules();
@@ -476,96 +639,139 @@ impl App {
         s.mic.as_ref().map(|_| (s.level, s.gate_db, None, false))
     }
 
-    /// «Ajustes del micrófono»: for each player, the gain and the sensitivity (changed live),
-    /// and a test with a level meter and the note it hears. Returns whether something changed.
-    fn mic_tuning_ui(&mut self, ui: &mut egui::Ui, shown: usize) -> bool {
-        let mut changed = false;
-        let dim = self.th.dim;
-        egui::CollapsingHeader::new(RichText::new(t("🎤 Ajustes del micrófono")).strong()).id_salt("mic_tuning").show(ui, |ui| {
-            ui.label(RichText::new(t("Ganancia: sube si se te oye poco, baja si satura. Sensibilidad: más alta para voces suaves, más baja si se cuela el ruido o la música. Pulsa «Probar» y canta: la barra debe pasar la raya blanca cuando cantas y quedarse por debajo en silencio.")).small().color(dim));
-            for k in 0..shown.min(self.singers.len()) {
-                ui.add_space(4.0);
-                let (name, col) = (self.singers[k].name.clone(), self.singers[k].col());
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(&name).strong().color(col));
-                    let testing = self.testing(k);
-                    let label = if testing { t("⏹ Parar la prueba") } else { t("🎤 Probar") };
-                    if ui.add_enabled(!self.singing(), egui::Button::new(label)).on_disabled_hover_text(t("Apaga «Cantar» para probar")).clicked() {
-                        if testing {
-                            self.mic_test.retain(|m| m.k != k);
-                        } else {
-                            self.start_test(k);
-                        }
-                    }
-                    if ui.small_button(t("Restablecer")).clicked() {
-                        self.singers[k].gain_db = 0.0;
-                        self.singers[k].gate_db = crate::mic::DEFAULT_GATE_DB;
-                        changed = true;
-                    }
-                });
-                let s = &mut self.singers[k];
-                let mut sens = -s.gate_db;
-                let a = ui.add(egui::Slider::new(&mut s.gain_db, GAIN_MIN..=GAIN_MAX).step_by(1.0).suffix(" dB").text(t("Ganancia")));
-                let b = ui.add(egui::Slider::new(&mut sens, -GATE_MAX..=-GATE_MIN).step_by(1.0).show_value(false).text(t("Sensibilidad"))).on_hover_text(t("Más a la derecha: capta voces más suaves (y también más ruido)"));
-                if a.changed() || b.changed() {
-                    s.gate_db = -sens;
-                    changed = true;
-                }
-                // the change is heard at once
-                let set = (s.gain_db, s.gate_db);
-                let side = s.channel;
-                if let Some(m) = &s.mic {
-                    m.settings.set(set.0, set.1);
-                    m.settings.set_channel(side);
-                }
-                if let Some(mt) = self.mic_test.iter().find(|m| m.k == k) {
-                    mt.mic.settings.set(set.0, set.1);
-                    mt.mic.settings.set_channel(side);
-                    // level meter: −80 … 0 dB, with the sensitivity as a white line
-                    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width().min(420.0), 16.0), egui::Sense::hover());
-                    let f = |db: f32| ((db + 80.0) / 80.0).clamp(0.0, 1.0);
-                    let p = ui.painter();
-                    p.rect_filled(r, 4.0, self.th.extreme);
-                    let heard = mt.level >= set.1 && !mt.bleed;
-                    let fill = if mt.level > -3.0 { OFF_KEY } else if heard { col } else { dim };
-                    p.rect_filled(Rect::from_min_size(r.min, Vec2::new(r.width() * f(mt.level), r.height())), 4.0, fill);
-                    let gx = r.min.x + r.width() * f(set.1);
-                    p.line_segment([egui::pos2(gx, r.min.y - 2.0), egui::pos2(gx, r.max.y + 2.0)], egui::Stroke::new(2.0_f32, Color32::WHITE));
-                    let txt = match mt.midi {
-                        _ if mt.bleed => tf("Eco de otro micrófono, no cuenta ({} dB)", &[format!("{:.0}", mt.level)]),
-                        Some(m) if heard => tf("Se oye: {} ({} dB)", &[crate::song::midi_name(m.round() as i32), format!("{:.0}", mt.level)]),
-                        _ if mt.level > -3.0 => t("¡Satura! Baja la ganancia").to_string(),
-                        _ if heard => tf("Se oye sonido, pero no una nota clara ({} dB)", &[format!("{:.0}", mt.level)]),
-                        _ => tf("Silencio ({} dB)", &[format!("{:.0}", mt.level)]),
-                    };
-                    ui.label(RichText::new(txt).color(if heard { col } else { dim }));
-                }
-            }
-        });
-        changed
-    }
-
-    /// Window to set up the players: name, microphone, colour and duet part.
+    /// The editor's microphone (the players of the game are set up in the game's own screen).
     pub(super) fn singers_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_singers;
-        // in the editor there is one microphone; players are for the game
-        let solo = self.screen != Screen::Game;
-        Win::new(if solo { t("🎤 Micrófono") } else { t("🎤 Jugadores") })
-            .id(egui::Id::new("singers_window"))
-            .open(&mut open)
-            .default_width(if solo { 560.0 } else { 760.0 }).min_width(if solo { 480.0 } else { 700.0 })
-            .show(ctx, |ui| self.singers_ui(ui));
+        Win::new(t("🎤 Micrófono")).id(egui::Id::new("singers_window")).open(&mut open).default_size([700.0, 420.0]).show(ctx, |ui| {
+            win::roomy_ui(ui);
+            egui::ScrollArea::vertical().id_salt("singers_page").auto_shrink([false, false]).show(ui, |ui| {
+                ui.set_max_width(ui.available_width() - 12.0);
+                let th = self.th;
+                kit::head(ui, &th, t("🎤 Micrófono"), t("Elige el micrófono con el que cantas para probar la canción. Para jugar con varios jugadores, usa el Modo Juego."));
+                self.singers_ui(ui);
+            });
+        });
         self.show_singers = open;
-        if !open {
-            self.mic_test.clear();
-        }
     }
 
-    /// What the players' window shows (the kiosk shows it inside its «Jugadores» menu).
+    /// The microphones are being shown somewhere (else, those being tried are turned off).
+    fn mics_on_screen(&self) -> bool {
+        if self.screen != Screen::Game {
+            return self.show_singers;
+        }
+        self.game.phase == game::Phase::Setup
+            && if self.game.kiosk { self.game.kv.menu == Some(kiosk::KMenu::Players) } else { self.game.tab == game::GameTab::People }
+    }
+
+    /// The inputs of this computer (looked up the first time they are needed).
+    fn inputs(&mut self) -> Vec<crate::mic::InputDevice> {
+        if !self.mic_inputs_read {
+            self.mic_inputs_read = true;
+            self.mic_inputs = crate::mic::list_inputs();
+        }
+        self.mic_inputs.clone()
+    }
+
+    /// Change how many players there are. A new one comes with a microphone nobody is using (if
+    /// there is any); one who had been taken off comes back as they were.
+    pub(super) fn set_players(&mut self, n: usize) {
+        let n = n.clamp(1, MAX_SINGERS);
+        if n == self.singers.len() {
+            return;
+        }
+        if self.singing() {
+            self.toggle_mic();
+        }
+        self.mic_test.clear();
+        while self.singers.len() > n {
+            if let Some(s) = self.singers.pop() {
+                remember(&mut self.spare_singers, s);
+            }
+        }
+        while self.singers.len() < n {
+            let back = last_spare(&self.spare_singers, &self.singers).map(|i| self.spare_singers.remove(i));
+            self.sit_down(back);
+        }
+        self.save_config();
+    }
+
+    /// One more player: `back`, somebody who had left, or a new one.
+    fn sit_down(&mut self, back: Option<Singer>) {
+        let inputs = self.inputs();
+        let free = free_input(&self.singers, &inputs, crate::mic::default_input().as_deref());
+        let s = match back {
+            Some(s) => settle(s, &self.singers, &free),
+            None => next_singer(&self.singers, &free),
+        };
+        self.singers.push(s);
+    }
+
+    /// What was clicked in the list of players, done once it is drawn.
+    fn change_players(&mut self, what: PlayersChange) {
+        if self.singing() {
+            self.toggle_mic();
+        }
+        // (the tests go by the player's place, which changes)
+        self.mic_test.clear();
+        match what {
+            PlayersChange::Remove(k) => {
+                if self.singers.len() > 1 && k < self.singers.len() {
+                    let s = self.singers.remove(k);
+                    remember(&mut self.spare_singers, s);
+                }
+            }
+            PlayersChange::New if self.singers.len() < MAX_SINGERS => self.sit_down(None),
+            PlayersChange::Back(i) if self.singers.len() < MAX_SINGERS && i < self.spare_singers.len() => {
+                let s = self.spare_singers.remove(i);
+                self.sit_down(Some(s));
+            }
+            PlayersChange::Forget(i) if i < self.spare_singers.len() => {
+                self.spare_singers.remove(i);
+            }
+            _ => {}
+        }
+        self.save_config();
+    }
+
+    /// Under the players: one more, and those who played before and left, to bring them back.
+    fn more_players_ui(&self, ui: &mut egui::Ui) -> Option<PlayersChange> {
+        let mut what = None;
+        let room = self.singers.len() < MAX_SINGERS;
+        if room && ui.button(t("+ Añadir jugador")).clicked() {
+            what = Some(PlayersChange::New);
+        }
+        // the last one to leave, first
+        let known: Vec<usize> = (0..self.spare_singers.len())
+            .rev()
+            .filter(|&i| !unnamed(&self.spare_singers[i]) && !self.singers.iter().any(|s| same_name(&s.name, &self.spare_singers[i].name)))
+            .collect();
+        if known.is_empty() {
+            return what;
+        }
+        kit::row(ui, |ui| {
+            ui.label(RichText::new(t("Jugaron antes:")).color(self.th.dim));
+            for i in known {
+                let s = &self.spare_singers[i];
+                let name: String = if s.name.chars().count() > 22 { s.name.chars().take(21).chain(['…']).collect() } else { s.name.clone() };
+                let b = egui::Button::new(RichText::new(format!("↩ {name}")).strong()).stroke(egui::Stroke::new(1.5_f32, s.col())).corner_radius(14.0);
+                if ui.add_enabled(room, b).on_hover_text(t("Vuelve a jugar, con su color y su micrófono")).on_disabled_hover_text(t("Ya sois 6: quita a alguien primero")).clicked() {
+                    what = Some(PlayersChange::Back(i));
+                }
+                if ui.add(egui::Button::new("✖").small().frame(false)).on_hover_text(t("Olvidar a este jugador")).clicked() {
+                    what = Some(PlayersChange::Forget(i));
+                }
+                ui.add_space(4.0);
+            }
+        });
+        what
+    }
+
+    /// Each player with their microphone: in the game, right under how many there are; in the
+    /// editor, the only one.
     pub(super) fn singers_ui(&mut self, ui: &mut egui::Ui) {
         let mut changed = false;
         let mut restart = false;
-        let dim = self.th.dim;
+        let (th, dim) = (self.th, self.th.dim);
         let solo = self.screen != Screen::Game;
         if self.singers.is_empty() {
             self.singers.push(next_singer(&self.singers, ""));
@@ -577,16 +783,7 @@ impl App {
         let mut retest = vec![];
         let used_colors: Vec<usize> = self.singers.iter().take(shown).map(|s| s.color % SINGER_COLORS.len()).collect();
         {
-                if solo {
-                    ui.label(RichText::new(t("Elige el micrófono con el que cantas para probar la canción. Para jugar con varios jugadores, usa el Modo Juego.")).small().color(dim));
-                } else {
-                    ui.label(RichText::new(t("Como en UltraStar: cada jugador canta con su micrófono, se ve en su color sobre las notas y tiene su propia puntuación. Con varios micrófonos USB, elige uno para cada jugador.")).small().color(dim));
-                }
-                ui.add_space(4.0);
-                if self.mic_inputs.is_empty() {
-                    self.mic_inputs = crate::mic::list_inputs();
-                }
-                let inputs = self.mic_inputs.clone();
+                let inputs = self.inputs();
                 let input_name = |id: &str| -> String {
                     if id.is_empty() {
                         t("Predeterminada del sistema").to_string()
@@ -594,131 +791,210 @@ impl App {
                         inputs.iter().find(|d| d.id == id).map(|d| d.name.clone()).unwrap_or_else(|| id.to_string())
                     }
                 };
-                let duet = self.song.duet;
+                let duet = if solo { self.song.duet } else { self.song.duet || self.game.playlist.iter().chain(&self.game.chosen).any(|e| e.duet) };
                 let (p1, p2) = (
                     if self.song.p1_name.trim().is_empty() { t("Cantante 1").to_string() } else { self.song.p1_name.clone() },
                     if self.song.p2_name.trim().is_empty() { t("Cantante 2").to_string() } else { self.song.p2_name.clone() },
                 );
-                let mut remove = None;
+                let mut what = None;
+                let (mut recolored, mut renamed) = (false, false);
                 let count = self.singers.len();
-                egui::Grid::new("singers").num_columns(7).spacing([8.0, 6.0]).show(ui, |ui| {
-                    for (k, s) in self.singers.iter_mut().enumerate().take(shown) {
-                        if solo {
-                            ui.label(t("Micrófono:"));
-                        } else {
-                            // colour: click to pick one from the palette
-                            let (r, resp) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::click());
-                            ui.painter().circle_filled(r.center(), 8.0, s.col());
-                            let pop = egui::Id::new(("singer_color", k));
-                            let resp = resp.on_hover_text(t("Cambiar el color"));
-                            if resp.clicked() {
-                                ui.memory_mut(|m| m.toggle_popup(pop));
+                let tests = &self.mic_test;
+                let singing = self.singers.iter().any(|s| s.mic.is_some());
+                let (mut tuned, mut try_one) = (false, None);
+                // the input, its side and, in duets, which part they sing, filling `w` between them
+                let mut mic_ui = |ui: &mut egui::Ui, k: usize, s: &mut Singer, w: f32| {
+                    let gap = ui.spacing().item_spacing.x;
+                    let ch_w = (w * 0.3).clamp(110.0, 190.0);
+                    let part_w = if duet { (w * 0.26).clamp(100.0, 180.0) } else { 0.0 };
+                    let others = ch_w + gap + if duet { part_w + gap } else { 0.0 };
+                    let dev_w = (w - others - 2.0).max(140.0);
+                    let before = s.device.clone();
+                    let name = input_name(&s.device);
+                    kit::combo(ui, ("singer_dev", k), dev_w, &name, |ui| {
+                        ui.selectable_value(&mut s.device, String::new(), t("Predeterminada del sistema"));
+                        for d in &inputs {
+                            ui.selectable_value(&mut s.device, d.id.clone(), &d.name).on_hover_text(&d.id);
+                        }
+                    })
+                    .on_hover_text(&name);
+                    if s.device != before {
+                        changed = true;
+                        restart |= s.mic.is_some();
+                        retest.push(k);
+                    }
+                    // which side of the input: for adapters with two microphones
+                    let ch_before = s.channel;
+                    kit::combo(ui, ("singer_ch", k), ch_w, channel_name(s.channel), |ui| {
+                        for c in [crate::mic::CH_BOTH, crate::mic::CH_LEFT, crate::mic::CH_RIGHT] {
+                            ui.selectable_value(&mut s.channel, c, channel_name(c));
+                        }
+                    })
+                    .on_hover_text(t("Canal de la entrada. Los adaptadores de dos micrófonos (como el de SingStar) son una sola entrada estéreo: el micrófono azul va por el canal izquierdo y el rojo por el derecho."));
+                    if s.channel != ch_before {
+                        changed = true;
+                        // heard at once, without restarting the microphone
+                        if let Some(m) = &s.mic {
+                            m.settings.set_channel(s.channel);
+                        }
+                        for mt in tests.iter().filter(|m| m.k == k) {
+                            mt.mic.settings.set_channel(s.channel);
+                        }
+                    }
+                    if duet {
+                        let part = if s.part == 0 { p1.as_str() } else { p2.as_str() };
+                        kit::combo(ui, ("singer_part", k), part_w, part, |ui| {
+                            changed |= ui.selectable_value(&mut s.part, 0, p1.as_str()).changed();
+                            changed |= ui.selectable_value(&mut s.part, 1, p2.as_str()).changed();
+                        })
+                        .on_hover_text(tf("Canto la parte de: {}", &[part.to_string()]));
+                    }
+                };
+                // live level of this player's microphone, to see at a glance which one sounds
+                let meter_ui = |ui: &mut egui::Ui, k: usize, s: &Singer, meter_w: f32| {
+                    let (r, resp) = ui.allocate_exact_size(Vec2::new(meter_w, 20.0), egui::Sense::hover());
+                    let p = ui.painter();
+                    p.rect(r, 6.0, extreme, egui::Stroke::new(1.0_f32, dim.gamma_multiply(0.3)), egui::StrokeKind::Inside);
+                    match levels.get(k).copied().flatten() {
+                        Some((db, gate, midi, bleed)) => {
+                            let f = |db: f32| ((db + 80.0) / 80.0).clamp(0.0, 1.0);
+                            let heard = db >= gate && !bleed;
+                            let fill = if db > -3.0 { OFF_KEY } else if heard { s.col() } else { dim };
+                            p.rect_filled(Rect::from_min_size(r.min, Vec2::new(r.width() * f(db), r.height())), 4.0, fill);
+                            let gx = r.min.x + r.width() * f(gate);
+                            p.line_segment([egui::pos2(gx, r.min.y), egui::pos2(gx, r.max.y)], egui::Stroke::new(1.5_f32, Color32::WHITE));
+                            let note = if bleed { Some(t("eco").to_string()) } else { midi.filter(|_| heard).map(|m| crate::song::midi_name(m.round() as i32)) };
+                            if let Some(txt) = note {
+                                p.text(r.right_center() - Vec2::new(4.0, 0.0), egui::Align2::RIGHT_CENTER, txt, egui::FontId::proportional(12.0), Color32::WHITE);
                             }
-                            egui::popup::popup_below_widget(ui, pop, &resp, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
-                                ui.set_min_width(6.0 * 28.0);
-                                egui::Grid::new(("singer_palette", k)).spacing([4.0, 4.0]).show(ui, |ui| {
-                                    for (c, col) in SINGER_COLORS.iter().enumerate() {
-                                        let (r, resp) = ui.allocate_exact_size(Vec2::splat(24.0), egui::Sense::click());
-                                        let p = ui.painter();
-                                        p.circle_filled(r.center(), if resp.hovered() { 11.0 } else { 10.0 }, *col);
-                                        if c == s.color {
-                                            p.circle_stroke(r.center(), 11.5, egui::Stroke::new(2.0_f32, Color32::WHITE));
-                                        } else if used_colors.contains(&c) {
-                                            // another player has it: still allowed, but marked
-                                            p.circle_filled(r.center(), 3.0, Color32::BLACK);
+                            if bleed {
+                                resp.on_hover_text(t("Solo se oye de lejos la voz de otro micrófono: no cuenta para este jugador"));
+                            } else {
+                                resp.on_hover_text(tf("{} dB", &[format!("{:.0}", db)]));
+                            }
+                        }
+                        None => {
+                            p.text(r.center(), egui::Align2::CENTER_CENTER, t("micrófono sin probar"), egui::FontId::proportional((egui::TextStyle::Button.resolve(ui.style()).size * 0.8).clamp(12.0, 16.0)), dim.gamma_multiply(0.8));
+                            resp.on_hover_text(if solo { t("Pulsa «Probar el micrófono» para ver si se oye") } else { t("Pulsa «Probar todos a la vez» para ver si este micrófono se oye") });
+                        }
+                    }
+                };
+                if solo {
+                    kit::frame(&th).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        if let Some(s) = self.singers.first_mut() {
+                            let w = ui.available_width();
+                            kit::row(ui, |ui| mic_ui(ui, 0, s, w));
+                            meter_ui(ui, 0, s, w);
+                            ui.add_space(4.0);
+                            tuned |= tuning_ui(ui, 0, s, tests, &th);
+                        }
+                    });
+                } else {
+                    // a box per player: who they are and how they are heard, and their microphone
+                    let mut card = |ui: &mut egui::Ui, k: usize, s: &mut Singer| {
+                        let edge = s.col().linear_multiply(0.55);
+                        egui::Frame::new().fill(extreme.linear_multiply(0.5)).stroke(egui::Stroke::new(1.0_f32, edge)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(14, 11)).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            const AVATAR: f32 = 32.0;
+                            ui.horizontal(|ui| {
+                                // their number over their colour: click to pick another one from the palette
+                                let (r, resp) = ui.allocate_exact_size(Vec2::splat(AVATAR), egui::Sense::click());
+                                let c = s.col();
+                                ui.painter().circle_filled(r.center(), if resp.hovered() { 16.0 } else { 15.0 }, c);
+                                let light = f32::from(c.r()) * 0.3 + f32::from(c.g()) * 0.59 + f32::from(c.b()) * 0.11 > 140.0;
+                                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, (k + 1).to_string(), egui::FontId::proportional(16.0), if light { Color32::BLACK } else { Color32::WHITE });
+                                let pop = egui::Id::new(("singer_color", k));
+                                let resp = resp.on_hover_text(t("Cambiar el color"));
+                                if resp.clicked() {
+                                    ui.memory_mut(|m| m.toggle_popup(pop));
+                                }
+                                egui::popup::popup_below_widget(ui, pop, &resp, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                                    ui.set_min_width(6.0 * 28.0);
+                                    egui::Grid::new(("singer_palette", k)).spacing([4.0, 4.0]).show(ui, |ui| {
+                                        for (c, col) in SINGER_COLORS.iter().enumerate() {
+                                            let (r, resp) = ui.allocate_exact_size(Vec2::splat(24.0), egui::Sense::click());
+                                            let p = ui.painter();
+                                            p.circle_filled(r.center(), if resp.hovered() { 11.0 } else { 10.0 }, *col);
+                                            if c == s.color {
+                                                p.circle_stroke(r.center(), 11.5, egui::Stroke::new(2.0_f32, Color32::WHITE));
+                                            } else if used_colors.contains(&c) {
+                                                // another player has it: still allowed, but marked
+                                                p.circle_filled(r.center(), 3.0, Color32::BLACK);
+                                            }
+                                            let resp = if used_colors.contains(&c) && c != s.color { resp.on_hover_text(t("Otro jugador ya tiene este color")) } else { resp };
+                                            if resp.clicked() {
+                                                s.color = c;
+                                                recolored = true;
+                                                ui.memory_mut(egui::Memory::close_popup);
+                                            }
+                                            if c % 6 == 5 {
+                                                ui.end_row();
+                                            }
                                         }
-                                        let resp = if used_colors.contains(&c) && c != s.color { resp.on_hover_text(t("Otro jugador ya tiene este color")) } else { resp };
-                                        if resp.clicked() {
-                                            s.color = c;
-                                            changed = true;
-                                            ui.memory_mut(egui::Memory::close_popup);
-                                        }
-                                        if c % 6 == 5 {
-                                            ui.end_row();
-                                        }
+                                    });
+                                });
+                                let gap = ui.spacing().item_spacing.x;
+                                let quit_w = 42.0 + gap + if count > 1 { 42.0 + gap } else { 0.0 };
+                                let room = ui.available_width() - quit_w;
+                                let name_w = (room * 0.45).clamp(90.0, 360.0);
+                                let h = ui.spacing().interact_size.y.max(28.0);
+                                renamed |= ui.add_sized([name_w, h], egui::TextEdit::singleline(&mut s.name).vertical_align(egui::Align::Center).margin(Vec2::new(8.0, 4.0)).hint_text(t("Nombre"))).changed();
+                                meter_ui(ui, k, s, (room - name_w - gap).max(60.0));
+                                let gear = egui::Button::new("⚙").min_size(Vec2::new(30.0, 26.0)).selected(s.open);
+                                if ui.add(gear).on_hover_text(t("Ajustes de este micrófono: ganancia, sensibilidad y prueba")).clicked() {
+                                    s.open = !s.open;
+                                }
+                                if count > 1 && ui.add(egui::Button::new("✖").small().frame(false).min_size(Vec2::splat(26.0))).on_hover_text(t("Quitar este jugador (se guarda para otra vez)")).clicked() {
+                                    what = Some(PlayersChange::Remove(k));
+                                }
+                            });
+                            let w = ui.available_width();
+                            kit::row(ui, |ui| {
+                                // (under the name)
+                                let under = AVATAR + ui.spacing().item_spacing.x;
+                                ui.add_space(under);
+                                mic_ui(ui, k, s, w - under);
+                            });
+                            if s.open {
+                                ui.separator();
+                                kit::row(ui, |ui| {
+                                    let on = tests.iter().any(|m| m.k == k);
+                                    let label = if on { t("⏹ Parar la prueba") } else { t("🎤 Probar") };
+                                    if ui.add_enabled(!singing, egui::Button::new(label)).on_disabled_hover_text(t("Apaga «Cantar» para probar")).clicked() {
+                                        try_one = Some(k);
                                     }
                                 });
-                            });
-                            changed |= ui.add_sized([200.0, 24.0], egui::TextEdit::singleline(&mut s.name).hint_text(t("Nombre"))).changed();
-                        }
-                        let before = s.device.clone();
-                        egui::ComboBox::from_id_salt(("singer_dev", k)).width(260.0).selected_text(input_name(&s.device)).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut s.device, String::new(), t("Predeterminada del sistema"));
-                            for d in &inputs {
-                                ui.selectable_value(&mut s.device, d.id.clone(), &d.name).on_hover_text(&d.id);
+                                tuned |= tuning_ui(ui, k, s, tests, &th);
                             }
                         });
-                        if s.device != before {
-                            changed = true;
-                            restart |= s.mic.is_some();
-                            retest.push(k);
-                        }
-                        // which side of the input: for adapters with two microphones
-                        let ch_before = s.channel;
-                        egui::ComboBox::from_id_salt(("singer_ch", k)).width(150.0).selected_text(channel_name(s.channel)).show_ui(ui, |ui| {
-                            for c in [crate::mic::CH_BOTH, crate::mic::CH_LEFT, crate::mic::CH_RIGHT] {
-                                ui.selectable_value(&mut s.channel, c, channel_name(c));
+                    };
+                    // two beside each other when there is room
+                    let side = if count > 1 && !self.game.kiosk && ui.available_width() >= 860.0 { 2 } else { 1 };
+                    for (row, some) in self.singers.chunks_mut(side).enumerate() {
+                        ui.columns(side, |cols| {
+                            for (j, s) in some.iter_mut().enumerate() {
+                                card(&mut cols[j], row * side + j, s);
                             }
-                        })
-                        .response
-                        .on_hover_text(t("Canal de la entrada. Los adaptadores de dos micrófonos (como el de SingStar) son una sola entrada estéreo: el micrófono azul va por el canal izquierdo y el rojo por el derecho."));
-                        if s.channel != ch_before {
-                            changed = true;
-                            // heard at once, without restarting the microphone
-                            if let Some(m) = &s.mic {
-                                m.settings.set_channel(s.channel);
-                            }
-                            for mt in self.mic_test.iter().filter(|m| m.k == k) {
-                                mt.mic.settings.set_channel(s.channel);
-                            }
-                        }
-                        if duet {
-                            if solo {
-                                ui.label(t("Canto la parte de:"));
-                            }
-                            egui::ComboBox::from_id_salt(("singer_part", k)).selected_text(if s.part == 0 { p1.as_str() } else { p2.as_str() }).show_ui(ui, |ui| {
-                                changed |= ui.selectable_value(&mut s.part, 0, p1.as_str()).changed();
-                                changed |= ui.selectable_value(&mut s.part, 1, p2.as_str()).changed();
-                            });
-                        } else {
-                            ui.label("");
-                        }
-                        // live level of this player's microphone, to see at a glance which one sounds
-                        let (r, resp) = ui.allocate_exact_size(Vec2::new(120.0, 18.0), egui::Sense::hover());
-                        let p = ui.painter();
-                        p.rect_filled(r, 4.0, extreme);
-                        match levels.get(k).copied().flatten() {
-                            Some((db, gate, midi, bleed)) => {
-                                let f = |db: f32| ((db + 80.0) / 80.0).clamp(0.0, 1.0);
-                                let heard = db >= gate && !bleed;
-                                let fill = if db > -3.0 { OFF_KEY } else if heard { s.col() } else { dim };
-                                p.rect_filled(Rect::from_min_size(r.min, Vec2::new(r.width() * f(db), r.height())), 4.0, fill);
-                                let gx = r.min.x + r.width() * f(gate);
-                                p.line_segment([egui::pos2(gx, r.min.y), egui::pos2(gx, r.max.y)], egui::Stroke::new(1.5_f32, Color32::WHITE));
-                                let note = if bleed { Some(t("eco").to_string()) } else { midi.filter(|_| heard).map(|m| crate::song::midi_name(m.round() as i32)) };
-                                if let Some(txt) = note {
-                                    p.text(r.right_center() - Vec2::new(4.0, 0.0), egui::Align2::RIGHT_CENTER, txt, egui::FontId::proportional(12.0), Color32::WHITE);
-                                }
-                                if bleed {
-                                    resp.on_hover_text(t("Solo se oye de lejos la voz de otro micrófono: no cuenta para este jugador"));
-                                } else {
-                                    resp.on_hover_text(tf("{} dB", &[format!("{:.0}", db)]));
-                                }
-                            }
-                            None => {
-                                resp.on_hover_text(if solo { t("Pulsa «Probar el micrófono» para ver si se oye") } else { t("Pulsa «Probar todos a la vez» para ver si este micrófono se oye") });
-                            }
-                        }
-                        if !solo && count > 1 && ui.small_button("✖").on_hover_text(t("Quitar este jugador")).clicked() {
-                            remove = Some(k);
-                        }
-                        ui.end_row();
+                        });
                     }
-                });
-                if let Some(k) = remove {
-                    self.singers.remove(k);
-                    self.mic_test.clear();
-                    changed = true;
+                }
+                changed |= recolored | renamed | tuned;
+                if let Some(k) = try_one {
+                    if self.testing(k) {
+                        self.mic_test.retain(|m| m.k != k);
+                    } else {
+                        self.start_test(k);
+                    }
+                }
+                if !solo {
+                    what = what.or(self.more_players_ui(ui));
+                }
+                if let Some(w) = what {
+                    // nothing below may be drawn with the players there were before
+                    self.change_players(w);
+                    ui.ctx().request_repaint();
+                    return;
                 }
                 ui.horizontal_wrapped(|ui| {
                     let label = match (self.mic_test.is_empty(), solo) {
@@ -734,22 +1010,17 @@ impl App {
                     {
                         self.toggle_all_tests(shown);
                     }
-                    if !solo && ui.add_enabled(self.singers.len() < MAX_SINGERS, egui::Button::new(t("+ Añadir jugador"))).clicked() {
-                        // a free name and colour and, if there is one, a microphone nobody uses yet
-                        let used: Vec<&str> = self.singers.iter().map(|s| s.device.as_str()).collect();
-                        let dev = inputs.iter().find(|d| !used.contains(&d.id.as_str())).map(|d| d.id.clone()).unwrap_or_default();
-                        let s = next_singer(&self.singers, &dev);
-                        self.singers.push(s);
-                        changed = true;
-                        restart |= self.singing();
-                    }
                     if ui.button(t("↻ Buscar entradas otra vez")).on_hover_text(t("Por si acabas de conectar un micrófono")).clicked() {
                         self.mic_inputs = crate::mic::list_inputs();
+                    }
+                    if !self.game.kiosk && ui.button(t("🎓 Entrenar la voz…")).on_hover_text(t("Prueba cómo es tu voz, haz ejercicios, mira qué canciones te van y sigue tu progreso")).clicked() {
+                        self.mic_test.clear();
+                        self.open_voice();
                     }
                     if cfg!(windows) {
                         windows_recording_button(ui);
                     }
-                    if self.has_sung() && ui.button(t("Borrar lo cantado")).on_hover_text(t("Empieza las puntuaciones de cero")).clicked() {
+                    if solo && self.has_sung() && ui.button(t("Borrar lo cantado")).on_hover_text(t("Empieza las puntuaciones de cero")).clicked() {
                         for s in &mut self.singers {
                             s.sing.clear();
                         }
@@ -760,8 +1031,8 @@ impl App {
                 }
                 if !solo {
                     if let Some(pair) = shared_input(&self.singers) {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new(t("Hay jugadores con la misma entrada y el mismo canal: se oirán igual y sacarán la misma puntuación.")).small().color(crate::theme::warn()));
+                        kit::notice(ui, crate::theme::warn(), |ui| {
+                            ui.label(t("Hay jugadores con la misma entrada y el mismo canal: se oirán igual y sacarán la misma puntuación."));
                             if let Some((a, b)) = pair {
                                 if ui.button(t("🎤 Es un adaptador de dos micrófonos (SingStar): separar los canales")).clicked() {
                                     self.singers[a].channel = crate::mic::CH_LEFT;
@@ -783,16 +1054,18 @@ impl App {
                     s.channel != crate::mic::CH_BOTH && (s.mic.as_ref().is_some_and(|m| m.settings.is_mono()) || self.mic_test.iter().any(|m| m.k == k && m.mic.settings.is_mono()))
                 });
                 if mono {
+                    kit::notice(ui, crate::theme::warn(), |ui| {
                     ui.label(RichText::new(t("⚠ Esta entrada llega en mono (el mismo sonido por los dos canales): así no se pueden separar los dos micrófonos.")).color(crate::theme::warn()));
                     let how = if cfg!(windows) {
                         t("En Windows: Configuración → Sistema → Sonido → Más opciones de sonido → pestaña Grabación → el micrófono → Propiedades → Opciones avanzadas, y elige un formato de «2 canales». Luego pulsa «Parar las pruebas» y vuelve a probar.")
                     } else {
                         t("En la configuración de sonido del sistema, elige para esta entrada el perfil «Estéreo» (Analog Stereo) en vez de «Mono». Luego pulsa «Parar las pruebas» y vuelve a probar.")
                     };
-                    ui.label(RichText::new(how).small().color(dim));
+                    ui.label(RichText::new(how).color(dim));
                     if cfg!(windows) {
                         windows_recording_button(ui);
                     }
+                    });
                 }
                 // a player on one side of a stereo input whose side stays in total silence
                 let silent: Vec<String> = (0..shown)
@@ -804,30 +1077,21 @@ impl App {
                     .map(|k| self.singers[k].name.clone())
                     .collect();
                 if !silent.is_empty() && !mono {
+                    kit::notice(ui, crate::theme::warn(), |ui| {
                     ui.label(RichText::new(t("⚠ Al canal de {} no llega nada de sonido, mientras que el otro canal de la misma entrada sí suena.").replacen("{}", &silent.join(", "), 1)).color(crate::theme::warn()));
                     let how = if cfg!(windows) {
                         t("Si también cantas por ese micrófono: en «Abrir la grabación de Windows» haz doble clic en el micrófono → pestaña Niveles → «Equilibrio» y sube los dos canales (I y D); en «Opciones avanzadas» quita «Habilitar las mejoras de audio» y pulsa Aceptar. Mira también que ese micrófono esté bien enchufado (y encendido si es inalámbrico). Luego pulsa «Parar las pruebas» y vuelve a probar.")
                     } else {
                         t("Si también cantas por ese micrófono: en la configuración de sonido del sistema mira que el balance de esta entrada no esté a un lado, y que ese micrófono esté bien enchufado (y encendido si es inalámbrico). Luego pulsa «Parar las pruebas» y vuelve a probar.")
                     };
-                    ui.label(RichText::new(how).small().color(dim));
+                    ui.label(RichText::new(how).color(dim));
                     if cfg!(windows) {
                         windows_recording_button(ui);
                     }
+                    });
                 }
                 if duet && !solo {
                     ui.label(RichText::new(t("Dueto: cada jugador solo puntúa las notas de su cantante.")).small().color(dim));
-                }
-                changed |= self.mic_tuning_ui(ui, shown);
-                // scores so far
-                if self.has_sung() && !solo {
-                    ui.separator();
-                    let mut rank: Vec<(usize, u32)> = (0..self.singers.len()).filter_map(|k| self.score_of(k).map(|s| (k, s))).collect();
-                    rank.sort_by_key(|r| std::cmp::Reverse(r.1));
-                    for (pos, (k, sc)) in rank.iter().enumerate() {
-                        let s = &self.singers[*k];
-                        ui.label(RichText::new(format!("{}. {} — {}", pos + 1, s.name, sc)).color(s.col()).strong());
-                    }
                 }
         }
         for k in retest {
@@ -862,6 +1126,53 @@ fn windows_recording_button(ui: &mut egui::Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_player_gets_a_microphone_nobody_uses() {
+        let input = |id: &str| crate::mic::InputDevice { id: id.into(), name: id.into() };
+        let inputs = [input("webcam"), input("usb1"), input("usb2")];
+        // the first one uses the system's default microphone, which is the webcam's
+        let mut v = vec![Singer::new(0, "")];
+        assert_eq!(free_input(&v, &inputs, Some("webcam")), "usb1");
+        v.push(next_singer(&v, "usb1"));
+        assert_eq!(free_input(&v, &inputs, Some("webcam")), "usb2");
+        v.push(next_singer(&v, "usb2"));
+        // none left: the default one
+        assert_eq!(free_input(&v, &inputs, Some("webcam")), "");
+        assert_eq!(free_input(&v, &[], None), "");
+    }
+
+    #[test]
+    fn players_who_leave_are_remembered() {
+        let named = |n: usize, name: &str, dev: &str| Singer { name: name.into(), ..Singer::new(n, dev) };
+        let mut now = vec![named(0, "Ana", "usb1"), named(1, "Luis", "usb2"), Singer::new(2, "usb3")];
+        let mut spare = vec![];
+        // the one in the middle leaves, then the last one (who never wrote a name)
+        remember(&mut spare, now.remove(1));
+        remember(&mut spare, now.remove(1));
+        assert!(unnamed(&spare[1]) && !unnamed(&spare[0]));
+        // they are still there the next time the program starts
+        let mut spare = read_singers(Some(&singers_to_config(&spare)), MAX_SPARE);
+        assert_eq!(spare.len(), 2);
+        assert!(read_singers(None, MAX_SPARE).is_empty());
+        // the last one to leave is the first to come back, unless somebody has that name now
+        assert_eq!(last_spare(&spare, &now), Some(1));
+        now.push(Singer::new(2, ""));
+        assert_eq!(last_spare(&spare, &now), Some(0));
+        // Luis comes back to find his colour and his microphone taken
+        now[1].color = 1;
+        now[1].device = "usb2".into();
+        let luis = settle(spare.remove(0), &now, "usb9");
+        assert_eq!((luis.name.as_str(), luis.device.as_str()), ("Luis", "usb9"));
+        assert!(!now.iter().any(|s| s.color == luis.color));
+        // the same name is kept once, and the list has an end
+        for n in 0..MAX_SPARE * 2 {
+            remember(&mut spare, named(0, &format!("Eva {n}"), ""));
+            remember(&mut spare, named(0, "ana ", ""));
+        }
+        assert_eq!(spare.len(), MAX_SPARE);
+        assert_eq!(spare.iter().filter(|s| same_name(&s.name, "Ana")).count(), 1);
+    }
 
     #[test]
     fn players_are_saved_and_read_back() {
@@ -949,5 +1260,13 @@ mod tests {
         // easy forgives a note that hard doesn't count at all
         assert!(game::reading_credit(1.5, game::Difficulty::Easy.rules().0) > 0.0);
         assert_eq!(game::reading_credit(0.7, game::Difficulty::Hard.rules().0), 0.0);
+        // by rhythm: half the note with voice is enough, silence gives nothing
+        assert_eq!(rhythm_share(0, 100.0), 0.0);
+        assert_eq!(rhythm_share(25, 100.0), 0.5);
+        assert_eq!(rhythm_share(60, 100.0), 1.0);
+        // the saved number of each difficulty never changes
+        assert!(game::Difficulty::from_index(1) == game::Difficulty::Normal);
+        assert!(game::Difficulty::from_index(3) == game::Difficulty::Sandbox);
+        assert!(game::Difficulty::SHOWN.iter().all(|d| game::Difficulty::from_index(d.index()) == *d));
     }
 }

@@ -206,6 +206,7 @@ impl App {
         let mut install = false;
         let busy = self.busy();
         let has = self.has_ytdlp;
+        let getting = self.installing("yt-dlp");
         let dim = self.th.dim;
         let Some(o) = &mut self.yt_offer else { return };
         Win::new(t("⬇ Descargar lo que falta")).open(&mut open).default_width(480.0).show(ctx, |ui| {
@@ -246,7 +247,7 @@ impl App {
                     }
                 } else {
                     ui.colored_label(crate::theme::warn(), t("Hace falta yt-dlp."));
-                    if ui.add_enabled(!busy, egui::Button::new(t("Instalar yt-dlp"))).clicked() {
+                    if ui.add_enabled(!getting, egui::Button::new(t("Instalar yt-dlp"))).clicked() {
                         install = true;
                     }
                 }
@@ -259,7 +260,7 @@ impl App {
             o.open = false;
         }
         if install {
-            self.start_install_ytdlp();
+            self.start_install_extra("yt-dlp");
         }
         if go {
             self.start_yt_fetch();

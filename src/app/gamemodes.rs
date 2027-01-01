@@ -269,7 +269,7 @@ impl App {
                 let d = Self::sung_diff(m, midi);
                 let shown = Self::sung_display(m, midi).round() as i32;
                 let name = song::midi_name(shown);
-                if d.abs() <= self.sing_tol() {
+                if self.sung_ok(m, n) {
                     (tf("🎤 Tú: {} ✔ ¡bien!", &[name]), Color32::from_rgb(90, 230, 120))
                 } else if d > 0.0 {
                     (tf("🎤 Tú: {} ⬇ baja un poco", &[name]), Color32::from_rgb(255, 170, 80))
@@ -308,7 +308,7 @@ impl App {
     /// At the end of a song: the medals each player won with it.
     pub(super) fn award_medals(&mut self, pos: f64, end: f64) {
         self.game.modes.new_medals.clear();
-        if self.practice_on() || self.game.listen || pos < end * 0.5 {
+        if self.practice_on() || self.game.listen || pos < end * 0.5 || self.game.difficulty == game::Difficulty::Sandbox {
             return;
         }
         let window = self.game.window;
@@ -380,13 +380,24 @@ impl App {
 
     /// The game's extra modes, with the difficulty (in the normal screen and in the kiosk).
     pub(super) fn game_modes_ui(&mut self, ui: &mut egui::Ui) {
-        self.menu_section(ui, t("🎲 Modos de juego"));
+        let (kiosk, dim) = (self.kiosk_on(), self.th.dim);
+        // what each one does is written under it where there is room (in the kiosk, when hovering)
+        let explain = |ui: &mut egui::Ui, what: &str| {
+            if !kiosk {
+                ui.horizontal(|ui| {
+                    ui.add_space(22.0);
+                    ui.add(egui::Label::new(RichText::new(what).color(dim)).wrap());
+                });
+                ui.add_space(8.0);
+            }
+        };
         let m = &mut self.game.modes;
         let mut changed = false;
         changed |= ui
             .checkbox(&mut m.pass_mic, t("🎤 Pasa el micro: un solo micrófono, una frase cada uno"))
             .on_hover_text(t("Los jugadores se turnan frase a frase con el micrófono del primero. Antes de cada turno sale quién canta, y cada uno se lleva los puntos de sus frases."))
             .changed();
+        explain(ui, t("Los jugadores se turnan frase a frase con el micrófono del primero. Antes de cada turno sale quién canta, y cada uno se lleva los puntos de sus frases."));
         if m.pass_mic && self.singers.len() < 2 {
             ui.label(RichText::new(t("Elige al menos 2 jugadores para pasaros el micro.")).small().color(GOLD));
         } else if m.pass_mic && self.game.duel {
@@ -397,10 +408,12 @@ impl App {
             .checkbox(&mut m.blind, t("🙈 Letra a ciegas: algunas frases se cantan de memoria"))
             .on_hover_text(t("Una de cada tres frases (a partir de la tercera) esconde la letra. Lo que cantes bien en ellas da hasta 1000 puntos extra."))
             .changed();
+        explain(ui, t("Una de cada tres frases (a partir de la tercera) esconde la letra. Lo que cantes bien en ellas da hasta 1000 puntos extra."));
         changed |= ui
             .checkbox(&mut m.practice, t("🎓 Modo ensayo: más despacio, repetir frases y ver qué nota dar"))
             .on_hover_text(t("La canción va más lenta sin cambiar el tono. Mientras cantas: R repite la frase en bucle, ⏶ ⏷ cambian la velocidad y RePág / AvPág saltan de frase. No cuenta para récords ni medallas."))
             .changed();
+        explain(ui, t("La canción va más lenta sin cambiar el tono. Mientras cantas: R repite la frase en bucle, ⏶ ⏷ cambian la velocidad y RePág / AvPág saltan de frase. No cuenta para récords ni medallas."));
         if m.practice {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(t("Velocidad")).small());
@@ -416,6 +429,7 @@ impl App {
             .checkbox(&mut m.auto_next, t("⏭ Seguir sin parar: la siguiente de la lista empieza sola"))
             .on_hover_text(t("Tras la puntuación, la siguiente canción de la lista arranca a los pocos segundos. En la pantalla de puntos puedes apuntar más canciones a la cola."))
             .changed();
+        explain(ui, t("Tras la puntuación, la siguiente canción de la lista arranca a los pocos segundos. En la pantalla de puntos puedes apuntar más canciones a la cola."));
         if changed {
             self.save_config();
         }

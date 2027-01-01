@@ -16,6 +16,13 @@ pub(crate) struct LibraryView {
     pub year: String,
     pub only_missing: bool,
     pub only_old_encoding: bool,
+    pub sort: kiosk::KSort,
+    /// the filters are unfolded
+    pub show_filters: bool,
+    /// «Elegir varias»: a box to tick next to each song
+    pub picking: bool,
+    /// every recent project is shown, not just two rows
+    pub all_recents: bool,
     pub picked: BTreeSet<PathBuf>,
     pub show_tags: bool,
     pub tag_genre: String,
@@ -28,6 +35,14 @@ pub(crate) struct LibraryView {
     pub hidden: BTreeSet<PathBuf>,
     /// waiting for the person to choose: take off the list, or delete the files too
     pub ask_remove: Option<RemoveAsk>,
+}
+
+/// What was asked for in the list of songs.
+enum LibAct {
+    None,
+    Open(PathBuf),
+    /// choose another folder
+    Folder,
 }
 
 pub(crate) struct RemoveAsk {
@@ -125,109 +140,194 @@ impl App {
         });
     }
 
+    /// The songs that match the search and the filters, in the chosen order.
+    fn library_shown<'a>(&self, list: &'a [SongEntry]) -> Vec<&'a SongEntry> {
+        let mut v: Vec<&SongEntry> = list.iter().filter(|e| self.library_matches(e)).collect();
+        // (they already come by artist)
+        if self.libview.sort != kiosk::KSort::Artist {
+            kiosk::sort_songs(&mut v, self.libview.sort, &|e| self.game.stats.get(e).map(|s| (s.plays, s.last)).unwrap_or((0, 0)));
+        }
+        v
+    }
+
+    /// How many filters are on.
+    fn filters_on(&self) -> usize {
+        let lv = &self.libview;
+        [&lv.genre, &lv.language, &lv.edition, &lv.year].iter().filter(|s| !s.is_empty()).count() + usize::from(lv.only_missing) + usize::from(lv.only_old_encoding)
+    }
+
     /// Search, filters, list and the actions on the picked songs.
     pub(super) fn library_browser(&mut self, ui: &mut egui::Ui, busy: bool) {
-        let list = self.library_list.clone().unwrap_or_default();
-        ui.horizontal_wrapped(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.library_filter).hint_text(t("🔍 Buscar por artista o título")).desired_width(260.0));
-            let (genres, langs, eds, years) = (distinct(&list, |e| &e.genre), distinct(&list, |e| &e.language), distinct(&list, |e| &e.edition), distinct(&list, |e| &e.year));
-            Self::filter_combo(ui, "f_genre", t("Género"), &mut self.libview.genre, &genres);
-            Self::filter_combo(ui, "f_lang", t("Idioma"), &mut self.libview.language, &langs);
-            Self::filter_combo(ui, "f_ed", t("Edición"), &mut self.libview.edition, &eds);
-            Self::filter_combo(ui, "f_year", t("Año"), &mut self.libview.year, &years);
-            ui.checkbox(&mut self.libview.only_missing, t("Les faltan archivos"));
-            ui.checkbox(&mut self.libview.only_old_encoding, t("Codificación antigua"))
-                .on_hover_text(t("Canciones guardadas en Windows-1252/Latin-1 o con acentos estropeados"));
-        });
-        let shown: Vec<SongEntry> = list.iter().filter(|e| self.library_matches(e)).cloned().collect();
-        if list.is_empty() {
-            ui.label(RichText::new(t("Todavía no hay canciones aquí. Crea un proyecto nuevo o elige otra carpeta.")).color(self.th.dim));
-            return;
+        // (taken out for a moment instead of copied: it can have thousands of songs)
+        let list = self.library_list.take().unwrap_or_default();
+        let act = self.library_body(ui, &list, busy);
+        self.library_list = Some(list);
+        match act {
+            LibAct::Open(p) => self.open_txt_path(p),
+            LibAct::Folder => self.change_library(),
+            LibAct::None => {}
         }
-        // keep only picks that are still visible
-        let visible: BTreeSet<PathBuf> = shown.iter().map(|e| e.txt.clone()).collect();
-        self.libview.picked.retain(|p| visible.contains(p));
+    }
+
+    fn library_body(&mut self, ui: &mut egui::Ui, list: &[SongEntry], busy: bool) -> LibAct {
+        let dim = self.th.dim;
+        let mut act = LibAct::None;
+        if list.is_empty() {
+            ui.label(RichText::new(t("Todavía no hay canciones aquí. Crea un proyecto nuevo o elige otra carpeta.")).color(dim));
+            if ui.button(t("Cambiar carpeta…")).clicked() {
+                act = LibAct::Folder;
+            }
+            return act;
+        }
+        // --- one row: search, order, and two buttons that unfold the rest
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(tf("{} canciones", &[shown.len().to_string()])).color(self.th.dim));
-            if ui.small_button(t("Elegir todas")).clicked() {
-                self.libview.picked = visible.clone();
-            }
-            if !self.libview.picked.is_empty() && ui.small_button(t("Ninguna")).clicked() {
-                self.libview.picked.clear();
-            }
-            let n = self.libview.picked.len();
-            if ui
-                .add_enabled(n > 0 && !busy, egui::Button::new(tf("🏷 Cambiar datos de {} canciones…", &[n.to_string()])))
-                .on_hover_text(t("Cambia el género, idioma, edición, año o autor de todas las canciones elegidas a la vez"))
-                .clicked()
-            {
-                self.libview.show_tags = true;
-            }
-            if ui
-                .add_enabled(n > 0 && !busy, egui::Button::new(tf("✖ Quitar {} canciones…", &[n.to_string()])))
-                .on_hover_text(t("Quítalas de la lista o bórralas (a la papelera)"))
-                .clicked()
-            {
-                self.libview.ask_remove = Some(RemoveAsk { txts: self.libview.picked.iter().cloned().collect(), from_library: true });
-            }
-            let hidden_here = list.iter().filter(|e| self.libview.hidden.contains(&e.txt)).count();
-            if hidden_here > 0
-                && ui
-                    .small_button(tf("Volver a mostrar las {} quitadas", &[hidden_here.to_string()]))
-                    .on_hover_text(t("Las canciones quitadas de la lista siguen en su carpeta; esto las vuelve a mostrar"))
-                    .clicked()
-            {
-                self.libview.hidden.clear();
+            ui.add(egui::TextEdit::singleline(&mut self.library_filter).hint_text(t("🔍 Buscar por artista o título")).desired_width(280.0));
+            if kiosk::sort_combo(ui, "library_sort", &mut self.libview.sort) {
                 self.save_config();
             }
-            if ui
-                .add_enabled(!shown.is_empty(), egui::Button::new(t("📄 Cancionero PDF…")))
-                .on_hover_text(t("Guarda la lista de canciones que se ven (con los filtros) en un PDF para imprimir o compartir"))
-                .clicked()
-            {
-                self.export_songbook(&shown);
+            let on = self.filters_on();
+            let label = if on > 0 { tf("Filtros ({})", &[on.to_string()]) } else { t("Filtros").to_string() };
+            if ui.selectable_label(self.libview.show_filters || on > 0, label).on_hover_text(t("Por género, idioma, edición, año o lo que les falta")).clicked() {
+                self.libview.show_filters = !self.libview.show_filters;
+            }
+            if ui.selectable_label(self.libview.picking, t("Elegir varias")).on_hover_text(t("Marca varias canciones para cambiar sus datos o quitarlas a la vez")).clicked() {
+                self.libview.picking = !self.libview.picking;
+                self.libview.picked.clear();
             }
         });
-        let mut open = None;
-        let mut remove = None;
-        egui::Grid::new("library").striped(true).num_columns(7).spacing([14.0, 6.0]).show(ui, |ui| {
-            for e in shown.iter().take(600) {
-                let mut on = self.libview.picked.contains(&e.txt);
-                if ui.checkbox(&mut on, "").changed() {
-                    if on {
-                        self.libview.picked.insert(e.txt.clone());
-                    } else {
-                        self.libview.picked.remove(&e.txt);
+        if self.libview.show_filters {
+            ui.horizontal_wrapped(|ui| {
+                let (genres, langs, eds, years) = (distinct(list, |e| &e.genre), distinct(list, |e| &e.language), distinct(list, |e| &e.edition), distinct(list, |e| &e.year));
+                Self::filter_combo(ui, "f_genre", t("Género"), &mut self.libview.genre, &genres);
+                Self::filter_combo(ui, "f_lang", t("Idioma"), &mut self.libview.language, &langs);
+                Self::filter_combo(ui, "f_ed", t("Edición"), &mut self.libview.edition, &eds);
+                Self::filter_combo(ui, "f_year", t("Año"), &mut self.libview.year, &years);
+                ui.checkbox(&mut self.libview.only_missing, t("Les faltan archivos"));
+                ui.checkbox(&mut self.libview.only_old_encoding, t("Codificación antigua"))
+                    .on_hover_text(t("Canciones guardadas en Windows-1252/Latin-1 o con acentos estropeados"));
+                if self.filters_on() > 0 && ui.small_button(t("Quitar filtros")).clicked() {
+                    let lv = &mut self.libview;
+                    for f in [&mut lv.genre, &mut lv.language, &mut lv.edition, &mut lv.year] {
+                        f.clear();
+                    }
+                    (lv.only_missing, lv.only_old_encoding) = (false, false);
+                }
+            });
+        }
+        let shown = self.library_shown(list);
+        if self.libview.picking {
+            // keep only picks that are still visible
+            let visible: BTreeSet<&PathBuf> = shown.iter().map(|e| &e.txt).collect();
+            self.libview.picked.retain(|p| visible.contains(p));
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(t("Elegir todas")).clicked() {
+                    self.libview.picked = visible.iter().map(|p| (*p).clone()).collect();
+                }
+                let n = self.libview.picked.len();
+                if ui.add_enabled(n > 0, egui::Button::new(t("Ninguna"))).clicked() {
+                    self.libview.picked.clear();
+                }
+                if ui
+                    .add_enabled(n > 0 && !busy, egui::Button::new(tf("🏷 Cambiar datos de {} canciones…", &[n.to_string()])))
+                    .on_hover_text(t("Cambia el género, idioma, edición, año o autor de todas las canciones elegidas a la vez"))
+                    .clicked()
+                {
+                    self.libview.show_tags = true;
+                }
+                if ui
+                    .add_enabled(n > 0 && !busy, egui::Button::new(tf("✖ Quitar {} canciones…", &[n.to_string()])))
+                    .on_hover_text(t("Quítalas de la lista o bórralas (a la papelera)"))
+                    .clicked()
+                {
+                    self.libview.ask_remove = Some(RemoveAsk { txts: self.libview.picked.iter().cloned().collect(), from_library: true });
+                }
+            });
+        }
+        if !self.library_filter.trim().is_empty() || self.filters_on() > 0 {
+            ui.label(RichText::new(tf("{} canciones", &[shown.len().to_string()])).small().color(dim));
+        }
+        ui.add_space(2.0);
+        // --- the songs: one line each; only those on screen are drawn, however many there are
+        const ROW: f32 = 28.0;
+        let max_h = (ui.ctx().screen_rect().height() * 0.55).clamp(240.0, 620.0);
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            egui::ScrollArea::vertical().id_salt("library_rows").max_height(max_h).auto_shrink([false, true]).show_rows(ui, ROW, shown.len(), |ui, rows| {
+                for i in rows {
+                    if let Some(a) = self.library_row(ui, shown[i], i, ROW, busy) {
+                        act = a;
                     }
                 }
-                if ui.add_enabled(!busy, egui::Button::new(RichText::new(format!("{} — {}", e.artist, e.title)).strong()).frame(false)).clicked() {
-                    open = Some(e.txt.clone());
-                }
-                let info: Vec<&str> = [e.genre.as_str(), e.language.as_str(), e.year.as_str()].into_iter().filter(|s| !s.trim().is_empty()).collect();
-                ui.label(RichText::new(info.join(" · ")).color(self.th.dim));
-                ui.label(tf("{} notas", &[e.notes.to_string()]));
-                ui.label(if e.has_audio { RichText::new(t("🎵 audio")).color(RAP) } else { RichText::new(t("sin audio")).color(crate::theme::warn()) });
-                if !e.missing.is_empty() {
-                    ui.label(RichText::new(tf("⚠ falta: {}", &[e.missing.join(", ")])).color(crate::theme::warn()));
-                } else if e.has_video {
-                    ui.label(RichText::new(t("🎬 vídeo")).color(RAP));
-                } else {
-                    ui.label("");
-                }
-                if ui.add_enabled(!busy, egui::Button::new("✖").small()).on_hover_text(t("Quitar de la lista o borrar…")).clicked() {
-                    remove = Some(e.txt.clone());
-                }
-                ui.end_row();
-            }
+            });
         });
-        if let Some(p) = remove {
-            self.libview.ask_remove = Some(RemoveAsk { txts: vec![p], from_library: true });
+        act
+    }
+
+    /// One song of the library: its name and, on the right, its data and small signs.
+    fn library_row(&mut self, ui: &mut egui::Ui, e: &SongEntry, i: usize, h: f32, busy: bool) -> Option<LibAct> {
+        let dim = self.th.dim;
+        let mut act = None;
+        // (a little room on the right for the scroll bar)
+        let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width() - 10.0, h), egui::Sense::click());
+        let over = ui.rect_contains_pointer(r);
+        let picked = self.libview.picked.contains(&e.txt);
+        if picked || over {
+            ui.painter().rect_filled(r, 5.0, self.th.accent.linear_multiply(if picked { 0.28 } else { 0.14 }));
+        } else if i % 2 == 1 {
+            ui.painter().rect_filled(r, 5.0, ui.visuals().faint_bg_color);
         }
-        if shown.len() > 600 {
-            ui.label(RichText::new(tf("… y {} más: usa la búsqueda o los filtros", &[(shown.len() - 600).to_string()])).color(self.th.dim));
+        let mut removing = false;
+        let inner = r.shrink2(Vec2::new(8.0, 0.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            // the ✖ only shows on the one being pointed at, in a place of its own
+            let (x, _) = ui.allocate_exact_size(Vec2::new(20.0, h), egui::Sense::hover());
+            if over && !busy && !self.libview.picking {
+                let b = ui.put(x, egui::Button::new("✖").small().frame(false)).on_hover_text(t("Quitar de la lista o borrar…"));
+                if b.clicked() {
+                    self.libview.ask_remove = Some(RemoveAsk { txts: vec![e.txt.clone()], from_library: true });
+                }
+                removing = b.clicked();
+            }
+            // signs: always in the same column
+            let mut sign = |on: bool, icon: &str, col: Color32, tip: &dyn Fn() -> String| {
+                let (x, resp) = ui.allocate_exact_size(Vec2::new(18.0, h), egui::Sense::hover());
+                if on {
+                    ui.painter().text(x.center(), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(13.0), col);
+                    resp.on_hover_text(tip());
+                }
+            };
+            sign(!e.missing.is_empty() || !e.has_audio, "⚠", crate::theme::warn(), &|| if e.missing.is_empty() { t("sin audio").to_string() } else { tf("⚠ falta: {}", &[e.missing.join(", ")]) });
+            sign(e.has_video, "🎬", dim, &|| t("Tiene vídeo").to_string());
+            sign(e.duet, "👥", dim, &|| t("Dueto").to_string());
+            let info: Vec<&str> = [e.genre.as_str(), e.language.as_str(), e.year.as_str()].into_iter().filter(|s| !s.trim().is_empty()).collect();
+            let room = ui.available_width();
+            ui.allocate_ui_with_layout(Vec2::new((room * 0.36).min(300.0), h), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.set_width((room * 0.36).min(300.0));
+                ui.add(egui::Label::new(RichText::new(info.join(" · ")).small().color(dim)).truncate().selectable(false));
+            });
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                if self.libview.picking {
+                    // (the whole line can be clicked: the box only shows it)
+                    let mut on = picked;
+                    ui.add_enabled(true, egui::Checkbox::without_text(&mut on)).clicked().then(|| self.pick_song(&e.txt));
+                }
+                ui.add(egui::Label::new(RichText::new(format!("{} — {}", e.artist, e.title)).strong()).truncate().selectable(false));
+            });
+        });
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !removing {
+            if self.libview.picking {
+                self.pick_song(&e.txt);
+            } else if !busy {
+                act = Some(LibAct::Open(e.txt.clone()));
+            }
         }
-        if let Some(p) = open {
-            self.open_txt_path(p);
+        act
+    }
+
+    fn pick_song(&mut self, txt: &Path) {
+        if !self.libview.picked.remove(txt) {
+            self.libview.picked.insert(txt.to_path_buf());
         }
     }
 
@@ -356,7 +456,10 @@ impl App {
         }
     }
 
-    fn export_songbook(&mut self, shown: &[SongEntry]) {
+    pub(super) fn export_songbook(&mut self) {
+        let list = self.library_list.clone().unwrap_or_default();
+        let shown: Vec<SongEntry> = self.library_shown(&list).into_iter().cloned().collect();
+        let shown = &shown;
         let Some(path) = rfd::FileDialog::new().set_title(t("Guardar cancionero")).set_file_name(format!("{}.pdf", t("Cancionero"))).add_filter("PDF", &["pdf"]).save_file() else { return };
         let mut rows: Vec<crate::pdf::Row> = shown
             .iter()
