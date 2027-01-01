@@ -28,7 +28,7 @@ impl ToolsTab {
             ToolsTab::Voice => t("🎤 Separar la voz"),
             ToolsTab::Pitch => t("🎵 Detectar el tono"),
             ToolsTab::Lyrics => t("📝 Reconocer la letra"),
-            ToolsTab::Card => t("🖥 Tarjeta gráfica"),
+            ToolsTab::Card => t("🖥 Procesado"),
             ToolsTab::Deps => t("📦 Dependencias"),
         }
     }
@@ -36,8 +36,8 @@ impl ToolsTab {
     fn hint(self) -> &'static str {
         match self {
             ToolsTab::Voice | ToolsTab::Pitch | ToolsTab::Lyrics => t("Cada IA tiene dos partes: el programa, que se instala y se actualiza con el botón de su ficha, y sus modelos, los archivos con lo que ha aprendido. Los modelos se descargan solos la primera vez que se usan; aquí puedes adelantarlo."),
-            ToolsTab::Card => t("Con una tarjeta gráfica compatible las IAs van mucho más rápido."),
-            ToolsTab::Deps => t("YouTube cambia a menudo: si una descarga falla, actualiza yt-dlp. ffmpeg solo hace falta actualizarlo si un formato no se convierte."),
+            ToolsTab::Card => t("Dónde trabajan las IAs: con una GPU compatible van mucho más rápido que con el procesador."),
+            ToolsTab::Deps => t("ffmpeg solo hace falta actualizarlo si un formato no se convierte. YouTube cambia a menudo: si una descarga falla, actualiza yt-dlp."),
         }
     }
 }
@@ -106,6 +106,7 @@ impl App {
     pub(super) fn open_tools(&mut self, tab: ToolsTab) {
         self.tools_tab = tab;
         self.show_tools = true;
+        win::raise(t("Herramientas de IA local y dependencias"));
     }
 
     pub(super) fn tools_window(&mut self, ctx: &egui::Context) {
@@ -149,7 +150,7 @@ impl App {
             self.deps_latest_asked = false;
         }
         if ui.button(t("Ver registro")).clicked() {
-            self.show_log = true;
+            self.open_log();
         }
     }
 
@@ -213,7 +214,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             head(ui, cols.name, t("Modelo"), "");
-            head(ui, cols.mem, t("Tarjeta (VRAM)"), t("Memoria de la tarjeta gráfica que necesita si va con ella"));
+            head(ui, cols.mem, t("GPU (VRAM)"), t("Memoria de la GPU que necesita si va con ella"));
             head(ui, cols.mem, t("Procesador (RAM)"), t("Memoria del ordenador que necesita si va con el procesador"));
             head(ui, cols.size, t("Descarga"), t("Lo que ocupa el modelo"));
         });
@@ -235,7 +236,7 @@ impl App {
                     Some(v) if card_ok => memory_cell(ui, v, aimodels::fits_card(v, mem), on_card, dim, true),
                     Some(v) => {
                         ui.add_space(18.0);
-                        ui.label(RichText::new(gb(v)).color(dim)).on_hover_text(t("Esta IA no puede usar tu tarjeta gráfica: va con el procesador"));
+                        ui.label(RichText::new(gb(v)).color(dim)).on_hover_text(t("Esta IA no puede usar tu GPU: va con el procesador"));
                     }
                     None => {
                         ui.add_space(18.0);
@@ -294,7 +295,7 @@ impl App {
         ui.label(RichText::new(t("Las cifras son aproximadas, para una canción de unos 4 minutos, y solo se ocupa esa memoria mientras la IA trabaja. En negrita, la que cuenta ahora en tu equipo.")).size(12.0).color(dim));
     }
 
-    // ---- the graphics card
+    // ---- the GPU or the processor
 
     fn card_page(&mut self, ui: &mut egui::Ui) {
         let (g, dim) = (tools::gpu(), self.th.dim);
@@ -314,10 +315,10 @@ impl App {
             });
             if (self.has_demucs || self.has_whisper || self.has_crepe) && tools::torch_needs_card() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.colored_label(crate::theme::warn(), t("El PyTorch instalado no es el de tu tarjeta gráfica."));
+                    ui.colored_label(crate::theme::warn(), t("El PyTorch instalado no es el de tu GPU."));
                     if ui
-                        .add_enabled(!self.installing("torch"), egui::Button::new(t("Preparar PyTorch para tu tarjeta")))
-                        .on_hover_text(t("Cambia el PyTorch de Demucs, Whisper y CREPE por el de tu tarjeta. Son varios GB."))
+                        .add_enabled(!self.installing("torch"), egui::Button::new(t("Preparar PyTorch para tu GPU")))
+                        .on_hover_text(t("Cambia el PyTorch de Demucs, Whisper y CREPE por el de tu GPU. Son varios GB."))
                         .clicked()
                     {
                         self.start_install_extra("torch");
@@ -332,9 +333,9 @@ impl App {
             let before = tools::ai_device();
             let mut d = before;
             let options = [
-                (tools::AiDevice::Auto, t("Automático"), t("La tarjeta gráfica si hay una compatible y tiene memoria libre; si no, el procesador")),
-                (tools::AiDevice::Gpu, t("Tarjeta gráfica"), t("Siempre la tarjeta gráfica (si se queda sin memoria, se repite con el procesador)")),
-                (tools::AiDevice::Cpu, t("Procesador"), t("Siempre el procesador: más lento, pero deja la tarjeta gráfica libre")),
+                (tools::AiDevice::Auto, t("Automático"), t("La GPU si hay una compatible y tiene memoria libre; si no, el procesador")),
+                (tools::AiDevice::Gpu, t("GPU"), t("Siempre la GPU (si se queda sin memoria, se repite con el procesador)")),
+                (tools::AiDevice::Cpu, t("Procesador (CPU)"), t("Siempre el procesador: más lento, pero deja la GPU libre")),
             ];
             for (v, name, what) in options {
                 ui.add_enabled_ui(v != tools::AiDevice::Gpu || g.usable(), |ui| {
@@ -352,13 +353,13 @@ impl App {
         });
         ui.add_space(10.0);
         ui.label(
-            RichText::new(t("Al instalar, se pone el PyTorch de tu tarjeta: NVIDIA en Linux y Windows, y AMD recientes (Radeon RX 6000 o más nuevas) en Linux. Intel, Mac y AMD en Windows usan el procesador. WhisperX solo usa tarjetas NVIDIA; RMVPE y el separador rápido de coros van siempre con el procesador. Vulkan y VA-API no sirven para estas IAs."))
+            RichText::new(t("Al instalar, se pone el PyTorch de tu GPU: NVIDIA en Linux y Windows, y AMD recientes (Radeon RX 6000 o más nuevas) en Linux. Intel, Mac y AMD en Windows usan el procesador. WhisperX solo usa GPU NVIDIA; RMVPE y el separador rápido de coros van siempre con el procesador. Vulkan y VA-API no sirven para estas IAs."))
                 .size(12.0)
                 .color(dim),
         );
     }
 
-    // ---- ffmpeg and yt-dlp
+    // ---- ffmpeg and yt-dlp (always in that order)
 
     /// Their versions and places, looked up in the background.
     fn look_up_deps(&mut self, ctx: &egui::Context) {
@@ -367,7 +368,7 @@ impl App {
             self.deps_asked = true;
             let (slot, ctx) = (self.deps.clone(), ctx.clone());
             std::thread::spawn(move || {
-                let found = [tools::dep_info("yt-dlp"), tools::dep_info("ffmpeg")];
+                let found = [tools::dep_info("ffmpeg"), tools::dep_info("yt-dlp")];
                 if let Ok(mut s) = slot.lock() {
                     *s = Some(found);
                 }
@@ -379,7 +380,7 @@ impl App {
             self.deps_latest_asked = true;
             let (slot, ctx) = (self.deps_latest.clone(), ctx.clone());
             std::thread::spawn(move || {
-                let found = [crate::net::latest_ytdlp(), crate::net::latest_ffmpeg()];
+                let found = [crate::net::latest_ffmpeg(), crate::net::latest_ytdlp()];
                 if let Ok(mut s) = slot.lock() {
                     *s = Some(found);
                 }
@@ -393,7 +394,7 @@ impl App {
         let dim = self.th.dim;
         let deps = self.deps.lock().ok().and_then(|d| d.clone());
         let latest = self.deps_latest.lock().ok().and_then(|d| d.clone());
-        for (i, (name, ok, what)) in [("yt-dlp", self.has_ytdlp, t("Descarga de YouTube y otras webs.")), ("ffmpeg", self.has_ffmpeg, t("Abre y convierte el audio y el vídeo."))].into_iter().enumerate() {
+        for (i, (name, ok, what)) in [("ffmpeg", self.has_ffmpeg, t("Abre y convierte el audio y el vídeo.")), ("yt-dlp", self.has_ytdlp, t("Descarga de YouTube y otras webs."))].into_iter().enumerate() {
             let info = deps.as_ref().and_then(|d| d[i].clone());
             kit::frame(&self.th).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -468,7 +469,7 @@ fn memory_cell(ui: &mut egui::Ui, need: f32, fit: Option<Fit>, counts: bool, dim
     let text = RichText::new(gb(need));
     let r = ui.label(if counts { text.strong() } else { text.color(dim) });
     let tip = match (fit, is_card) {
-        (Some(Fit::No), true) => t("No cabe en tu tarjeta gráfica: elige un modelo más pequeño o usa el procesador"),
+        (Some(Fit::No), true) => t("No cabe en tu GPU: elige un modelo más pequeño o usa el procesador"),
         (Some(Fit::No), false) => t("Tu ordenador no tiene tanta memoria: elige un modelo más pequeño"),
         (Some(Fit::Tight), _) => t("Cabe muy justo: cierra antes otros programas"),
         _ => return,

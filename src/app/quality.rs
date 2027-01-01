@@ -136,7 +136,7 @@ pub(crate) fn fix_file(p: &Path, kinds: &[Kind]) -> Result<(usize, Vec<Issue>), 
             std::fs::copy(p, &bak).map_err(|e| e.to_string())?;
         }
         let fmt = if v110 { FormatVersion::V110 } else { FormatVersion::Classic };
-        std::fs::write(p, s.to_txt(fmt)).map_err(|e| e.to_string())?;
+        files::write_song(p, s.to_txt(fmt)).map_err(|e| e.to_string())?;
     }
     let mut left = check::check(&s);
     if let Some(dir) = p.parent() {
@@ -180,6 +180,7 @@ impl App {
 
     pub(super) fn open_checks(&mut self) {
         self.checks.show = true;
+        win::raise(t("🔎 Comprobar la canción"));
         self.checks.pending_save = None;
     }
 
@@ -569,7 +570,7 @@ impl App {
         let root = self.library.clone();
         self.libcheck.scanning = true;
         self.libcheck.report.clear();
-        self.spawn_job(t("Revisando la biblioteca"), move |p| JobMsg::LibScan(scan_library_issues(&root, p)));
+        self.spawn_free_job(t("Revisando la biblioteca"), move |p| JobMsg::LibScan(scan_library_issues(&root, p)));
     }
 
     pub(super) fn lib_scan_done(&mut self, rows: Vec<LibRow>) {
@@ -694,7 +695,7 @@ impl App {
             });
         });
         if let Some(p) = open_song {
-            self.open_txt_path(p);
+            self.leave_song(safety::Leave::Open(p));
         }
     }
 

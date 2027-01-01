@@ -82,7 +82,8 @@ fn bare_id(s: &str) -> Option<String> {
 /// The video id in a YouTube link (watch?v=, youtu.be/, shorts/, embed/, live/, music.youtube).
 fn id_in_url(s: &str) -> Option<String> {
     let l = s.trim();
-    let lower = l.to_lowercase();
+    // (only A-Z: the places found are then the same in both)
+    let lower = l.to_ascii_lowercase();
     if !(lower.contains("youtube.com") || lower.contains("youtu.be")) {
         return None;
     }
@@ -361,11 +362,7 @@ fn fit_picture(pic: &Path, fit: &Fit) -> Result<(), String> {
     let mut c = std::process::Command::new(ff);
     c.arg("-y").arg("-loglevel").arg("error").arg("-i").arg(pic).args(["-vf", &fit.filter(), "-frames:v", "1", "-update", "1"]).arg(&tmp);
     c.stdin(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
+    crate::files::quiet(&mut c);
     let out = c.output().map_err(|e| e.to_string())?;
     if !out.status.success() || !tmp.is_file() {
         let _ = std::fs::remove_file(&tmp);

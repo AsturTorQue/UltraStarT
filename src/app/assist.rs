@@ -58,7 +58,7 @@ impl App {
             let src = voice.clone().unwrap_or(mix);
             let had_voice = voice.is_some();
             let path = {
-                let p = std::env::temp_dir().join(format!("ultrastar_creador_voz_completa_{}.wav", std::process::id()));
+                let p = crate::files::temp_file("voz_completa.wav");
                 // the model works best at 44.1 kHz stereo; our tracks are written as they are
                 match audio::write_wav(&p, &src.mono, src.sr) {
                     Ok(()) => p,

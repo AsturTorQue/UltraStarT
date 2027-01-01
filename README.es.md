@@ -226,7 +226,7 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 - Opciones avanzadas: modelo (Demucs normal, afinado, 6 pistas, MDX o RoFormer), separar también la
   **voz principal de los coros**, crear una **mezcla «sin batería», «sin voz»…**, formato **WAV
   (16, 24 o 32 bits), FLAC o MP3**, calidad, pasadas, solape, carpeta de salida y procesador
-  (automático, CPU o GPU; si la tarjeta gráfica se queda sin memoria, sigue solo con la CPU).
+  (automático, CPU o GPU; si la GPU se queda sin memoria, sigue solo con la CPU).
 - No toca el archivo original: crea una carpeta «<nombre> - Pistas» al lado.
 
 ### Gestor de canciones (Herramientas → Gestor de canciones)
@@ -258,8 +258,11 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 - **✖ Cerrar la canción** (o el ✖ junto a su nombre arriba): la quita del editor sin borrar sus
   archivos y pregunta antes si hay cambios sin guardar. Si vas al inicio, **pulsa el nombre de la
   canción** arriba para volver al editor.
+- **Tu trabajo no se pierde:** también pregunta al abrir otra canción, y si el programa se cierra de
+  golpe, la próxima vez te ofrece **recuperar los cambios**.
 - **Las herramientas se abren en ventanas aparte**, con sus secciones en una columna, que puedes sacar de la principal y hacer tan
-  grandes como quieras (se puede desactivar en Preferencias). En ventanas pequeñas las barras pasan
+  grandes como quieras (se puede desactivar en Preferencias). Si una ya estaba abierta y tapada, al
+  volver a elegirla en el menú **pasa al frente**. En ventanas pequeñas las barras pasan
   a varias filas en lugar de cortarse, y el Modo Juego se desplaza.
 - **👤 Exportar o importar el perfil** (`.ustperfil`): tus ajustes, estadísticas del Modo Juego,
   progreso de la voz, palabras del corrector, estrofas y proyectos recientes en un solo archivo, para hacer una copia o
@@ -318,14 +321,14 @@ solo las que quieras (en cada paso solo se pueden elegir las instaladas):
 
 Se descargan en segundo plano y de una en una: puedes poner varias en cola y seguir trabajando, y
 también dejar descargados de antemano los modelos de las IAs. Junto a cada modelo se ve cuánta
-memoria necesita aproximadamente (VRAM con la tarjeta gráfica, RAM con el procesador) y si cabe en tu
+memoria necesita aproximadamente (VRAM con la GPU, RAM con el procesador) y si cabe en tu
 equipo: de 1 GB los más pequeños a unos 10 GB Whisper large-v3.
 
 No hace falta tener Python: si no lo encuentra, la app descarga **uv**, que trae su propio Python.
 
-**Tarjeta gráfica:** la app detecta la tuya (NVIDIA, AMD, Intel o Apple) e instala el PyTorch que le
+**GPU:** la app detecta la tuya (NVIDIA, AMD, Intel o Apple) e instala el PyTorch que le
 va: CUDA para NVIDIA (Linux y Windows) y ROCm para AMD (Linux). Con ellas las IAs van mucho más
-rápido. En la ventana de herramientas puedes elegir si las IAs usan la **tarjeta gráfica** o el
+rápido. En la ventana de herramientas puedes elegir si las IAs usan la **GPU** o el
 **procesador** (o dejarlo en automático).
 
 Sin ffmpeg el editor y el Modo Juego funcionan con audio MP3, AAC (M4A), OGG, WAV y FLAC; para el

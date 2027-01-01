@@ -15,6 +15,7 @@ mod theme;
 mod project;
 mod manual;
 mod desktop;
+mod files;
 mod midi;
 mod mic;
 mod check;
@@ -94,6 +95,7 @@ fn main() -> eframe::Result<()> {
             startup_failed(&format!("{first_error}\n{e}"));
         }
     }
+    files::clean_temp();
     result
 }
 
@@ -123,7 +125,7 @@ fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
             .filter(|a| surface.map(|s| a.is_surface_supported(s)).unwrap_or(true))
             .min_by_key(|a| rank(a))
             .cloned()
-            .ok_or_else(|| format!("ninguna tarjeta gráfica sirve ({} encontradas)", adapters.len()))
+            .ok_or_else(|| format!("ninguna GPU sirve ({} encontradas)", adapters.len()))
     };
     let setup = WgpuSetupCreateNew { native_adapter_selector: Some(std::sync::Arc::new(selector)), ..Default::default() };
     WgpuConfiguration { wgpu_setup: WgpuSetup::CreateNew(setup), ..Default::default() }
@@ -141,7 +143,7 @@ fn startup_failed(error: &str) {
     let config = config::Config::load();
     i18n::set_lang(config.get("idioma").and_then(i18n::lang_from_code).unwrap_or_else(i18n::system_lang));
     let text = i18n::tf(
-        "No se pudo abrir la ventana: el equipo no tiene una tarjeta gráfica que se pueda usar (pasa en algunas máquinas virtuales). En QEMU / VirtualBox, activa la aceleración 3D o usa el controlador VirGL / VMware SVGA, o instala los controladores de vídeo.\n\nDetalle guardado en:\n{}\n\n{}",
+        "No se pudo abrir la ventana: el equipo no tiene una GPU que se pueda usar (pasa en algunas máquinas virtuales). En QEMU / VirtualBox, activa la aceleración 3D o usa el controlador VirGL / VMware SVGA, o instala los controladores de vídeo.\n\nDetalle guardado en:\n{}\n\n{}",
         &[log.display().to_string(), error.to_string()],
     );
     rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title(desktop::APP_NAME).set_description(text).set_buttons(rfd::MessageButtons::Ok).show();

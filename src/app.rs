@@ -6,6 +6,7 @@ use crate::tools::{self, Word};
 use crate::i18n::{t, tf};
 use crate::theme::{Theme, ThemeId};
 use crate::config::Config;
+use crate::files;
 use egui::{Color32, Key, Pos2, Vec2};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -67,6 +68,8 @@ mod toolswin;
 mod kit;
 mod blockclone;
 mod lyricsdraft;
+#[cfg(test)]
+mod apptests;
 #[cfg(test)]
 mod stress;
 mod vinfo;
@@ -210,7 +213,12 @@ struct Job {
     progress: Arc<Progress>,
     label: &'static str,
     started: Instant,
+    /// the song it works on (see `App::song_id`); None: a task that has nothing to do with it
+    song: Option<u64>,
 }
+
+/// The task that loads a song's audio.
+const LOADING: &str = "Cargando audio";
 
 #[derive(Clone, Copy, PartialEq)]
 struct View {
@@ -508,6 +516,10 @@ pub struct App {
     roll_h: f32,
     drag: Option<Drag>,
     job: Option<Job>,
+    /// changes each time another song takes the place of the one in the editor
+    song_id: u64,
+    /// the audio of the song just opened, to load when the task running ends
+    audio_waiting: Option<PathBuf>,
     status: String,
     txt_path: Option<PathBuf>,
     cover_src: Option<PathBuf>,
@@ -812,6 +824,8 @@ impl App {
             roll_h: 400.0,
             drag: None,
             job: None,
+            song_id: 0,
+            audio_waiting: None,
             status: t("Listo").into(),
             txt_path: None,
             cover_src: None,
@@ -875,11 +889,23 @@ impl App {
         self.job.is_some() || self.installs.alone()
     }
 
-    fn spawn_job_logged(&self, label: &str) {
-        crate::debug::log(format!("tarea: {label}"));
+    /// A task on the song in the editor: if another one is opened meanwhile, its result is dropped.
+    fn spawn_job<F>(&mut self, label: &'static str, f: F)
+    where
+        F: FnOnce(&Progress) -> JobMsg + Send + 'static,
+    {
+        self.run_job(label, Some(self.song_id), f);
     }
 
-    fn spawn_job<F>(&mut self, label: &'static str, f: F)
+    /// A task that has nothing to do with the song in the editor.
+    fn spawn_free_job<F>(&mut self, label: &'static str, f: F)
+    where
+        F: FnOnce(&Progress) -> JobMsg + Send + 'static,
+    {
+        self.run_job(label, None, f);
+    }
+
+    fn run_job<F>(&mut self, label: &'static str, song: Option<u64>, f: F)
     where
         F: FnOnce(&Progress) -> JobMsg + Send + 'static,
     {
@@ -890,30 +916,43 @@ impl App {
             let msg = f(&p2);
             let _ = tx.send(msg);
         });
-        self.spawn_job_logged(label);
-        self.job = Some(Job { rx, progress, label, started: Instant::now() });
-        self.status = format!("{label}…");
+        crate::debug::log(format!("tarea: {label}"));
+        self.job = Some(Job { rx, progress, label, started: Instant::now(), song });
+        self.status = format!("{}…", t(label));
     }
 
     fn poll_job(&mut self) {
-        let msg = match &self.job {
-            Some(j) => match j.rx.try_recv() {
-                Ok(m) => {
-                    crate::debug::log(format!("tarea terminada: {} ({:.1} s)", j.label, j.started.elapsed().as_secs_f32()));
-                    m
-                }
-                Err(std::sync::mpsc::TryRecvError::Empty) => return,
-                Err(_) => {
-                    crate::debug::log(format!("tarea interrumpida: {} (mira «Último fallo» en el informe)", j.label));
-                    self.job = None;
-                    self.status = t("La tarea se interrumpió").into();
-                    return;
-                }
-            },
-            None => return,
+        let Some(j) = &self.job else { return };
+        let msg = match j.rx.try_recv() {
+            Ok(m) => {
+                crate::debug::log(format!("tarea terminada: {} ({:.1} s)", j.label, j.started.elapsed().as_secs_f32()));
+                Some(m)
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(_) => {
+                crate::debug::log(format!("tarea interrumpida: {} (mira «Último fallo» en el informe)", j.label));
+                None
+            }
         };
+        let old = j.song.is_some_and(|s| s != self.song_id);
         self.job = None;
-        self.job_done(msg);
+        match msg {
+            Some(_) if old => {}
+            Some(m) => self.job_done(m),
+            None => {
+                // it broke halfway: nothing that was waiting for it goes on
+                (self.pending_auto, self.skip_analyze_once) = (false, false);
+                self.analysis_grid = None;
+                self.auto_failed();
+                self.status = t("La tarea se interrumpió").into();
+            }
+        }
+        // a song opened meanwhile was waiting to load its audio
+        if self.job.is_none() {
+            if let Some(a) = self.audio_waiting.take() {
+                self.load_song_audio(a);
+            }
+        }
     }
 
     /// What a finished task (or a download) leaves ready.
@@ -1018,7 +1057,7 @@ impl App {
                             self.pitch_engine = "rmvpe".into();
                             self.status = t("RMVPE instalado: el análisis detectará el tono con IA").into();
                         } else if what == "torch" {
-                            self.status = t("Demucs, Whisper y CREPE ya pueden usar tu tarjeta gráfica (mira el registro para ver si la encuentran)").into();
+                            self.status = t("Demucs, Whisper y CREPE ya pueden usar tu GPU (mira el registro para ver si la encuentran)").into();
                         } else {
                             self.use_whisperx = true;
                             self.status = t("WhisperX instalado: la letra se reconocerá con WhisperX").into();
@@ -1050,7 +1089,7 @@ impl App {
                 match r {
                     Ok(()) => self.status = t("yt-dlp instalado: ya puedes crear proyectos desde YouTube").into(),
                     Err(e) => {
-                        self.status = format!("Error: {e}");
+                        self.status = tf("Error: {}", &[e]);
                         self.show_log = true;
                     }
                 }
@@ -1062,7 +1101,7 @@ impl App {
                 match r {
                     Ok(()) => self.status = t("ffmpeg instalado: ya se pueden convertir el vídeo y el audio a cualquier formato").into(),
                     Err(e) => {
-                        self.status = format!("Error: {e}");
+                        self.status = tf("Error: {}", &[e]);
                         self.show_log = true;
                     }
                 }
@@ -1073,7 +1112,7 @@ impl App {
                 self.song.year = info.year;
             }
             JobMsg::YtDone(Err(e)) | JobMsg::NewProject(Err(e)) => {
-                self.status = format!("Error: {e}");
+                self.status = tf("Error: {}", &[e]);
                 self.show_log = true;
             }
             JobMsg::NewProject(Ok((dir, audio, video, artist, title))) => {
@@ -1160,10 +1199,7 @@ impl App {
 
     fn load_demo(&mut self) {
         let demo = audio::make_demo();
-        self.reviewed.clear();
-        self.final_check = Default::default();
-        self.song = Song::default();
-        self.reset_history();
+        self.reset_song();
         self.song.title = "Asturias, patria querida".into();
         self.song.artist = t("Tradicional").into();
         self.song.audio_file = "ejemplo.wav".into();
@@ -1171,14 +1207,12 @@ impl App {
         self.song.language = "Spanish".into();
         self.lyrics = demo.lyrics;
         self.audio = Some(Arc::new(demo.audio));
-        self.vocal = None;
-        self.txt_path = None;
         self.start_analysis();
     }
 
     fn start_load_audio(&mut self, path: PathBuf) {
         self.screen = Screen::Editor;
-        self.spawn_job("Cargando audio", move |p| {
+        self.spawn_job(LOADING, move |p| {
             p.set(0.3);
             JobMsg::Audio(audio::load_audio(&path))
         });
@@ -1191,7 +1225,7 @@ impl App {
         };
         if self.sep_ai {
             let Some(path) = a.path.clone().or_else(|| {
-                let p = std::env::temp_dir().join("ultrastar_creador_mezcla.wav");
+                let p = files::temp_file("mezcla.wav");
                 audio::write_wav(&p, &a.mono, a.sr).ok().map(|_| p)
             }) else {
                 return;
@@ -1252,15 +1286,9 @@ impl App {
     }
 
     fn setup_new_project(&mut self, dir: PathBuf, artist: &str, title: &str, audio_path: PathBuf, video: Option<PathBuf>, cover: Option<PathBuf>) {
-        self.flush_draft();
-        self.lyrics_player = 0;
-        self.draft_written = None;
-        self.player.stop();
-        self.song = Song::default();
-        self.reset_history();
+        self.reset_song();
         self.song.artist = artist.to_string();
         self.song.title = title.to_string();
-        self.song.creator = String::new();
         self.song.audio_file = Self::file_name_of(&audio_path);
         if let Some(v) = &video {
             self.song.video = Self::file_name_of(v);
@@ -1270,13 +1298,6 @@ impl App {
         }
         self.video_src = video;
         self.cover_src = cover;
-        self.background_src = None;
-        self.lyrics.clear();
-        self.whisper_words.clear();
-        self.vocal = None;
-        self.instrumental = None;
-        self.analysis = None;
-        self.selected.clear();
         self.project_dir = Some(dir.clone());
         let txt = dir.join(format!("{}.txt", self.default_name()));
         let _ = std::fs::write(&txt, self.song.to_txt(self.format));
@@ -1285,27 +1306,27 @@ impl App {
         self.library_list = None;
         self.screen = Screen::Editor;
         self.step = 0;
-        self.pending_auto = self.auto_on_create;
         self.start_load_audio(audio_path);
+        self.pending_auto = self.auto_on_create;
         self.status = tf("Proyecto creado en {}", &[dir.display().to_string()]);
     }
 
     fn new_project_from_file(&mut self) {
         let Some(src) = rfd::FileDialog::new()
             .set_title(t("Elige el audio o vídeo de la canción"))
-            .add_filter("Audio / vídeo", &["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "mov", "avi"])
+            .add_filter(t("Audio y vídeo"), &["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "mov", "avi"])
             .pick_file()
         else {
             return;
         };
-        self.new_project_from_path(src);
+        self.leave_song(safety::Leave::NewFrom(src));
     }
 
     fn new_project_from_path(&mut self, src: PathBuf) {
         let library = self.library.clone();
         let log = self.tool_log.clone();
         let opts = self.media;
-        self.spawn_job(t("Creando el proyecto"), move |p| {
+        self.spawn_free_job(t("Creando el proyecto"), move |p| {
             let r = (|| -> Result<(PathBuf, PathBuf, Option<PathBuf>, String, String), String> {
                 let stem = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                 let (artist, title) = match stem.split_once(" - ") {
@@ -1346,7 +1367,7 @@ impl App {
         let opts = self.media;
         let library = self.library.clone();
         let log = self.tool_log.clone();
-        self.spawn_job(t("Descargando de YouTube"), move |p| {
+        self.spawn_free_job(t("Descargando de YouTube"), move |p| {
             let r = (|| {
                 p.set(0.01);
                 let info = tools::yt_info(&url)?;
@@ -1377,7 +1398,7 @@ impl App {
         let path = match &a.path {
             Some(p) => p.clone(),
             None => {
-                let p = std::env::temp_dir().join("ultrastar_creador_voz.wav");
+                let p = files::temp_file("voz.wav");
                 if audio::write_wav(&p, &a.mono, a.sr).is_err() {
                     return;
                 }
@@ -1457,7 +1478,9 @@ impl App {
         self.config.set("yt_cookies_archivo", self.yt_auth.cookies_file.as_str());
         self.config.set("yt_po_token", self.yt_auth.po_token.as_str());
         self.config.set("microfono", self.singers.first().map(|s| s.device.as_str()).unwrap_or(""));
-        self.config.set("jugadores", singers::singers_to_config(&self.singers));
+        // (in a party by turns only some of them are singing now: all are kept)
+        let players = self.game.party.roster.clone().unwrap_or_else(|| singers::singers_to_config(&self.singers));
+        self.config.set("jugadores", players);
         self.config.set("jugadores_guardados", singers::singers_to_config(&self.spare_singers));
         self.config.set("dificultad_juego", self.game.difficulty.index());
         self.config.set("aspecto_canto", self.look.to_config());
@@ -1569,14 +1592,14 @@ impl App {
 
     // ------------------------------------------------------------ undo
 
-    /// Called just before an action changes the song: whatever changed before becomes its own
-    /// undo step, so the action that follows can be undone separately (see history.rs).
     /// There are changes not saved yet: something was changed and the song or its lyrics are not
     /// what was last opened or saved (moving a note and putting it back is not a change).
     pub(super) fn unsaved(&self) -> bool {
         self.dirty && self.saved_as.as_ref().is_none_or(|(s, l)| *s != self.song || l.trim_end() != self.lyrics.trim_end())
     }
 
+    /// Called just before an action changes the song: whatever changed before becomes its own
+    /// undo step, so the action that follows can be undone separately (see history.rs).
     fn push_undo(&mut self) {
         self.history_commit();
         self.dirty = true;
@@ -1780,9 +1803,9 @@ impl App {
             return;
         }
         if let Some(p) = rfd::FileDialog::new()
-            .set_title("Abrir audio o vídeo")
-            .add_filter("Audio / vídeo", &["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "aiff", "aif"])
-            .add_filter("Todos", &["*"])
+            .set_title(t("Abrir audio o vídeo"))
+            .add_filter(t("Audio y vídeo"), &["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "mov", "avi", "aiff", "aif"])
+            .add_filter(t("Todos los archivos"), &["*"])
             .pick_file()
         {
             self.start_load_audio(p);
@@ -1790,14 +1813,13 @@ impl App {
     }
 
     fn open_txt_dialog(&mut self) {
-        if let Some(p) = rfd::FileDialog::new().set_title("Abrir canción UltraStar").add_filter("UltraStar", &["txt"]).pick_file() {
-            self.open_txt_path(p);
+        if let Some(p) = rfd::FileDialog::new().set_title(t("Abrir canción UltraStar")).add_filter("UltraStar", &["txt"]).pick_file() {
+            self.leave_song(safety::Leave::Open(p));
         }
     }
 
+    /// Open a song in place of the one in the editor, without asking (see `leave_song`).
     fn open_txt_path(&mut self, p: PathBuf) {
-        // the box of the song that was open is kept first
-        self.flush_draft();
         let bytes = match std::fs::read(&p) {
             Ok(b) => b,
             Err(e) => {
@@ -1806,81 +1828,34 @@ impl App {
             }
         };
         let (text, enc) = crate::textenc::decode(&bytes);
-        match Song::from_txt(&text) {
-            Ok(s) => {
-                self.song = s;
-                self.reset_history();
-                self.bpm_edit = self.song.bpm;
-                self.active_player = 0;
-                self.lyrics = song::with_stanza_breaks(&song::lyrics_from_notes(&self.song, 0), &fixes::load_stanzas(&p, 0));
-                self.lyrics_synced = None;
-                self.lyrics_player = 0;
-                self.draft_written = None;
-                self.txt_path = Some(p.clone());
-                self.project_dir = p.parent().map(std::path::Path::to_path_buf);
-                // the words Whisper heard, if they were kept with the song
-                self.whisper_words = fixes::load_words(&p);
-                self.words_before_fit = None;
-                self.reviewed = fixes::load_reviewed(&p);
-                self.final_check = Default::default();
-                if !self.in_game() {
-                    self.add_recent(p.clone());
-                }
-                self.screen = Screen::Editor;
-                self.step = 1;
-                self.analysis = None;
-                self.selected.clear();
-                self.fit_pending = true;
-                self.dirty = false;
-                self.saved_as = Some((self.song.clone(), self.lyrics.clone()));
-                self.player.stop();
-                self.status = tf("Canción abierta: {} notas", &[(self.song.notes.len()).to_string()]);
-                match enc {
-                    crate::textenc::Encoding::Cp1252 | crate::textenc::Encoding::Utf16 => {
-                        self.status = tf("Canción abierta: {} notas · estaba en {}, se guardará en UTF-8", &[self.song.notes.len().to_string(), enc.name().to_string()]);
-                    }
-                    crate::textenc::Encoding::Repaired => {
-                        self.status = tf("Canción abierta: {} notas · se han arreglado acentos estropeados (Ã³ → ó)", &[self.song.notes.len().to_string()]);
-                    }
-                    crate::textenc::Encoding::Utf8 => {}
-                }
-                let dir = p.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
-                let ap = dir.join(&self.song.audio_file);
-                self.audio = None;
-                self.vocal = None;
-                if !self.song.audio_file.is_empty() && ap.exists() && !self.busy() {
-                    self.skip_analyze_once = true;
-                    self.start_load_audio(ap);
-                }
-                let fields = [self.song.cover.clone(), self.song.background.clone(), self.song.video.clone()];
-                let found: Vec<Option<PathBuf>> = fields
-                    .iter()
-                    .map(|f| {
-                        let fp = dir.join(f);
-                        if !f.is_empty() && fp.exists() {
-                            Some(fp)
-                        } else {
-                            None
-                        }
-                    })
-                    .collect();
-                self.cover_src = found[0].clone();
-                self.background_src = found[1].clone();
-                self.video_src = found[2].clone();
-                self.offer_yt_download(&p);
-                // the lyrics being written in the box last time come back
-                if self.load_draft_into_box() {
-                    self.status = format!("{} · {}", self.status, t("la caja trae la letra que estabas escribiendo (las líneas que aún no casan con sus notas)"));
-                }
+        let song = match Song::from_txt(&text) {
+            Ok(s) => s,
+            Err(e) => {
+                self.status = tf("Error: {}", &[e]);
+                return;
             }
-            Err(e) => self.status = tf("Error: {}", std::slice::from_ref(&(e))),
+        };
+        let in_game = self.in_game();
+        self.put_song(song, Some(p.clone()), None);
+        self.saved_as = Some((self.song.clone(), self.lyrics.clone()));
+        if !in_game {
+            self.add_recent(p.clone());
+        }
+        let notes = self.song.notes.len().to_string();
+        self.status = match enc {
+            crate::textenc::Encoding::Utf8 => tf("Canción abierta: {} notas", &[notes]),
+            crate::textenc::Encoding::Repaired => tf("Canción abierta: {} notas · se han arreglado acentos estropeados (Ã³ → ó)", &[notes]),
+            _ => tf("Canción abierta: {} notas · estaba en {}, se guardará en UTF-8", &[notes, enc.name().to_string()]),
+        };
+        self.offer_yt_download(&p);
+        // the lyrics being written in the box last time come back
+        if self.load_draft_into_box() {
+            self.status = format!("{} · {}", self.status, t("la caja trae la letra que estabas escribiendo (las líneas que aún no casan con sus notas)"));
         }
     }
 
     fn default_name(&self) -> String {
-        let a = if self.song.artist.trim().is_empty() { "Artista" } else { self.song.artist.trim() };
-        let t = if self.song.title.trim().is_empty() { "Canción" } else { self.song.title.trim() };
-        format!("{a} - {t}").replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_")
+        crate::project::base_name(&self.song.artist, &self.song.title)
     }
 
     fn save_txt(&mut self, save_as: bool) {
@@ -1897,7 +1872,7 @@ impl App {
         self.write_project_tracks();
         let path = if save_as || self.txt_path.is_none() {
             match rfd::FileDialog::new()
-                .set_title("Guardar canción UltraStar")
+                .set_title(t("Guardar canción UltraStar"))
                 .set_file_name(format!("{}.txt", self.default_name()))
                 .add_filter("UltraStar", &["txt"])
                 .save_file()
@@ -1908,7 +1883,7 @@ impl App {
         } else {
             self.txt_path.clone().unwrap()
         };
-        match std::fs::write(&path, self.song.to_txt(self.format)) {
+        match files::write_song(&path, self.song.to_txt(self.format)) {
             Ok(_) => {
                 self.clear_recovery();
                 self.status = tf("Guardado: {}", &[(path.display()).to_string()]);
@@ -1938,10 +1913,10 @@ impl App {
 
     fn pick_media(&mut self, which: u8) {
         let (title, exts): (&str, &[&str]) = match which {
-            0 | 1 => ("Elegir imagen", &["jpg", "jpeg", "png", "webp"]),
-            _ => ("Elegir vídeo", &["mp4", "avi", "mkv", "webm", "mov", "mpg"]),
+            0 | 1 => (t("Elegir imagen"), &["jpg", "jpeg", "png", "webp"]),
+            _ => (t("Elegir vídeo"), &["mp4", "avi", "mkv", "webm", "mov", "mpg"]),
         };
-        if let Some(p) = rfd::FileDialog::new().set_title(title).add_filter("Archivos", exts).pick_file() {
+        if let Some(p) = rfd::FileDialog::new().set_title(title).add_filter(title, exts).pick_file() {
             let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             match which {
                 0 => {
@@ -2032,6 +2007,12 @@ impl App {
             if n.start >= beat {
                 n.start += d;
                 moved += 1;
+            }
+        }
+        // the medley part keeps pointing at the same notes
+        for m in [&mut self.song.medley_start, &mut self.song.medley_end].into_iter().flatten() {
+            if *m >= beat {
+                *m += d;
             }
         }
         self.resort_keep_selection();
@@ -2271,13 +2252,18 @@ impl App {
                 }
             }
         }
+        // only notes of one singer can be one
+        if let Some(&first) = sel.first() {
+            let p = self.song.notes[first].player;
+            sel.retain(|&i| self.song.notes[i].player == p);
+        }
         if sel.len() < 2 {
             return;
         }
         self.push_undo();
         let first = sel[0];
         let last = *sel.last().unwrap();
-        let end = self.song.notes[last].end();
+        let end = sel.iter().map(|&i| self.song.notes[i].end()).max().unwrap_or(0);
         let text: String = sel.iter().map(|&i| self.song.notes[i].text.clone()).filter(|t| t.trim() != "~").collect();
         let brk = self.song.notes[last].line_break_after;
         {
@@ -2338,16 +2324,19 @@ impl App {
     }
 
     fn normalize_start(&mut self) {
-        if let Some(min) = self.song.notes.iter().map(|n| n.start).min() {
-            if min != 0 {
-                self.push_undo();
-                self.song.gap += min as f64 * self.song.beat_secs() * 1000.0;
-                for n in self.song.notes.iter_mut() {
-                    n.start -= min;
-                }
-                self.status = "La primera nota ahora empieza en el pulso 0 (GAP ajustado)".into();
-            }
+        let min = self.song.notes.iter().map(|n| n.start).min().unwrap_or(0);
+        if min == 0 {
+            return;
         }
+        self.push_undo();
+        self.song.gap += min as f64 * self.song.beat_secs() * 1000.0;
+        for n in self.song.notes.iter_mut() {
+            n.start -= min;
+        }
+        for m in [&mut self.song.medley_start, &mut self.song.medley_end].into_iter().flatten() {
+            *m -= min;
+        }
+        self.status = t("La primera nota ahora empieza en el pulso 0 (GAP ajustado)").into();
     }
 
     // ------------------------------------------------------------ keyboard
@@ -2377,31 +2366,48 @@ impl App {
             return;
         }
         let (cmd, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
-        // Ctrl+C / Ctrl+X / Ctrl+V (Ctrl+Mayús+V: only the melody) arrive as their own events
-        if self.screen == Screen::Editor {
-            for e in &events {
-                match e {
-                    egui::Event::Copy => self.copy_notes(ctx, false),
-                    egui::Event::Cut => self.copy_notes(ctx, true),
-                    egui::Event::Paste(text) => {
-                        if shift {
-                            self.paste_melody(Some(text));
-                        } else {
-                            self.paste_notes(Some(text));
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
         let pressed = |k: Key| ctx.input(|i| i.key_pressed(k));
-        if pressed(Key::Space) {
+        let editing = self.screen == Screen::Editor;
+        // these work anywhere (Space only to stop what sounds: there is no player to see)
+        if pressed(Key::Space) && (editing || self.player.playing) {
             self.toggle_play();
         }
-        if cmd {
-            if pressed(Key::Comma) {
-                self.show_prefs = !self.show_prefs;
+        if pressed(Key::F1) {
+            self.open_manual();
+        }
+        if cmd && pressed(Key::Comma) {
+            self.open_prefs();
+        }
+        if cmd && self.screen != Screen::Game {
+            if pressed(Key::S) {
+                self.save_txt(false);
             }
+            if pressed(Key::O) {
+                self.open_audio_dialog();
+            }
+        }
+        // the rest change or move around the song, which has to be in sight; and not while some of
+        // its notes are being dragged (the ones taken would be others)
+        let dragging = self.drag.is_some() && ctx.input(|i| i.pointer.any_down());
+        if !editing || dragging {
+            return;
+        }
+        // Ctrl+C / Ctrl+X / Ctrl+V (Ctrl+Mayús+V: only the melody) arrive as their own events
+        for e in &events {
+            match e {
+                egui::Event::Copy => self.copy_notes(ctx, false),
+                egui::Event::Cut => self.copy_notes(ctx, true),
+                egui::Event::Paste(text) => {
+                    if shift {
+                        self.paste_melody(Some(text));
+                    } else {
+                        self.paste_notes(Some(text));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if cmd {
             if pressed(Key::Z) {
                 if shift {
                     self.do_redo();
@@ -2412,21 +2418,16 @@ impl App {
             if pressed(Key::Y) {
                 self.do_redo();
             }
-            if pressed(Key::F) && self.screen == Screen::Editor {
+            if pressed(Key::F) {
                 self.find.show = true;
-            }
-            if pressed(Key::S) {
-                self.save_txt(false);
-            }
-            if pressed(Key::O) {
-                self.open_audio_dialog();
+                win::raise("find_window");
             }
             if pressed(Key::A) {
-                self.selected = (0..self.song.notes.len()).filter(|&i| self.song.notes[i].player == self.active_player).collect();
+                self.selected = self.player_note_indices().into_iter().collect();
             }
             // Ctrl + ← / →: this note and all the ones after it (a pause shorter / longer)
             for (k, d) in [(Key::ArrowLeft, -1), (Key::ArrowRight, 1)] {
-                if pressed(k) && self.screen == Screen::Editor && !self.preview {
+                if pressed(k) {
                     let from = self.ripple_point();
                     self.ripple_from(from, if shift { d * 4 } else { d });
                 }
@@ -2528,30 +2529,25 @@ impl App {
                 self.audition_selected(Listen::Alternate);
             }
             // quick review: next / previous suspicious spot, fix it, it's fine
-            if self.screen == Screen::Editor {
-                if pressed(Key::J) {
-                    self.tour_go(if shift { -1 } else { 1 });
-                }
-                if pressed(Key::H) {
-                    self.tour_fix();
-                }
-                if pressed(Key::U) {
-                    self.tour_ok();
-                }
+            if pressed(Key::J) {
+                self.tour_go(if shift { -1 } else { 1 });
+            }
+            if pressed(Key::H) {
+                self.tour_fix();
+            }
+            if pressed(Key::U) {
+                self.tour_ok();
             }
         }
         // Ctrl + / Ctrl − change the size of the whole interface instead
-        if !cmd && (pressed(Key::Plus) || pressed(Key::Equals)) {
+        if pressed(Key::Plus) || pressed(Key::Equals) {
             self.view.px_per_beat = (self.view.px_per_beat * 1.25).min(120.0);
         }
-        if !cmd && pressed(Key::Minus) {
+        if pressed(Key::Minus) {
             self.view.px_per_beat = (self.view.px_per_beat / 1.25).max(editor::MIN_PX_PER_BEAT);
         }
         if pressed(Key::Home) {
             self.go_to_start();
-        }
-        if pressed(Key::F1) {
-            self.show_manual = !self.show_manual;
         }
     }
 
@@ -2747,15 +2743,33 @@ impl eframe::App for App {
             self.spell_tick();
         }
         self.close_guard(ctx);
-        self.close_song_modal(ctx);
+        self.leave_song_modal(ctx);
         self.history_tick(ctx);
         self.autosave_tick();
         self.loop_tick();
+        win::tidy(ctx);
         self.screenshot_step(ctx);
     }
 }
 
 impl App {
+    // the person asks for one of these windows: if it was already open, it comes to the front
+
+    fn open_prefs(&mut self) {
+        self.show_prefs = true;
+        win::raise(t("⚙ Preferencias"));
+    }
+
+    fn open_manual(&mut self) {
+        self.show_manual = true;
+        win::raise(t("📖 Manual de uso"));
+    }
+
+    fn open_log(&mut self) {
+        self.show_log = true;
+        win::raise(t("Registro de tareas"));
+    }
+
     fn screenshot_step(&mut self, ctx: &egui::Context) {
         let Some(path) = self.screenshot.clone() else { return };
         if self.job.is_none() || self.frames > 0 {

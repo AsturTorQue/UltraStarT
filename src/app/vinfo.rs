@@ -132,7 +132,7 @@ fn mp4(f: &mut std::fs::File, len: u64) -> Option<VideoInfo> {
             mp4_boxes(&b, &mut v, false);
             return Some(v);
         }
-        pos += size;
+        pos = pos.checked_add(size)?;
     }
     None
 }
@@ -150,7 +150,7 @@ fn mp4_boxes(b: &[u8], v: &mut VideoInfo, video_track: bool) {
         } else if size == 0 {
             size = b.len() - i;
         }
-        if size < hl || i + size > b.len() {
+        if size < hl || size > b.len() - i {
             return;
         }
         let body = &b[i + hl..i + size];

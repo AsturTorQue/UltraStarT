@@ -3,14 +3,28 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+#[cfg(not(test))]
 fn env_path(k: &str) -> Option<PathBuf> {
     std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
+/// The tests have folders of their own: they never touch the person's settings or data.
+#[cfg(test)]
+fn test_dir(name: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("ust-home-{}", std::process::id())).join(name)
+}
+
+#[cfg(not(test))]
 fn home() -> PathBuf {
     env_path("HOME").or_else(|| env_path("USERPROFILE")).unwrap_or_else(std::env::temp_dir)
 }
 
+#[cfg(test)]
+pub fn config_dir() -> PathBuf {
+    test_dir("config")
+}
+
+#[cfg(not(test))]
 pub fn config_dir() -> PathBuf {
     let base = if cfg!(windows) {
         env_path("APPDATA").unwrap_or_else(home)
@@ -22,6 +36,12 @@ pub fn config_dir() -> PathBuf {
     base.join("ultrastar-creador")
 }
 
+#[cfg(test)]
+pub fn data_dir() -> PathBuf {
+    test_dir("data")
+}
+
+#[cfg(not(test))]
 pub fn data_dir() -> PathBuf {
     let base = if cfg!(windows) {
         env_path("LOCALAPPDATA").unwrap_or_else(home)
@@ -76,11 +96,9 @@ impl Config {
 
     /// Write the settings even while writes are locked (going back to the defaults).
     pub fn save_anyway(&self) {
-        let dir = config_dir();
-        let _ = std::fs::create_dir_all(&dir);
         let mut keys: Vec<&String> = self.values.keys().collect();
         keys.sort();
-        let s: String = keys.iter().map(|k| format!("{}={}\n", k, self.values[*k])).collect();
-        let _ = std::fs::write(dir.join("ajustes.txt"), s);
+        let s: String = keys.iter().map(|k| format!("{}={}\n", k, self.values[*k].replace(['\n', '\r'], " "))).collect();
+        let _ = crate::files::write_whole(&config_dir().join("ajustes.txt"), s);
     }
 }

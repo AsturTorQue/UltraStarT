@@ -4,8 +4,48 @@
 
 use eframe::egui;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 static APART: AtomicBool = AtomicBool::new(true);
+
+/// The windows the person has just asked for, and for how many frames they have been waiting.
+static ASKED: Mutex<Vec<(egui::Id, u8)>> = Mutex::new(Vec::new());
+
+/// The person asked for a window (by its id or, if it has none, its title). If it was already
+/// open, behind the others or minimised, it comes to the front instead of seeming to do nothing.
+pub(crate) fn raise(key: &str) {
+    if let Ok(mut a) = ASKED.lock() {
+        let id = egui::Id::new(key);
+        a.retain(|x| x.0 != id);
+        a.push((id, 0));
+    }
+}
+
+fn take_asked(id: egui::Id) -> bool {
+    ASKED.lock().is_ok_and(|mut a| {
+        let n = a.len();
+        a.retain(|x| x.0 != id);
+        a.len() < n
+    })
+}
+
+/// At the end of each frame: what was asked for after its window was drawn waits for the next
+/// one, and what nobody draws is forgotten.
+pub(crate) fn tidy(ctx: &egui::Context) {
+    if let Ok(mut a) = ASKED.lock() {
+        a.iter_mut().for_each(|x| x.1 += 1);
+        a.retain(|x| x.1 < 3);
+        if !a.is_empty() {
+            ctx.request_repaint();
+        }
+    }
+}
+
+/// Wayland doesn't let a program bring its own windows to the front: there the window is closed
+/// and opened again where it was left.
+fn cannot_focus() -> bool {
+    cfg!(target_os = "linux") && ["WAYLAND_DISPLAY", "WAYLAND_SOCKET"].iter().any(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty()))
+}
 
 /// Open tool windows as windows of their own (true) or inside the main window (false).
 pub(crate) fn set_apart(on: bool) {
@@ -103,23 +143,57 @@ impl<'a> Win<'a> {
                 ctx.data_mut(|d| {
                     d.remove::<Fit>(sized);
                     d.remove::<Tight>(id);
+                    d.remove::<Again>(id);
                 });
                 return;
             }
         }
+        // asked for again while it was already open?
+        let frame = ctx.cumulative_pass_nr();
+        let was_open = ctx.data(|d| d.get_temp::<Seen>(id)).is_some_and(|s| s.0 + 1 >= frame);
+        ctx.data_mut(|d| d.insert_temp(id, Seen(frame)));
+        let to_front = take_asked(id) && was_open;
         if self.anchor.is_some() || !APART.load(Ordering::Relaxed) || ctx.embed_viewports() {
+            if to_front {
+                ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
+                if let Some(mut c) = egui::collapsing_header::CollapsingState::load(ctx, id.with("collapsing")) {
+                    c.set_open(true);
+                    c.store(ctx);
+                }
+            }
             self.inside(ctx, add_contents);
             return;
         }
         let Win { title, open, width, height, .. } = self;
         let mut open = open;
         let w = width.unwrap_or(460.0);
-        let builder = egui::ViewportBuilder::default()
-            .with_title(plain_title(&title))
-            .with_inner_size([w, height.unwrap_or(420.0)])
-            .with_min_inner_size([260.0, 160.0]);
+        let vid = egui::ViewportId::from_hash_of(id);
+        let mut again = ctx.data(|d| d.get_temp::<Again>(id));
+        if to_front {
+            let (focused, max) = ctx.input(|i| i.raw.viewports.get(&vid).map_or((false, false), |v| (v.focused == Some(true), v.maximized == Some(true))));
+            if focused {
+                // it already is the one in front
+            } else if cannot_focus() {
+                let size = ctx.data(|d| d.get_temp::<Fit>(sized)).and_then(|f| f.now).filter(|_| !max);
+                again = Some(Again { frame, size: size.or(again.and_then(|a| a.size)), max });
+                ctx.data_mut(|d| again.map(|a| d.insert_temp(id, a)));
+            } else {
+                ctx.send_viewport_cmd_to(vid, egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd_to(vid, egui::ViewportCommand::Focus);
+            }
+        }
+        if again.is_some_and(|a| frame < a.frame + 3) {
+            // not drawn for a moment: the system closes it, and then it opens in front
+            ctx.request_repaint();
+            return;
+        }
+        let size = again.and_then(|a| a.size).unwrap_or(egui::vec2(w, height.unwrap_or(420.0)));
+        let mut builder = egui::ViewportBuilder::default().with_title(plain_title(&title)).with_inner_size(size).with_min_inner_size([260.0, 160.0]);
+        if again.is_some_and(|a| a.max) {
+            builder = builder.with_maximized(true);
+        }
         let mut add = Some(add_contents);
-        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(id), builder, |ctx, class| {
+        ctx.show_viewport_immediate(vid, builder, |ctx, class| {
             let Some(add) = add.take() else { return };
             if class == egui::ViewportClass::Embedded {
                 let mut win = egui::Window::new(title.clone()).id(id).default_width(w).vscroll(true);
@@ -180,6 +254,18 @@ impl<'a> Win<'a> {
 #[derive(Clone, Copy, Default)]
 struct Tight(bool);
 
+/// The last pass in which the window was open.
+#[derive(Clone, Copy, Default)]
+struct Seen(u64);
+
+/// The window was closed and opened again to bring it to the front: in which pass, and how it was.
+#[derive(Clone, Copy, Default)]
+struct Again {
+    frame: u64,
+    size: Option<egui::Vec2>,
+    max: bool,
+}
+
 /// More room between the options and inside the buttons.
 pub(crate) fn roomy_ui(ui: &mut egui::Ui) {
     let s = ui.spacing_mut();
@@ -202,6 +288,8 @@ struct Fit {
     asked: Option<egui::Vec2>,
     /// the person resized it: leave it as they want
     by_hand: bool,
+    /// what it measures
+    now: Option<egui::Vec2>,
 }
 
 /// The window takes the size of what it shows (taller, shorter or wider), never more than most
@@ -212,6 +300,7 @@ fn fit_to_content(ctx: &egui::Context, key: egui::Id, w0: f32, h0: Option<f32>, 
     fit.frames += 1;
     // what the window really measures (on some systems only this is known)
     let now = Some(ctx.screen_rect().size());
+    fit.now = now;
     if let (Some(asked), Some(now)) = (fit.asked, now) {
         // a few frames after it was resized by us, a different size means the person did it
         if fit.frames > 8 && ((asked.x - now.x).abs() > 4.0 || (asked.y - now.y).abs() > 4.0) {
@@ -252,4 +341,90 @@ fn plain_title(title: &str) -> String {
     let t: String = title.chars().filter(|c| c.is_alphanumeric() || c.is_whitespace() || ".,:;!?¿¡«»()'-–—/&+".contains(*c)).collect();
     let t = t.trim();
     if t.is_empty() { "UltraStarT".into() } else { format!("{t} — UltraStarT") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    fn frame(ctx: &egui::Context, draw: impl FnMut(&egui::Context)) -> egui::FullOutput {
+        ctx.run(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))), ..Default::default() }, draw)
+    }
+
+    #[test]
+    fn asked_again_comes_to_the_front_inside_the_main_window() {
+        let ctx = egui::Context::default();
+        let draw = |ctx: &egui::Context| {
+            for k in ["raise_test_a", "raise_test_b"] {
+                let mut open = true;
+                Win::new(k).id(egui::Id::new(k)).open(&mut open).default_pos([50.0, 50.0]).default_width(200.0).show(ctx, |ui| {
+                    ui.label("text");
+                });
+            }
+        };
+        let top = || ctx.layer_id_at(egui::pos2(100.0, 65.0)).map(|l| l.id);
+        for _ in 0..4 {
+            frame(&ctx, draw);
+        }
+        let front = top().expect("a window");
+        let behind = if front == egui::Id::new("raise_test_a") { "raise_test_b" } else { "raise_test_a" };
+        // the one behind, and folded too
+        let fold = egui::Id::new(behind).with("collapsing");
+        let mut c = egui::collapsing_header::CollapsingState::load(&ctx, fold).expect("its state");
+        c.set_open(false);
+        c.store(&ctx);
+        raise(behind);
+        for _ in 0..3 {
+            frame(&ctx, draw);
+        }
+        assert_eq!(top(), Some(egui::Id::new(behind)));
+        assert!(egui::collapsing_header::CollapsingState::load(&ctx, fold).expect("its state").is_open());
+    }
+
+    #[test]
+    fn asked_again_comes_to_the_front_as_a_window_of_its_own() {
+        let ctx = egui::Context::default();
+        ctx.set_embed_viewports(false);
+        let drawn = Rc::new(Cell::new(0));
+        let d = drawn.clone();
+        egui::Context::set_immediate_viewport_renderer(move |ctx, v| {
+            d.set(d.get() + 1);
+            let mut ui = Some(v.viewport_ui_cb);
+            let input = egui::RawInput { viewport_id: v.ids.this, viewports: std::iter::once((v.ids.this, Default::default())).collect(), ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                if let Some(mut ui) = ui.take() {
+                    ui(ctx);
+                }
+            });
+        });
+        let key = "raise_test_apart";
+        let vid = egui::ViewportId::from_hash_of(egui::Id::new(key));
+        let draw = |ctx: &egui::Context| {
+            let mut open = true;
+            Win::new(key).open(&mut open).show(ctx, |_| {});
+            tidy(ctx);
+        };
+        // the first time it just opens
+        raise(key);
+        for _ in 0..5 {
+            frame(&ctx, draw);
+        }
+        assert_eq!(drawn.get(), 5);
+        raise(key);
+        let (mut gone, mut focus) = (false, false);
+        for _ in 0..8 {
+            let out = frame(&ctx, draw);
+            match out.viewport_output.get(&vid) {
+                None => gone = true,
+                Some(v) => focus |= v.commands.contains(&egui::ViewportCommand::Focus),
+            }
+        }
+        assert!(if cannot_focus() { gone } else { focus && !gone });
+        // and it is there again afterwards
+        let n = drawn.get();
+        frame(&ctx, draw);
+        assert_eq!(drawn.get(), n + 1);
+    }
 }

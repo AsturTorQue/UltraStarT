@@ -125,7 +125,7 @@ impl App {
                     }
                     ui.add_space(16.0);
                     if ui.button(t("📖 Manual de uso")).clicked() {
-                        self.show_manual = true;
+                        self.open_manual();
                     }
                 });
                 self.anchor("home_auto", row.response.rect);
@@ -165,7 +165,7 @@ impl App {
                         if app.has_ytdlp {
                             let ok = app.yt_url.trim().starts_with("http");
                             if ui.add_enabled(!busy && ok, egui::Button::new(RichText::new(t("Descargar y crear proyecto")).strong()).fill(app.th.accent.linear_multiply(0.5))).clicked() {
-                                app.new_project_from_youtube();
+                                app.leave_song(safety::Leave::NewFromYoutube);
                             }
                         } else {
                             ui.label(RichText::new(t("Necesita el programa yt-dlp (unos 35 MB).")).color(crate::theme::warn()));
@@ -181,9 +181,7 @@ impl App {
                             app.open_txt_dialog();
                         }
                         if ui.add_enabled(!busy, egui::Button::new(t("Probar con el ejemplo"))).clicked() {
-                            app.load_demo();
-                            app.screen = Screen::Editor;
-                            app.step = 1;
+                            app.leave_song(safety::Leave::Demo);
                         }
                         if ui.button(t("📝 Transcribir audio a texto…")).on_hover_text(t("Saca el texto de cualquier audio o vídeo (aislando la voz y con Whisper), sin crear una canción")).clicked() {
                             app.open_transcribe();
@@ -200,6 +198,7 @@ impl App {
                         .small()
                         .color(crate::theme::warn()),
                 );
+                let mut see_log = false;
                 if let Some(j) = &self.job {
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
@@ -207,12 +206,15 @@ impl App {
                         ui.label(RichText::new(j.label).strong());
                         ui.add(egui::ProgressBar::new(j.progress.get()).desired_width(300.0).show_percentage());
                         if ui.small_button(t("Ver registro")).clicked() {
-                            self.show_log = true;
+                            see_log = true;
                         }
                     });
                 } else if self.status.starts_with("Error") {
                     ui.add_space(10.0);
                     ui.colored_label(crate::theme::warn(), &self.status);
+                }
+                if see_log {
+                    self.open_log();
                 }
                 ui.add_space(22.0);
 
@@ -293,7 +295,7 @@ impl App {
         if let Some(p) = remove {
             self.libview.ask_remove = Some(library::RemoveAsk { txts: vec![p], from_library: false });
         } else if let Some(p) = open {
-            self.open_txt_path(p);
+            self.leave_song(safety::Leave::Open(p));
         }
     }
 

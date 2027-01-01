@@ -80,11 +80,7 @@ pub fn memory() -> Memory {
 fn output_of(program: &str, args: &[&str]) -> Option<String> {
     let mut c = Command::new(program);
     c.args(args);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
+    crate::files::quiet(&mut c);
     let o = c.output().ok().filter(|o| o.status.success())?;
     Some(String::from_utf8_lossy(&o.stdout).to_string())
 }

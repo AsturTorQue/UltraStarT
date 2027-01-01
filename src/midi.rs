@@ -37,7 +37,7 @@ pub struct Midi {
 fn vlq(d: &[u8], p: &mut usize) -> Result<u64, String> {
     let mut v = 0u64;
     for _ in 0..4 {
-        let b = *d.get(*p).ok_or("MIDI truncado")?;
+        let b = *d.get(*p).ok_or(crate::i18n::t("El archivo MIDI está cortado"))?;
         *p += 1;
         v = (v << 7) | (b & 0x7f) as u64;
         if b & 0x80 == 0 {
@@ -61,7 +61,7 @@ fn text_of(b: &[u8]) -> String {
 
 pub fn parse(d: &[u8]) -> Result<Midi, String> {
     if d.len() < 14 || &d[0..4] != b"MThd" {
-        return Err("No es un archivo MIDI".into());
+        return Err(crate::i18n::t("No es un archivo MIDI").into());
     }
     let hlen = be32(d, 4)? as usize;
     let ntrk = u16::from_be_bytes([d[10], d[11]]) as usize;
@@ -69,8 +69,8 @@ pub fn parse(d: &[u8]) -> Result<Midi, String> {
     let mut m = Midi::default();
     if div & 0x8000 != 0 {
         // SMPTE: frames per second × ticks per frame = ticks per second
-        let fps = (-((div >> 8) as i8)) as u32;
-        m.division = fps * (div & 0xff) as u32;
+        let fps = (div >> 8) as u8 as i8;
+        m.division = (fps.unsigned_abs() as u32 * (div & 0xff) as u32).max(1);
         m.smpte = true;
     } else {
         m.division = div.max(1) as u32;
@@ -96,7 +96,7 @@ pub fn parse(d: &[u8]) -> Result<Midi, String> {
         let mut texts: Vec<(u64, String)> = vec![];
         while q < end {
             tick += vlq(d, &mut q)?;
-            let mut st = *d.get(q).ok_or("MIDI truncado")?;
+            let mut st = *d.get(q).ok_or(crate::i18n::t("El archivo MIDI está cortado"))?;
             if st & 0x80 != 0 {
                 q += 1;
                 if st < 0xf0 {
@@ -107,13 +107,13 @@ pub fn parse(d: &[u8]) -> Result<Midi, String> {
             }
             match st {
                 0xff => {
-                    let ty = *d.get(q).ok_or("MIDI truncado")?;
+                    let ty = *d.get(q).ok_or(crate::i18n::t("El archivo MIDI está cortado"))?;
                     q += 1;
                     let l = vlq(d, &mut q)? as usize;
                     let data = d.get(q..(q + l).min(end)).unwrap_or(&[]);
                     q += l;
                     match ty {
-                        0x51 if l == 3 => m.tempos.push((tick, ((data[0] as u32) << 16) | ((data[1] as u32) << 8) | data[2] as u32)),
+                        0x51 if data.len() == 3 => m.tempos.push((tick, ((data[0] as u32) << 16) | ((data[1] as u32) << 8) | data[2] as u32)),
                         0x03 if info.name.is_empty() => info.name = text_of(data).trim().to_string(),
                         0x05 => {
                             has_lyric_events = true;
@@ -155,10 +155,11 @@ pub fn parse(d: &[u8]) -> Result<Midi, String> {
         }
         m.tracks.push(info);
     }
-    if m.tempos.is_empty() || m.tempos[0].0 > 0 {
+    // in order first: the first tempo may be written in any of the tracks
+    m.tempos.sort_by_key(|t| t.0);
+    if m.tempos.first().is_none_or(|t| t.0 > 0) {
         m.tempos.insert(0, (0, 500_000));
     }
-    m.tempos.sort_by_key(|t| t.0);
     m.notes.sort_by_key(|n| (n.start, n.key));
     for (ti, info) in m.tracks.iter_mut().enumerate() {
         let notes: Vec<&MidiNote> = m.notes.iter().filter(|n| n.track == ti).collect();
@@ -359,6 +360,33 @@ pub fn write(bpm_quarter: f64, notes: &[(f64, f64, u8, String)]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_first_tempo_may_be_in_any_track() {
+        let track = |body: &[u8]| {
+            let mut v = b"MTrk".to_vec();
+            v.extend((body.len() as u32).to_be_bytes());
+            v.extend_from_slice(body);
+            v
+        };
+        let mut d = b"MThd\0\0\0\x06\0\x01\0\x02\0\x60".to_vec();
+        // the first track changes the tempo later on; the second one says the tempo of the start
+        d.extend(track(&[0x60, 0xff, 0x51, 3, 0x0f, 0x42, 0x40, 0, 0xff, 0x2f, 0]));
+        d.extend(track(&[0, 0xff, 0x51, 3, 0x06, 0x1a, 0x80, 0, 0x90, 60, 90, 0x60, 0x80, 60, 0, 0, 0xff, 0x2f, 0]));
+        let m = parse(&d).unwrap();
+        assert!((m.bpm() - 150.0).abs() < 0.01, "{}", m.bpm());
+        // cut anywhere, or with any byte changed, it is refused or read: never a crash
+        for n in 0..d.len() {
+            let _ = parse(&d[..n]);
+            for b in [0u8, 0x7f, 0x80, 0xff] {
+                let mut e = d.clone();
+                e[n] = b;
+                if let Ok(m) = parse(&e) {
+                    let _ = (m.bpm(), m.guess_melody().map(|t| m.melody(t)));
+                }
+            }
+        }
+    }
+
     #[test]
     fn roundtrip_melody_and_lyrics() {
         let notes = vec![

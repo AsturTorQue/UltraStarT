@@ -282,7 +282,8 @@ pub(crate) fn audio_tags(path: &Path) -> Vec<(&'static str, String)> {
                 Some(StandardTagKey::Genre) => "GENRE",
                 _ => continue,
             };
-            let mut v = t.value.to_string();
+            // (on one line: a line break would cut the .txt's header)
+            let mut v = t.value.to_string().split_whitespace().collect::<Vec<_>>().join(" ");
             if key == "GENRE" {
                 // old ID3 writes «(17)Rock»: keep just the name
                 while let Some(rest) = v.strip_prefix('(').and_then(|r| r.split_once(')')).filter(|(n, _)| n.chars().all(|c| c.is_ascii_digit())).map(|(_, rest)| rest.to_string()) {
@@ -324,7 +325,8 @@ struct NoteLine {
 fn parse_note(l: &str) -> Option<NoteLine> {
     let at = note_text_at(l)?;
     let nums: Vec<i64> = l[1..at].split_whitespace().map(|x| x.parse().ok()).collect::<Option<Vec<_>>>()?;
-    if nums.len() != 3 {
+    // (numbers no song has are left as they are written)
+    if nums.len() != 3 || nums.iter().any(|n| n.abs() > i32::MAX as i64) {
         return None;
     }
     Some(NoteLine { kind: l.chars().next()?, start: nums[0], len: nums[1], pitch: nums[2], text: l[at..].to_string() })
@@ -338,7 +340,7 @@ fn fmt_note(n: &NoteLine) -> String {
 fn parse_break(l: &str) -> Option<Vec<i64>> {
     let r = l.strip_prefix('-')?;
     let v: Vec<i64> = r.split_whitespace().map(|x| x.parse().ok()).collect::<Option<Vec<_>>>()?;
-    (!v.is_empty()).then_some(v)
+    (!v.is_empty() && v.iter().all(|n| n.abs() <= i32::MAX as i64)).then_some(v)
 }
 
 fn get_tag(lines: &[String], key: &str) -> Option<String> {
@@ -662,7 +664,7 @@ pub(crate) fn run_tasks(text: &str, old_encoding: bool, dir: &Path, tasks: &[Tas
                         let Some(p) = parse_break(&lines[i]) else { continue };
                         let Some(&x) = p.first() else { continue };
                         let before = lines[..i].iter().rev().take_while(|l| !l.trim_start().starts_with('P')).find_map(|l| parse_note(l));
-                        let after = lines[i + 1..].iter().find_map(|l| parse_note(l));
+                        let after = lines[i + 1..].iter().take_while(|l| !l.trim_start().starts_with('P')).find_map(|l| parse_note(l));
                         if let (Some(a), Some(b)) = (before, after) {
                             let (e, s) = (a.start + a.len, b.start);
                             let want = if e <= s { x.clamp(e, s) } else { s };
@@ -1213,6 +1215,9 @@ mod tests {
         // the phrase break goes between the notes
         let l = run("#TITLE:a\n#ARTIST:b\n#BPM:300\n#GAP:0\n: 0 8 0 a\n- 4\n: 20 4 0 b\nE\n", Task::LineBreaks);
         assert!(l.contains(&"- 8".to_string()));
+        // (the last one of a singer isn't compared with the first note of the other)
+        let duet = "#TITLE:a\n#ARTIST:b\n#BPM:300\n#GAP:0\nP1\n: 100 8 0 a\n- 120\nP2\n: 0 4 0 b\nE\n";
+        assert!(run_tasks(duet, false, &dir, &[Task::LineBreaks]).1.is_empty());
         // these move the notes but they must sound exactly the same
         let before = times(&lines_of(text));
         let l = run(text, Task::DoubleBpm);

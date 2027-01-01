@@ -70,7 +70,7 @@ pub(crate) fn files_to_delete(txt: &Path, library: &Path) -> Vec<PathBuf> {
         vec![dir.to_path_buf()]
     } else {
         let mut v = vec![txt.to_path_buf()];
-        for extra in [txt.with_extension("txt.bak"), fixes::words_path(txt), fixes::reviewed_path(txt)] {
+        for extra in fixes::sidecars(txt) {
             if extra.exists() {
                 v.push(extra);
             }
@@ -102,7 +102,7 @@ pub(crate) fn set_tags(path: &Path, tags: &[(&str, &str)]) -> Result<(), String>
     }
     let mut out = lines.join("\n");
     out.push('\n');
-    std::fs::write(path, out).map_err(|e| e.to_string())
+    files::write_song(path, out).map_err(|e| e.to_string())
 }
 
 fn distinct(list: &[SongEntry], f: impl Fn(&SongEntry) -> &str) -> Vec<String> {
@@ -163,7 +163,7 @@ impl App {
         let act = self.library_body(ui, &list, busy);
         self.library_list = Some(list);
         match act {
-            LibAct::Open(p) => self.open_txt_path(p),
+            LibAct::Open(p) => self.leave_song(safety::Leave::Open(p)),
             LibAct::Folder => self.change_library(),
             LibAct::None => {}
         }
@@ -233,6 +233,7 @@ impl App {
                     .clicked()
                 {
                     self.libview.show_tags = true;
+                    win::raise(t("🏷 Cambiar datos de varias canciones"));
                 }
                 if ui
                     .add_enabled(n > 0 && !busy, egui::Button::new(tf("✖ Quitar {} canciones…", &[n.to_string()])))

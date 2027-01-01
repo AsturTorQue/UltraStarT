@@ -66,7 +66,7 @@ pub fn load_audio(path: &Path) -> Result<AudioData, String> {
         Ok(a) => Ok(a),
         Err(e) => {
             // formats like Opus: let ffmpeg decode them, keep the original path
-            let tmp = std::env::temp_dir().join(format!("ultrastar_creador_dec_{}.wav", std::process::id()));
+            let tmp = crate::files::new_temp_file("dec.wav");
             if crate::tools::decode_to_wav(path, &tmp).is_err() {
                 return Err(e);
             }
@@ -120,11 +120,13 @@ fn load_audio_native(path: &Path) -> Result<AudioData, String> {
                 sb.copy_interleaved_ref(buf);
                 let keep = nch.min(2);
                 if chans.len() < keep {
-                    chans.resize(keep, vec![]);
+                    // (it may turn into stereo halfway: the new channel starts like the first)
+                    let so_far = chans.first().cloned().unwrap_or_default();
+                    chans.resize(keep, so_far);
                 }
-                for frame in sb.samples().chunks(nch) {
-                    for c in 0..keep {
-                        chans[c].push(frame[c]);
+                for frame in sb.samples().chunks_exact(nch) {
+                    for (c, ch) in chans.iter_mut().enumerate() {
+                        ch.push(frame[c.min(nch - 1)]);
                     }
                 }
             }

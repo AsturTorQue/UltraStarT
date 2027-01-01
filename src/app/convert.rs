@@ -245,11 +245,7 @@ pub(super) fn hw_works(ffmpeg: &Path, v: VCodec, hw: Hw, enc: &str) -> bool {
     cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin", "-f", "lavfi", "-i", "color=c=gray:s=320x240:r=10:d=0.5"]);
     cmd.args(c.video_args(enc)).args(["-f", "null", "-"]);
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
+    crate::files::quiet(&mut cmd);
     let Ok(mut child) = cmd.spawn() else { return false };
     // a stuck driver must not hang the check
     let t0 = std::time::Instant::now();
@@ -673,7 +669,7 @@ pub(super) fn parse_time(s: &str) -> Result<Option<f64>, ()> {
     let mut total = 0.0;
     for p in s.split(':') {
         let x: f64 = p.trim().parse().map_err(|_| ())?;
-        if x < 0.0 {
+        if x < 0.0 || !x.is_finite() {
             return Err(());
         }
         total = total * 60.0 + x;
@@ -749,7 +745,7 @@ impl ConverterState {
     /// The extension, ffmpeg options, a description and the part kept, for what is chosen now.
     pub fn plan(&self) -> Result<Plan, String> {
         let (ext, mut args, what) = if self.custom_mode {
-            let enc = self.encoders.lock().unwrap().clone().unwrap_or_default();
+            let enc = crate::files::lock(&self.encoders).clone().unwrap_or_default();
             let args = self.custom.args(&enc)?;
             (self.custom.cont.ext(), args, format!("{:?}", self.custom))
         } else {
@@ -806,11 +802,7 @@ fn convert_one(ffmpeg: &Path, input: &Path, output: &Path, args: &[String], trim
     let mut c = std::process::Command::new(ffmpeg);
     c.arg("-hide_banner").arg("-nostdin").arg("-i").arg(input).args(args).arg("-n").arg(output);
     c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
+    crate::files::quiet(&mut c);
     let mut child = c.spawn().map_err(|e| e.to_string())?;
     let mut err = child.stderr.take().ok_or("ffmpeg")?;
     let mut buf = [0u8; 4096];
@@ -976,17 +968,17 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
                         for h in &usable {
                             let can = c.v.encoder(encoders, *h).is_some() || !known;
                             let r = ui.add_enabled(can, egui::SelectableLabel::new(c.hw == *h, h.name()));
-                            let r = r.on_disabled_hover_text(tf("Esta tarjeta no puede crear {}", &[c.v.name().to_string()]));
+                            let r = r.on_disabled_hover_text(tf("Esta GPU no puede crear {}", &[c.v.name().to_string()]));
                             if r.clicked() {
                                 c.hw = *h;
                             }
                         }
                     })
                     .response
-                    .on_hover_text(t("La CPU da la mejor calidad por tamaño; la GPU (tarjeta gráfica) es mucho más rápida y deja el ordenador libre."));
+                    .on_hover_text(t("La CPU da la mejor calidad por tamaño; la GPU es mucho más rápida y deja el ordenador libre."));
                     if checking {
                         ui.add(egui::Spinner::new());
-                        ui.label(RichText::new(t("probando la tarjeta gráfica…")).small().color(dim));
+                        ui.label(RichText::new(t("probando la GPU…")).small().color(dim));
                     } else if usable.len() == 1 {
                         ui.label(RichText::new(t("No se encontró una GPU que funcione con ffmpeg")).small().color(dim));
                     }
@@ -1092,12 +1084,13 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
 impl App {
     pub(super) fn open_converter(&mut self) {
         self.converter.show = true;
+        win::raise("converter_window");
     }
 
     fn converter_add_files(&mut self) {
         if let Some(v) = rfd::FileDialog::new().add_filter(t("Audio y vídeo"), INPUT_EXTS).add_filter(t("Todos los archivos"), &["*"]).pick_files() {
             if self.converter.running.is_none() {
-                self.converter.outcomes.lock().unwrap().clear();
+                crate::files::lock(&self.converter.outcomes).clear();
             }
             for p in v {
                 if !self.converter.files.contains(&p) {
@@ -1119,7 +1112,7 @@ impl App {
         };
         let out_dir = self.converter.out_dir.clone();
         let outcomes = self.converter.outcomes.clone();
-        *outcomes.lock().unwrap() = vec![Outcome::Waiting; files.len()];
+        *crate::files::lock(&outcomes) = vec![Outcome::Waiting; files.len()];
         let stop = Arc::new(AtomicBool::new(false));
         self.converter.running = Some(stop.clone());
         crate::debug::log(format!("convertir: {} archivo(s) a {what}: {}", files.len(), args.join(" ")));
@@ -1128,7 +1121,7 @@ impl App {
             let mut taken: Vec<PathBuf> = vec![];
             for (i, input) in files.iter().enumerate() {
                 let set = |o: Outcome| {
-                    if let Some(x) = outcomes.lock().unwrap().get_mut(i) {
+                    if let Some(x) = crate::files::lock(&outcomes).get_mut(i) {
                         *x = o;
                     }
                 };
@@ -1155,7 +1148,7 @@ impl App {
     pub(super) fn converter_window(&mut self, ctx: &egui::Context) {
         let mut open = self.converter.show;
         // finished? (the worker sets the flag at the end; a cancel sets it earlier)
-        let outcomes: Vec<Outcome> = self.converter.outcomes.lock().unwrap().clone();
+        let outcomes: Vec<Outcome> = crate::files::lock(&self.converter.outcomes).clone();
         let working = outcomes.iter().any(|o| matches!(o, Outcome::Waiting | Outcome::Working(_)));
         if let Some(stop) = &self.converter.running {
             if !working && stop.load(Ordering::Relaxed) {
@@ -1180,12 +1173,12 @@ impl App {
                     let is_hw = |n: &str| hw.iter().any(|(_, _, e)| e == n);
                     // the processor ones are ready at once…
                     let mut usable: Vec<String> = names.iter().filter(|n| !is_hw(n)).cloned().collect();
-                    *slot.lock().unwrap() = Some(usable.join(" "));
+                    *crate::files::lock(&slot) = Some(usable.join(" "));
                     // …the graphics card ones only if they really work here
                     for (v, h, e) in hw.clone() {
                         if names.contains(&e) && hw_works(&ff, v, h, &e) {
                             usable.push(e);
-                            *slot.lock().unwrap() = Some(usable.join(" "));
+                            *crate::files::lock(&slot) = Some(usable.join(" "));
                         }
                     }
                     crate::debug::log(format!("convertir: GPU que funcionan: {}", usable.iter().filter(|n| is_hw(n)).cloned().collect::<Vec<_>>().join(", ")));
@@ -1199,20 +1192,16 @@ impl App {
             self.converter.streams_asked = first.clone();
             self.converter.extras.audio_track = None;
             self.converter.extras.sub_track = None;
-            *self.converter.streams.lock().unwrap() = None;
+            *crate::files::lock(&self.converter.streams) = None;
             if let (Some(f), Some(ff)) = (first, tools::find_ffmpeg()) {
                 let slot = self.converter.streams.clone();
                 std::thread::spawn(move || {
                     let mut c = std::process::Command::new(ff);
                     c.args(["-hide_banner", "-nostdin", "-i"]).arg(&f);
                     c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
-                    #[cfg(windows)]
-                    {
-                        use std::os::windows::process::CommandExt;
-                        c.creation_flags(0x0800_0000);
-                    }
+                    crate::files::quiet(&mut c);
                     let text = c.output().map(|o| String::from_utf8_lossy(&o.stderr).to_string()).unwrap_or_default();
-                    *slot.lock().unwrap() = Some((f, parse_streams(&text)));
+                    *crate::files::lock(&slot) = Some((f, parse_streams(&text)));
                 });
                 ctx.request_repaint_after(std::time::Duration::from_millis(300));
             }
@@ -1245,7 +1234,7 @@ impl App {
         }
         kit::tabs_end(ui);
         if running {
-            let outcomes: Vec<Outcome> = self.converter.outcomes.lock().unwrap().clone();
+            let outcomes: Vec<Outcome> = crate::files::lock(&self.converter.outcomes).clone();
             let done = outcomes.iter().filter(|o| !matches!(o, Outcome::Waiting | Outcome::Working(_))).count();
             let cur = outcomes.iter().find_map(|o| if let Outcome::Working(p) = o { Some(*p) } else { None }).unwrap_or(0.0);
             let total = outcomes.len().max(1) as f32;
@@ -1286,7 +1275,7 @@ impl App {
                 ui.add_enabled_ui(!running, |ui| self.converter_format_ui(ui));
             }
             ConvTab::Tracks => {
-                let streams = self.converter.streams.lock().unwrap().clone();
+                let streams = crate::files::lock(&self.converter.streams).clone();
                 let n = self.converter.files.len();
                 ui.add_enabled_ui(!running, |ui| extras_ui(ui, &mut self.converter.extras, streams.as_ref().map(|s| s.1.as_slice()), n, &th));
             }
@@ -1300,14 +1289,14 @@ impl App {
 
     fn converter_files_ui(&mut self, ui: &mut egui::Ui, running: bool) {
         let th = self.th;
-        let outcomes: Vec<Outcome> = self.converter.outcomes.lock().unwrap().clone();
+        let outcomes: Vec<Outcome> = crate::files::lock(&self.converter.outcomes).clone();
         ui.horizontal(|ui| {
             if ui.add_enabled(!running, egui::Button::new(t("➕ Añadir archivos…"))).clicked() {
                 self.converter_add_files();
             }
             if !self.converter.files.is_empty() && ui.add_enabled(!running, egui::Button::new(t("Vaciar la lista"))).clicked() {
                 self.converter.files.clear();
-                self.converter.outcomes.lock().unwrap().clear();
+                crate::files::lock(&self.converter.outcomes).clear();
             }
         });
         ui.add_space(4.0);
@@ -1354,7 +1343,7 @@ impl App {
         });
         if let Some(i) = remove {
             self.converter.files.remove(i);
-            self.converter.outcomes.lock().unwrap().clear();
+            crate::files::lock(&self.converter.outcomes).clear();
         }
     }
 
@@ -1368,7 +1357,7 @@ impl App {
         ui.add_space(4.0);
         if self.converter.custom_mode {
             let checking = self.converter.encoders_asked && !self.converter.hw_checked.load(Ordering::Relaxed);
-            let encoders = self.converter.encoders.lock().unwrap().clone();
+            let encoders = crate::files::lock(&self.converter.encoders).clone();
             custom_ui(ui, &mut self.converter.custom, encoders.as_deref().unwrap_or(""), checking, &th);
         } else {
             for (video, title) in [(false, t("Solo audio")), (true, t("Vídeo"))] {

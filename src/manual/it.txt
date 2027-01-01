@@ -74,7 +74,7 @@ Tutto questo si corregge senza toccare il testo a mano: l'editor sposta le note 
 Questi sono i modi che danno i risultati migliori. Scegli quello più simile a ciò che vuoi fare.
 ## Prima di tutto: prepara il programma
 - Aiuto → «⬇ Prepara il programma» (si apre da solo la prima volta). Installa sempre ffmpeg; per creare canzoni anche Demucs + Whisper e RMVPE; per scaricare da YouTube, yt-dlp.
-- I download vanno in background e in coda: premine diversi e continua a lavorare; l'avanzamento si vede in basso. Negli strumenti di IA, ogni IA ha una scheda con i suoi modelli, la memoria di cui ha bisogno ciascuno (VRAM della scheda grafica o RAM del computer) e un pulsante per scaricarli prima che ti servano.
+- I download vanno in background e in coda: premine diversi e continua a lavorare; l'avanzamento si vede in basso. Negli strumenti di IA, ogni IA ha una scheda con i suoi modelli, la memoria di cui ha bisogno ciascuno (VRAM della GPU o RAM del computer) e un pulsante per scaricarli prima che ti servano.
 - Nel passo 2, in «Come si rilevano le note», scegli RMVPE come «Rilevamento del tono»: con chitarre e batteria è molto più preciso di quello integrato.
 ## Creare una canzone nuova (il modo più affidabile)
 - 1. Inizio → «Nuovo da un file» o «Nuovo da YouTube», con «Tutto automatico».
@@ -326,11 +326,11 @@ Tutto si installa nella cartella dell'app, senza permessi di amministratore.
 Niente di tutto questo serve per creare canzoni o cantare: è per chi vuole sapere cosa c'è dietro.
 ## Il computer
 - CPU (processore): il «cervello» generale del computer. Fa di tutto, ma poco alla volta: le IA funzionano anche con lui, solo più lentamente.
-- GPU (scheda grafica): un chip fatto per eseguire migliaia di piccoli calcoli contemporaneamente. È nata per i videogiochi, ma le IA fanno proprio quel tipo di calcoli, quindi con lei vanno molte volte più veloci.
-- VRAM: la memoria propria della scheda grafica. Se un'IA non ci sta, l'app ripete il lavoro con il processore.
+- GPU (il chip grafico, integrato nel processore o su una scheda a parte): un chip fatto per eseguire migliaia di piccoli calcoli contemporaneamente. È nata per i videogiochi, ma le IA fanno proprio quel tipo di calcoli, quindi con lei vanno molte volte più veloci.
+- VRAM: la memoria propria della GPU. Se un'IA non ci sta, l'app ripete il lavoro con il processore.
 - CUDA: il sistema di NVIDIA che permette ai programmi di usare le sue schede per cose diverse dalla grafica. È il più diffuso per l'IA.
 - ROCm: la stessa cosa, di AMD. Funziona su Linux con le schede Radeon recenti.
-- Vulkan, VA-API, DirectX, Metal: sistemi per disegnare sullo schermo o riprodurre video con la scheda grafica. L'app li usa per disegnare la sua finestra, ma non servono per le IA audio.
+- Vulkan, VA-API, DirectX, Metal: sistemi per disegnare sullo schermo o riprodurre video con la GPU. L'app li usa per disegnare la sua finestra, ma non servono per le IA audio.
 - Thread e core: un processore ha vari core e può fare più lavori insieme. Più thread in Demucs va più veloce, ma usa più memoria.
 ## Programmi usati dall'app
 - ffmpeg: il «coltellino svizzero» dell'audio e del video, libero e gratuito. Legge quasi qualsiasi formato e converte dall'uno all'altro (per esempio un video di YouTube in mp3 e mp4).
@@ -338,7 +338,7 @@ Niente di tutto questo serve per creare canzoni o cantare: è per chi vuole sape
 - Python: un linguaggio di programmazione molto usato nell'IA. Demucs, Whisper e CREPE sono scritti con esso.
 - Ambiente Python (venv): una cartella con il suo Python e le sue librerie, separata dal resto del sistema. Così ciò che installa l'app non rovina nulla sul tuo computer e si cancella senza lasciare traccia.
 - uv e pip: i programmi che scaricano e installano le librerie Python. uv è più recente e molto più veloce.
-- PyTorch: la libreria su cui funzionano Demucs, Whisper e CREPE. Ne esiste una versione per ogni tipo di scheda grafica (NVIDIA, AMD o solo processore), e l'app sceglie la tua.
+- PyTorch: la libreria su cui funzionano Demucs, Whisper e CREPE. Ne esiste una versione per ogni tipo di GPU (NVIDIA, AMD o solo processore), e l'app sceglie la tua.
 ## Intelligenza artificiale
 - Modello di IA: un file con ciò che una rete neurale ha «imparato» ascoltando migliaia di canzoni o ore di voce. Non è un programma in sé: il programma lo carica e lo usa.
 - Modello locale: un modello che funziona sul tuo computer, senza internet e senza inviare la tua musica da nessuna parte. Tutte le IA di UltraStarT sono locali; si scaricano solo la prima volta.

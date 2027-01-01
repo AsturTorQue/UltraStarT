@@ -182,6 +182,7 @@ impl App {
             return;
         }
         self.final_check.show = true;
+        win::raise("final_check");
         self.pitch_colors = true;
         self.screen = Screen::Editor;
         if self.final_check.cur.is_none() {

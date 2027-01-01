@@ -62,7 +62,8 @@ pub(crate) fn notes_from_text(text: &str) -> Vec<Note> {
             }
             rest = &r[end..];
         }
-        if !ok {
+        // (text from anywhere can be pasted: numbers no song has are not notes)
+        if !ok || nums.iter().any(|n| n.unsigned_abs() > 10_000_000) {
             continue;
         }
         let text = rest.strip_prefix(' ').unwrap_or(rest);
@@ -517,6 +518,8 @@ impl App {
         if ui.add_enabled(!self.song.notes.is_empty(), egui::Button::new(t("🔎 Buscar y reemplazar en la letra…  (Ctrl+F)"))).clicked() {
             ui.close_menu();
             self.find.show = true;
+            self.screen = Screen::Editor;
+            win::raise("find_window");
         }
     }
 }

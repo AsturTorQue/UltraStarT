@@ -220,7 +220,7 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - Advanced options: model (Demucs normal, fine-tuned, 6 tracks, MDX or RoFormer), also split the
   **lead voice from the backing vocals**, make a **mix «without drums», «without voice»…**, format
   **WAV (16, 24 or 32-bit), FLAC or MP3**, quality, passes, overlap, output folder and processor
-  (automatic, CPU or GPU; if the graphics card runs out of memory it carries on with the CPU).
+  (automatic, CPU or GPU; if the GPU runs out of memory it carries on with the CPU).
 - The original file is never touched: a «<name> - Pistas» folder is created next to it.
 
 ### Song manager (Tools → Song manager)
@@ -249,8 +249,11 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - **✖ Close the song** (or the ✖ next to its name at the top): takes it out of the editor without
   deleting its files, asking first if there are unsaved changes. If you go to the start screen,
   **click the song's name** at the top to go back to the editor.
+- **Your work isn't lost:** it also asks before opening another song, and if the program closes
+  unexpectedly, next time it offers to **recover the changes**.
 - **Tools open in separate windows**, with their sections in a column, that you can move outside the main one and make as big as you
-  like (can be turned off in Preferences). In small windows the bars wrap onto several rows instead
+  like (can be turned off in Preferences). If one was already open and covered, choosing it again in
+  the menu **brings it to the front**. In small windows the bars wrap onto several rows instead
   of being cut off, and Game mode scrolls.
 - **👤 Export or import the profile** (`.ustperfil`): your settings, Game mode statistics,
   voice progress, spell-checker words, verses and recent projects in a single file, as a backup or to move them to
@@ -308,14 +311,14 @@ you want (each step only offers the installed ones):
 
 They download in the background, one after another: you can queue several and keep working, and also
 download the AI models ahead of time. Next to each model you see roughly how much memory it needs
-(VRAM on the graphics card, RAM on the processor) and whether it fits in your computer: from 1 GB for
+(VRAM on the GPU, RAM on the processor) and whether it fits in your computer: from 1 GB for
 the smallest to about 10 GB for Whisper large-v3.
 
 You don't need Python: if it can't find it, the app downloads **uv**, which brings its own Python.
 
-**Graphics card:** the app detects yours (NVIDIA, AMD, Intel or Apple) and installs the PyTorch that
+**GPU:** the app detects yours (NVIDIA, AMD, Intel or Apple) and installs the PyTorch that
 suits it: CUDA for NVIDIA (Linux and Windows) and ROCm for AMD (Linux). With them the AIs are much
-faster. In the tools window you can choose whether the AIs use the **graphics card** or the
+faster. In the tools window you can choose whether the AIs use the **GPU** or the
 **processor** (or leave it on automatic).
 
 Without ffmpeg the editor and Game mode work with MP3, AAC (M4A), OGG, WAV and FLAC audio; Opus audio

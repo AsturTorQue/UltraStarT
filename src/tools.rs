@@ -127,11 +127,7 @@ fn python_works(p: &Path) -> bool {
     }
     let mut c = Command::new(p);
     c.arg("--version").stdout(Stdio::null()).stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
+    crate::files::quiet(&mut c);
     c.status().map(|s| s.success()).unwrap_or(false)
 }
 
@@ -164,11 +160,7 @@ fn run_streaming_with(mut cmd: Command, log: &Log, progress: Option<(&Progress, 
         // «Procesador»: the AIs don't see the graphics card at all
         cmd.env("CUDA_VISIBLE_DEVICES", "").env("HIP_VISIBLE_DEVICES", "");
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // no console window
-    }
+    crate::files::quiet(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let (tx, rx) = std::sync::mpsc::channel::<(String, bool)>();
     let mut readers = vec![];
@@ -177,26 +169,29 @@ fn run_streaming_with(mut cmd: Command, log: &Log, progress: Option<(&Progress, 
         let tx = tx.clone();
         readers.push(std::thread::spawn(move || {
             let mut buf = [0u8; 4096];
-            let mut line = String::new();
+            // bytes until the line ends: a letter with an accent may come in two pieces
+            let mut line: Vec<u8> = vec![];
+            let send = |line: &mut Vec<u8>, newline: bool| {
+                let text = String::from_utf8_lossy(line).into_owned();
+                line.clear();
+                if !text.trim().is_empty() {
+                    let _ = tx.send((text, newline));
+                }
+            };
             loop {
                 let n = match src.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => n,
                 };
-                for ch in String::from_utf8_lossy(&buf[..n]).chars() {
-                    if ch == '\r' || ch == '\n' {
-                        if !line.trim().is_empty() {
-                            let _ = tx.send((std::mem::take(&mut line), ch == '\n'));
-                        }
-                        line.clear();
+                for &b in &buf[..n] {
+                    if b == b'\r' || b == b'\n' {
+                        send(&mut line, b == b'\n');
                     } else {
-                        line.push(ch);
+                        line.push(b);
                     }
                 }
             }
-            if !line.trim().is_empty() {
-                let _ = tx.send((line, true));
-            }
+            send(&mut line, true);
         }));
     }
     drop(tx);
@@ -347,11 +342,7 @@ fn detect_gpu() -> GpuInfo {
     } else if cfg!(windows) {
         let mut c = Command::new("powershell");
         c.args(["-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController).Name"]);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            c.creation_flags(0x0800_0000);
-        }
+        crate::files::quiet(&mut c);
         if let Ok(o) = c.output() {
             for l in String::from_utf8_lossy(&o.stdout).lines().map(str::trim).filter(|l| !l.is_empty()) {
                 found.push(GpuInfo { vendor: vendor_of_name(l), name: l.to_string() });
@@ -460,11 +451,7 @@ fn torch_kind_wanted() -> Option<&'static str> {
 fn torch_kind() -> Option<String> {
     let mut c = Command::new(venv_python());
     c.args(["-c", "import torch; print('hip' if torch.version.hip else ('cuda' if torch.version.cuda else 'cpu'))"]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
+    crate::files::quiet(&mut c);
     let o = c.output().ok().filter(|o| o.status.success())?;
     Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
@@ -499,13 +486,13 @@ pub fn prepare_torch(log: &Log, progress: &Progress) -> Result<(), String> {
     let mut c = Command::new(venv_python());
     c.args(["-c", "import torch; ok = torch.cuda.is_available(); print('PyTorch', torch.__version__, '· GPU:', torch.cuda.get_device_name(0) if ok else '— (CPU)')"]);
     let _ = run_streaming(c, log, None);
-    push_log(log, t("✔ Listo: PyTorch preparado para tu tarjeta gráfica"));
+    push_log(log, t("✔ Listo: PyTorch preparado para tu GPU"));
     Ok(())
 }
 
 /// Reinstall PyTorch from `index` (a card's own) or from PyPI.
 fn torch_from(index: Option<&str>, log: &Log, progress: &Progress) -> Result<(), String> {
-    push_log(log, t("Descargando el PyTorch para tu tarjeta gráfica (varios GB)…"));
+    push_log(log, t("Descargando el PyTorch para tu GPU (varios GB)…"));
     progress.set(0.05);
     let mut c = if let Some(uv) = find_uv() {
         let mut c = Command::new(uv);
@@ -718,7 +705,7 @@ pub fn kanji_to_kana(lines: &[String], words: bool) -> Result<Vec<String>, Strin
     if !has_kakasi() {
         return Err(t("Falta el diccionario de kanji").to_string());
     }
-    let dir = work_dir("romaji");
+    let dir = temp_work_dir("romaji");
     let script = dir.join("kana.py");
     let input = dir.join("entrada.txt");
     std::fs::write(&script, crate::romanize::KAKASI_SCRIPT).map_err(|e| e.to_string())?;
@@ -779,7 +766,7 @@ pub fn pitch_ai(mono: &[f32], sr: u32, engine: &str, log: &Log, progress: &Progr
     if !(if rmvpe { has_rmvpe() } else { has_crepe() }) {
         return Err(tf("{} no está instalado. Instálalo en Herramientas → Herramientas de IA local y dependencias.", &[name.to_string()]));
     }
-    let dir = work_dir(if rmvpe { "rmvpe" } else { "crepe" });
+    let dir = temp_work_dir(if rmvpe { "rmvpe" } else { "crepe" });
     let wav = dir.join("voz.wav");
     let out = dir.join("tono.txt");
     let script = dir.join("tono.py");
@@ -925,7 +912,7 @@ pub fn vocal_model_name(model: &str) -> &'static str {
 /// Isolate the voice with a RoFormer model. Returns (voice, music).
 pub fn roformer(audio: &Path, model: &str, log: &Log, progress: &Progress) -> Result<(PathBuf, Option<PathBuf>), String> {
     let exe = find_tool("audio-separator").ok_or_else(|| t("El separador con IA (audio-separator) no está instalado").to_string())?;
-    let out = work_dir("voz-ia");
+    let out = temp_work_dir("voz-ia");
     let _ = std::fs::remove_dir_all(&out);
     let _ = std::fs::create_dir_all(&out);
     push_log(log, &tf("Aislando la voz con {} (la primera vez se descarga el modelo)…", &[model.to_string()]));
@@ -950,7 +937,7 @@ pub const KARAOKE_MODELS: [(&str, &str); 2] = [
 /// Returns (lead, rest): if `audio` is an isolated vocal, the rest is the backing vocals.
 pub fn karaoke(audio: &Path, model: &str, log: &Log, progress: &Progress) -> Result<(PathBuf, Option<PathBuf>), String> {
     let exe = find_tool("audio-separator").ok_or_else(|| t("El separador de coros no está instalado").to_string())?;
-    let out = work_dir("coros");
+    let out = temp_work_dir("coros");
     let _ = std::fs::remove_dir_all(&out);
     let _ = std::fs::create_dir_all(&out);
     push_log(log, &tf("Separando la voz principal de los coros con {} (la primera vez se descarga el modelo)…", &[model.to_string()]));
@@ -962,8 +949,9 @@ pub fn karaoke(audio: &Path, model: &str, log: &Log, progress: &Progress) -> Res
     Ok((lead, find("(Instrumental)")))
 }
 
-fn work_dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("ultrastar_creador_{name}_{}", std::process::id()));
+/// A folder in the temporary one that only this run of the program uses.
+pub fn temp_work_dir(name: &str) -> PathBuf {
+    let d = crate::files::temp_file(name);
     let _ = std::fs::create_dir_all(&d);
     d
 }
@@ -983,7 +971,6 @@ pub fn language_code(lang: &str) -> Option<&'static str> {
     })
 }
 
-/// Run Whisper on the audio; returns (lyrics lines, timed words).
 /// Lines Whisper is known to make up when there's no clear speech.
 fn is_whisper_hallucination(text: &str) -> bool {
     let l = text.to_lowercase();
@@ -996,7 +983,7 @@ fn is_whisper_hallucination(text: &str) -> bool {
 }
 
 pub fn whisper(audio: &Path, model: &str, lang: &str, x: bool, log: &Log, progress: &Progress) -> Result<(Vec<String>, Vec<Word>), String> {
-    let out = work_dir("whisper");
+    let out = temp_work_dir("whisper");
     let exe = if x {
         find_whisperx().ok_or_else(|| t("WhisperX no está instalado. Instálalo en Herramientas → Herramientas de IA.").to_string())?
     } else {
@@ -1027,7 +1014,7 @@ pub fn whisper(audio: &Path, model: &str, lang: &str, x: bool, log: &Log, progre
     push_log(log, &tf("Transcribiendo con {} y el modelo {} (la primera vez se descarga)…", &[name.to_string(), model.to_string()]));
     let done = match run_streaming(make(device), log, Some((progress, 0.05, 0.98))) {
         Err(_) if device != Some("cpu") && gpu_memory_in_log(log) => {
-            push_log(log, t("La tarjeta gráfica no tiene memoria libre: se repite con el procesador (más lento)"));
+            push_log(log, t("La GPU no tiene memoria libre: se repite con el procesador (más lento)"));
             run_streaming(make(Some("cpu")), log, Some((progress, 0.05, 0.98)))
         }
         r => r,
@@ -1087,7 +1074,7 @@ fn fill_missing_times(words: &mut [Word]) {
 /// Run Demucs to isolate the vocals; returns (vocals.wav, no_vocals.wav).
 pub fn demucs(audio: &Path, model: &str, log: &Log, progress: &Progress) -> Result<(PathBuf, Option<PathBuf>), String> {
     let exe = find_tool("demucs").ok_or_else(|| t("Demucs no está instalado. Usa «Instalar herramientas de IA».").to_string())?;
-    let out = work_dir("demucs");
+    let out = temp_work_dir("demucs");
     let mut cmd = Command::new(exe);
     cmd.args(["-n", model, "--two-stems=vocals", "-o"]).arg(&out).arg(audio);
     push_log(log, &tf("Separando la voz con el modelo {} (la primera vez se descarga)…", &[model.to_string()]));
@@ -1116,6 +1103,16 @@ pub fn find_ytdlp() -> Option<PathBuf> {
 }
 
 /// Download the official stand-alone yt-dlp program into the app's folder.
+/// A program just downloaded takes its place, ready to run.
+fn put_program(from: &Path, to: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(from, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    }
+    std::fs::rename(from, to).map_err(|e| e.to_string())
+}
+
 pub fn install_ytdlp(log: &Log, progress: &Progress) -> Result<(), String> {
     let dest = ytdlp_local();
     let _ = std::fs::create_dir_all(dest.parent().unwrap());
@@ -1132,8 +1129,12 @@ pub fn install_ytdlp(log: &Log, progress: &Progress) -> Result<(), String> {
     push_log(log, &tf("Descargando yt-dlp desde {}", std::slice::from_ref(&url)));
     progress.set(0.1);
     let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-    c.args(["-L", "--fail", "-o"]).arg(&dest).arg(&url);
-    if run_streaming(c, log, Some((progress, 0.1, 0.95))).is_err() {
+    // apart first: a download cut halfway must not take the place of one that works
+    let part = dest.with_extension("part");
+    c.args(["-L", "--fail", "-o"]).arg(&part).arg(&url);
+    let got = run_streaming(c, log, Some((progress, 0.1, 0.95))).and_then(|()| put_program(&part, &dest));
+    if got.is_err() {
+        let _ = std::fs::remove_file(&part);
         // fall back to Python packages
         if let Some(uv) = find_uv() {
             let mut c = Command::new(&uv);
@@ -1144,13 +1145,6 @@ pub fn install_ytdlp(log: &Log, progress: &Progress) -> Result<(), String> {
             run_streaming(c, log, None).map_err(|e| tf("La instalación falló: {}", &[e]))?;
         } else {
             return Err(t("No se pudo descargar yt-dlp. Comprueba la conexión a internet.").to_string());
-        }
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if dest.is_file() {
-            let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755));
         }
     }
     progress.set(1.0);
@@ -1185,7 +1179,7 @@ pub const YT_BROWSERS: [&str; 9] = ["firefox", "chrome", "chromium", "edge", "br
 static YT_AUTH: Mutex<YtAuth> = Mutex::new(YtAuth { browser: String::new(), cookies_file: String::new(), po_token: String::new() });
 
 pub fn set_yt_auth(a: YtAuth) {
-    *YT_AUTH.lock().unwrap() = a;
+    *crate::files::lock(&YT_AUTH) = a;
 }
 
 /// yt-dlp arguments for the cookies and the PO Token.
@@ -1216,10 +1210,11 @@ pub fn yt_auth_args(a: &YtAuth) -> Vec<String> {
 
 /// Add a hint to YouTube errors that cookies or a PO Token would solve.
 fn yt_hint(e: String) -> String {
+    // (whole expressions: «age» is also in «webpage», «bot» in «both»)
     let l = e.to_lowercase();
-    if ["sign in", "cookies", "private", "members", "age", "confirm your age", "login"].iter().any(|k| l.contains(k)) {
+    if ["sign in", "--cookies", "private video", "members-only", "join this channel", "your age", "age-restricted", "login required", "log in"].iter().any(|k| l.contains(k)) {
         format!("{e}\n{}", t("Consejo: este vídeo pide iniciar sesión. Usa «Opciones avanzadas» → Cookies (del navegador donde tienes abierta la sesión de YouTube o un archivo cookies.txt)."))
-    } else if ["403", "forbidden", "po token", "po_token", "bot"].iter().any(|k| l.contains(k)) {
+    } else if ["http error 403", "forbidden", "po token", "po_token", "not a bot", "http error 429"].iter().any(|k| l.contains(k)) {
         format!("{e}\n{}", t("Consejo: YouTube está bloqueando la descarga. Actualiza yt-dlp (menú Herramientas) y, si sigue fallando, prueba con cookies o con un PO Token en «Opciones avanzadas»."))
     } else {
         e
@@ -1233,7 +1228,7 @@ fn ytdlp_cmd() -> Result<Command, String> {
     if let Some(f) = find_ffmpeg() {
         c.arg("--ffmpeg-location").arg(f);
     }
-    c.args(yt_auth_args(&YT_AUTH.lock().unwrap()));
+    c.args(yt_auth_args(&crate::files::lock(&YT_AUTH)));
     Ok(c)
 }
 
@@ -1247,11 +1242,7 @@ pub struct YtInfo {
 pub fn yt_info(url: &str) -> Result<YtInfo, String> {
     let mut c = ytdlp_cmd()?;
     c.arg("-J").arg(url).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
+    crate::files::quiet(&mut c);
     let out = c.output().map_err(|e| e.to_string())?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
@@ -1766,11 +1757,7 @@ fn version_of(name: &str, out: &str) -> String {
 
 fn quiet(c: &mut Command) {
     c.stdin(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
+    crate::files::quiet(c);
 }
 
 pub fn ffmpeg_encoders(ffmpeg: &Path) -> String {
@@ -1968,12 +1955,9 @@ pub fn install_ffmpeg(log: &Log, progress: &Progress) -> Result<(), String> {
     for name in ["ffmpeg", "ffprobe"] {
         if let Some(found) = find_file(&dl, &exe_name(name)) {
             let target = dest.join(exe_name(name));
-            std::fs::copy(&found, &target).map_err(|e| e.to_string())?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755));
-            }
+            let part = target.with_extension("part");
+            std::fs::copy(&found, &part).map_err(|e| e.to_string())?;
+            put_program(&part, &target)?;
         }
     }
     let _ = std::fs::remove_dir_all(&dl);
@@ -2098,6 +2082,18 @@ mod media_tests {
     }
 
     #[test]
+    fn the_advice_fits_the_error() {
+        let cookies = |e: &str| yt_hint(e.into()).contains("cookies.txt");
+        assert!(cookies("ERROR: [youtube] x: Sign in to confirm you're not a bot"));
+        assert!(cookies("ERROR: [youtube] x: Sign in to confirm your age"));
+        assert!(!cookies("ERROR: unable to download webpage: HTTP Error 403: Forbidden"));
+        assert!(yt_hint("ERROR: unable to download video data: HTTP Error 403: Forbidden".into()).contains('\n'));
+        // the network is down: nothing to advise about the login
+        let e = "ERROR: unable to download webpage: both servers timed out";
+        assert_eq!(yt_hint(e.into()), e);
+    }
+
+    #[test]
     fn filters_whisper_inventions() {
         assert!(is_whisper_hallucination("Subtítulos realizados por la comunidad de Amara.org"));
         assert!(is_whisper_hallucination("Thanks for watching!"));
@@ -2149,7 +2145,7 @@ fn stem_name(file_stem: &str) -> String {
 pub fn demucs_stems(audio: &Path, model: &str, o: &DemucsOpts, out: &Path, log: &Log, progress: Option<(&Progress, f32, f32)>) -> Result<Vec<(String, PathBuf)>, String> {
     match demucs_stems_on(audio, model, o, out, log, progress) {
         Err(e) if o.device != "cpu" && (is_out_of_gpu_memory(&e) || gpu_memory_in_log(log)) => {
-            push_log(log, t("La tarjeta gráfica no tiene memoria libre: se repite con el procesador (más lento)"));
+            push_log(log, t("La GPU no tiene memoria libre: se repite con el procesador (más lento)"));
             let _ = std::fs::remove_dir_all(out);
             let cpu = DemucsOpts { device: "cpu".into(), ..o.clone() };
             demucs_stems_on(audio, model, &cpu, out, log, progress)
@@ -2207,7 +2203,7 @@ fn run_separator(exe: &Path, audio: &Path, model: &str, cpu: bool, out: &Path, l
     };
     match run_streaming(make(cpu), log, progress) {
         Err(_) if !cpu && gpu_memory_in_log(log) => {
-            push_log(log, t("La tarjeta gráfica no tiene memoria libre: se repite con el procesador (más lento)"));
+            push_log(log, t("La GPU no tiene memoria libre: se repite con el procesador (más lento)"));
             let _ = std::fs::remove_dir_all(out);
             run_streaming(make(true), log, progress)
         }
@@ -2284,9 +2280,6 @@ pub fn encode_audio(src: &Path, out_no_ext: &Path, fmt: &str, kbps: u32) -> Resu
 }
 
 /// A fresh folder in the temp folder for a job.
-pub fn temp_work_dir(name: &str) -> PathBuf {
-    work_dir(name)
-}
 
 #[cfg(test)]
 mod stem_tests {

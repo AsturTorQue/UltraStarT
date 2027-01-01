@@ -281,6 +281,7 @@ impl App {
     pub(super) fn open_stems(&mut self) {
         let st = &mut self.stems;
         st.show = true;
+        win::raise("stems_window");
         if let Some(m) = self.config.get("pistas_modelo") {
             if MODELS.iter().any(|x| x.0 == m) && st.files.is_empty() {
                 st.model = m.to_string();
@@ -317,7 +318,7 @@ impl App {
         self.stems.results = None;
         self.stems.tab = StemsTab::Songs;
         let log = self.tool_log.clone();
-        self.spawn_job(t("Separando instrumentos"), move |p| JobMsg::Stems(run(&job, &log, p)));
+        self.spawn_free_job(t("Separando instrumentos"), move |p| JobMsg::Stems(run(&job, &log, p)));
     }
 
     pub(super) fn stems_done(&mut self, r: StemsResult) {
@@ -395,8 +396,8 @@ impl App {
     fn stems_add_files(&mut self) {
         let mut dlg = rfd::FileDialog::new()
             .set_title(t("Canciones para separar"))
-            .add_filter("Audio / vídeo", &["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "mov", "aiff", "aif"])
-            .add_filter("Todos", &["*"]);
+            .add_filter(t("Audio y vídeo"), &["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "mov", "aiff", "aif"])
+            .add_filter(t("Todos los archivos"), &["*"]);
         if let Some(d) = &self.project_dir {
             dlg = dlg.set_directory(d);
         }
@@ -568,10 +569,10 @@ impl App {
         }
         kit::block(ui, &th, t("Las IAs usan"), "", |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.radio_value(&mut st.device, String::new(), t("Automático")).on_hover_text(t("La tarjeta gráfica si hay una compatible y tiene memoria libre; si no, el procesador"));
-                ui.radio_value(&mut st.device, "cpu".to_string(), t("Procesador"));
+                ui.radio_value(&mut st.device, String::new(), t("Automático")).on_hover_text(t("La GPU si hay una compatible y tiene memoria libre; si no, el procesador"));
+                ui.radio_value(&mut st.device, "cpu".to_string(), t("Procesador (CPU)"));
                 if demucs {
-                    ui.radio_value(&mut st.device, "cuda".to_string(), t("Tarjeta gráfica"));
+                    ui.radio_value(&mut st.device, "cuda".to_string(), t("GPU"));
                 }
             });
         });
@@ -663,7 +664,7 @@ mod tests {
         };
         let log: tools::Log = Default::default();
         let r = run(&job, &log, &Progress::new());
-        for l in log.lock().unwrap().iter().rev().take(15) {
+        for l in crate::files::lock(&log).iter().rev().take(15) {
             println!("LOG {l}");
         }
         for (f, r) in &r {

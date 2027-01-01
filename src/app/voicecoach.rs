@@ -157,10 +157,7 @@ impl VoiceLog {
         let extra = self.done.len().saturating_sub(5000);
         self.done.drain(..extra);
         if let Some(p) = &self.path {
-            if let Some(d) = p.parent() {
-                let _ = std::fs::create_dir_all(d);
-            }
-            let _ = std::fs::write(p, self.to_json());
+            let _ = crate::files::write_whole(p, self.to_json());
         }
     }
 
@@ -460,6 +457,7 @@ fn one_decimal(x: f32) -> String {
 impl App {
     pub(super) fn open_voice(&mut self) {
         self.voice.show = true;
+        win::raise("voice_window");
         if self.voice.log.path.is_none() {
             self.voice.log = VoiceLog::load();
         }

@@ -566,6 +566,7 @@ impl App {
         }
         if self.track_or_listen(PitchThen::Score).is_some() {
             self.score_state.show = true;
+            win::raise(t("🎤 Puntuación de prueba"));
         }
     }
 

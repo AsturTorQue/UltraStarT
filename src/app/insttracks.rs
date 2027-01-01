@@ -58,13 +58,13 @@ pub(super) fn separate_tracks(a: &AudioData, s: &analysis::AnalysisSettings, log
     let path = match a.path.clone() {
         Some(p) => p,
         None => {
-            let p = std::env::temp_dir().join("ultrastart_instrumentos_mezcla.wav");
+            let p = crate::files::temp_file("instrumentos_mezcla.wav");
             audio::write_wav(&p, &a.mono, a.sr).map_err(|e| e.to_string())?;
             p
         }
     };
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    let out = std::env::temp_dir().join(format!("ultrastart_instrumentos_{}_{stamp}", std::process::id()));
+    // (the tracks stay there while the program runs: one of them can be used as the voice)
+    let out = crate::files::new_temp_file("instrumentos");
     let opts = tools::DemucsOpts { two_stems: None, shifts: 1, overlap: 0.25, device: String::new(), jobs: 1, clip: "rescale".into() };
     let stems = tools::demucs_stems(&path, "htdemucs_6s", &opts, &out, log, Some((p, 0.02, 0.75)))?;
     let mut v = vec![];

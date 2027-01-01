@@ -19,7 +19,62 @@ pub(crate) fn save_words(txt: &Path, words: &[Word]) {
         return;
     }
     let v: Vec<serde_json::Value> = words.iter().map(|w| serde_json::json!({ "palabra": w.text, "inicio": w.start, "fin": w.end, "fin_de_linea": w.line_end })).collect();
-    let _ = std::fs::write(words_path(txt), serde_json::to_string(&v).unwrap_or_default());
+    let _ = crate::files::write_whole(&words_path(txt), serde_json::to_string(&v).unwrap_or_default());
+}
+
+/// The helper files kept next to a .txt: its copy, the words heard and the notes checked.
+pub(crate) fn sidecars(txt: &Path) -> [PathBuf; 3] {
+    [txt.with_extension("txt.bak"), words_path(txt), reviewed_path(txt)]
+}
+
+/// The .txt `old` is now called `new`: what is kept about it goes with it (its helper files, its
+/// verses and the lyrics being written). Nothing already there is replaced.
+pub(crate) fn song_renamed(old: &Path, new: &Path) {
+    for (a, b) in sidecars(old).iter().zip(&sidecars(new)) {
+        if a.exists() && !b.exists() {
+            let _ = std::fs::rename(a, b);
+        }
+    }
+    move_keys(&[(old.to_path_buf(), new.to_path_buf())], false);
+}
+
+/// The folder `old` is now `new`: the same for the songs inside it.
+pub(crate) fn folder_renamed(old: &Path, new: &Path) {
+    move_keys(&[(old.to_path_buf(), new.to_path_buf())], true);
+}
+
+fn move_keys(list: &[(PathBuf, PathBuf)], folders: bool) {
+    for file in [stanzas_file(), lyricsdraft::drafts_file()] {
+        let mut map = files::read_json_map(&file);
+        if move_keys_in(&mut map, list, folders) {
+            let _ = files::write_json_map(&file, map);
+        }
+    }
+}
+
+/// In a map whose keys are «path of a .txt # singer», change the paths. Returns whether any did.
+fn move_keys_in(map: &mut files::JsonMap, list: &[(PathBuf, PathBuf)], folders: bool) -> bool {
+    let mut changed = false;
+    for (old, new) in list {
+        let keys: Vec<String> = map.keys().cloned().collect();
+        for k in keys {
+            let Some((path, player)) = k.rsplit_once('#') else { continue };
+            let to = if folders {
+                Path::new(path).strip_prefix(old).ok().map(|rest| new.join(rest))
+            } else {
+                (Path::new(path) == old).then(|| new.clone())
+            };
+            let Some(to) = to else { continue };
+            let to = format!("{}#{player}", to.to_string_lossy());
+            if to != k && !map.contains_key(&to) {
+                if let Some(v) = map.remove(&k) {
+                    map.insert(to, v);
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed
 }
 
 /// Notes the person checked and said are fine: (singer, start, pitch, length).
@@ -40,7 +95,7 @@ pub(crate) fn save_reviewed(txt: &Path, set: &std::collections::HashSet<ReviewKe
     }
     let mut v: Vec<&ReviewKey> = set.iter().collect();
     v.sort();
-    let _ = std::fs::write(reviewed_path(txt), serde_json::to_string(&v).unwrap_or_default());
+    let _ = crate::files::write_whole(&reviewed_path(txt), serde_json::to_string(&v).unwrap_or_default());
 }
 
 pub(crate) fn load_reviewed(txt: &Path) -> std::collections::HashSet<ReviewKey> {
@@ -661,7 +716,7 @@ pub(super) fn align_words(words: &[Word], voiced: &[bool]) -> (Vec<Word>, usize)
 
 /// The verses (blank lines between phrases) of each song's lyrics box, kept in the program's own
 /// folder, not with the song: «path of the .txt + singer» → after which phrases.
-fn stanzas_file() -> PathBuf {
+pub(super) fn stanzas_file() -> PathBuf {
     crate::config::data_dir().join("estrofas.json")
 }
 
@@ -669,16 +724,8 @@ fn stanzas_key(txt: &Path, player: u8) -> String {
     format!("{}#{player}", txt.to_string_lossy())
 }
 
-fn stanzas_all() -> serde_json::Map<String, serde_json::Value> {
-    std::fs::read_to_string(stanzas_file())
-        .ok()
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default()
-}
-
 pub(crate) fn save_stanzas(txt: &Path, player: u8, breaks: &[usize]) {
-    let mut all = stanzas_all();
+    let mut all = files::read_json_map(&stanzas_file());
     let key = stanzas_key(txt, player);
     if breaks.is_empty() {
         if all.remove(&key).is_none() {
@@ -687,12 +734,11 @@ pub(crate) fn save_stanzas(txt: &Path, player: u8, breaks: &[usize]) {
     } else {
         all.insert(key, serde_json::json!(breaks));
     }
-    let _ = std::fs::create_dir_all(crate::config::data_dir());
-    let _ = std::fs::write(stanzas_file(), serde_json::Value::Object(all).to_string());
+    let _ = files::write_json_map(&stanzas_file(), all);
 }
 
 pub(crate) fn load_stanzas(txt: &Path, player: u8) -> Vec<usize> {
-    stanzas_all()
+    files::read_json_map(&stanzas_file())
         .get(&stanzas_key(txt, player))
         .and_then(|v| v.as_array().cloned())
         .map(|a| a.iter().filter_map(|x| x.as_u64().map(|x| x as usize)).collect())
@@ -720,6 +766,22 @@ pub(super) fn onset_before(db: &[f32], pitched: usize, floor: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_kept_about_a_song_follows_its_name() {
+        let p = PathBuf::from;
+        let mut map = files::JsonMap::new();
+        map.insert("/c/uno/a.txt#0".into(), serde_json::json!([1]));
+        map.insert("/c/uno/a.txt#1".into(), serde_json::json!([2]));
+        map.insert("/c/unos/a.txt#0".into(), serde_json::json!([3]));
+        assert!(move_keys_in(&mut map, &[(p("/c/uno/a.txt"), p("/c/uno/b.txt"))], false));
+        assert!(move_keys_in(&mut map, &[(p("/c/uno"), p("/c/dos"))], true));
+        // (on Windows the new part is joined with «\»)
+        let mut keys: Vec<String> = map.keys().map(|k| k.replace('\\', "/")).collect();
+        keys.sort();
+        assert_eq!(keys, ["/c/dos/b.txt#0", "/c/dos/b.txt#1", "/c/unos/a.txt#0"]);
+        assert!(!move_keys_in(&mut map, &[(p("/c/tres"), p("/c/x"))], true));
+    }
 
     #[test]
     fn transcribed_phrases_move_to_where_the_voice_sings() {

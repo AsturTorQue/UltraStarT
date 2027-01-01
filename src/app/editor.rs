@@ -8,6 +8,29 @@ use egui::{Align2, FontId, Rect, RichText, Sense, Stroke, StrokeKind};
 /// Furthest zoom-out: a whole song fits even with #BPM ×8.
 pub(super) const MIN_PX_PER_BEAT: f32 = 0.2;
 
+/// The line of a tone heard, between two moments (seconds). It breaks at the silences and at
+/// the big jumps (more than `jump` pixels). `at`: where a moment and a tone go on the map.
+fn pitch_curve(track: &analysis::PitchTrack, (t0, t1): (f64, f64), px_per_frame: f32, jump: f32, stroke: Stroke, at: &dyn Fn(f64, f32) -> Pos2) -> Vec<egui::Shape> {
+    let frame = |t: f64| ((t - analysis::FRAME_OFFSET_S) / analysis::HOP_S).max(0.0) as usize;
+    // zoomed out, one point per pixel is enough
+    let stride = ((1.0 / px_per_frame.max(1e-3)) as usize).max(1);
+    let mut shapes = vec![];
+    let mut prev: Option<Pos2> = None;
+    for f in (frame(t0)..(frame(t1) + 1).min(track.midi.len())).step_by(stride) {
+        let m = track.midi[f];
+        if m.is_nan() {
+            prev = None;
+            continue;
+        }
+        let p = at(analysis::frame_time(f), m);
+        if let Some(q) = prev.filter(|q| (q.y - p.y).abs() < jump) {
+            shapes.push(egui::Shape::line_segment([q, p], stroke));
+        }
+        prev = Some(p);
+    }
+    shapes
+}
+
 impl App {
     /// Make the notes from `lo` to `hi` (MIDI) fill the height of the roll, with one row to spare.
     fn fit_pitch_rows(&mut self, lo: f32, hi: f32, height: f32) {
@@ -17,7 +40,6 @@ impl App {
         self.view.pitch_top = (hi + lo) / 2.0 + rows / 2.0;
     }
 
-    /// Buttons and slider for the height of the note map.
     /// Mark how a note matches the voice: a coloured line under it, an arrow with the
     /// semitones to move, and for the selected note a dashed box where the voice really is.
     fn draw_match(&self, rp: &egui::Painter, r: Rect, mt: pitchcheck::Match, sel: bool, pitch: i32, my: &dyn Fn(f32) -> f32) {
@@ -43,6 +65,7 @@ impl App {
         }
     }
 
+    /// Buttons and slider for the height of the note map.
     pub(super) fn pitch_zoom_bar(&mut self, ui: &mut egui::Ui) {
         ui.label(t("Alto"));
         let before = self.view.px_per_semi;
@@ -366,67 +389,20 @@ impl App {
         let roll_clip = Rect::from_min_max(Pos2::new(x0, roll.min.y), roll.max);
         let rp = ui.painter_at(roll_clip);
 
-        // ---- detected pitch curve
+        // ---- detected pitch curve, and the tone of each separated instrument («fantasma»), faint
+        let secs = (self.song.beat_to_sec(vis_b0), self.song.beat_to_sec(vis_b1));
+        let px_per_frame = analysis::HOP_S as f32 / self.song.beat_secs() as f32 * v.px_per_beat;
+        let jump = v.px_per_semi * 3.0;
+        let at = |sec: f64, m: f32| Pos2::new(bx(self.song.sec_to_beat(sec)), my(m));
         if let Some(track) = self.pitch_track() {
-            let t0 = self.song.beat_to_sec(vis_b0);
-            let t1 = self.song.beat_to_sec(vis_b1);
-            let f0 = (((t0 - analysis::FRAME_OFFSET_S) / analysis::HOP_S).max(0.0)) as usize;
-            let f1 = ((((t1 - analysis::FRAME_OFFSET_S) / analysis::HOP_S).max(0.0)) as usize + 1).min(track.midi.len());
-            let px_per_frame = analysis::HOP_S as f32 / self.song.beat_secs() as f32 * v.px_per_beat;
-            let stride = ((1.0 / px_per_frame.max(1e-3)) as usize).max(1);
-            let mut prev: Option<Pos2> = None;
-            let mut shapes = vec![];
-            let mut f = f0;
-            while f < f1 {
-                let m = track.midi[f];
-                if m.is_nan() {
-                    prev = None;
-                } else {
-                    let t = analysis::frame_time(f);
-                    let p = Pos2::new(bx(self.song.sec_to_beat(t)), my(m));
-                    if let Some(q) = prev {
-                        if (q.y - p.y).abs() < v.px_per_semi * 3.0 {
-                            shapes.push(egui::Shape::line_segment([q, p], Stroke::new(2.0_f32, PITCH_CURVE.linear_multiply(0.8))));
-                        }
-                    }
-                    prev = Some(p);
-                }
-                f += stride;
-            }
-            rp.extend(shapes);
+            let stroke = Stroke::new(2.0_f32, PITCH_CURVE.linear_multiply(0.8));
+            rp.extend(pitch_curve(track, secs, px_per_frame, jump, stroke, &at));
         }
-
-        // ---- instruments («fantasma»): the tone of each separated instrument, faint
         if let Some(g) = self.inst_ghosts_here().filter(|g| g.show) {
-            let t0 = self.song.beat_to_sec(vis_b0);
-            let t1 = self.song.beat_to_sec(vis_b1);
-            let px_per_frame = analysis::HOP_S as f32 / self.song.beat_secs() as f32 * v.px_per_beat;
-            let stride = ((1.0 / px_per_frame.max(1e-3)) as usize).max(1);
-            let mut shapes = vec![];
             for tr in g.tracks.iter().filter(|t| t.visible) {
-                let track = &tr.track;
-                let col = insttracks::color_of(&tr.name).gamma_multiply(g.opacity);
-                let f0 = (((t0 - analysis::FRAME_OFFSET_S) / analysis::HOP_S).max(0.0)) as usize;
-                let f1 = ((((t1 - analysis::FRAME_OFFSET_S) / analysis::HOP_S).max(0.0)) as usize + 1).min(track.midi.len());
-                let mut prev: Option<Pos2> = None;
-                let mut f = f0;
-                while f < f1 {
-                    let m = track.midi[f];
-                    if m.is_nan() {
-                        prev = None;
-                    } else {
-                        let p = Pos2::new(bx(self.song.sec_to_beat(analysis::frame_time(f))), my(m));
-                        if let Some(q) = prev {
-                            if (q.y - p.y).abs() < v.px_per_semi * 3.0 {
-                                shapes.push(egui::Shape::line_segment([q, p], Stroke::new(1.5_f32, col)));
-                            }
-                        }
-                        prev = Some(p);
-                    }
-                    f += stride;
-                }
+                let stroke = Stroke::new(1.5_f32, insttracks::color_of(&tr.name).gamma_multiply(g.opacity));
+                rp.extend(pitch_curve(&tr.track, secs, px_per_frame, jump, stroke, &at));
             }
-            rp.extend(shapes);
         }
 
         // ---- ghost: another .txt to compare with, under the real notes
@@ -895,9 +871,12 @@ impl App {
                     if let Some(((a, oa), (b, ob))) = border_drag(&d.orig, mode, d.origin_beat) {
                         let border = (oa.end().min(ob.start.max(oa.start + 1)) + db).clamp(oa.start + 1, ob.end() - 1);
                         let (a, b, oa_start, ob_end) = (a, b, oa.start, ob.end());
-                        self.song.notes[a].len = border - oa_start;
-                        self.song.notes[b].start = border;
-                        self.song.notes[b].len = ob_end - border;
+                        // (something else may have changed the notes meanwhile)
+                        if a.max(b) < self.song.notes.len() {
+                            self.song.notes[a].len = border - oa_start;
+                            self.song.notes[b].start = border;
+                            self.song.notes[b].len = ob_end - border;
+                        }
                     }
                 }
                 mode => {

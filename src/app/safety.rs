@@ -10,11 +10,28 @@ use std::time::Duration;
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(60);
 
-fn recovery_txt() -> PathBuf {
-    crate::config::data_dir().join("recuperacion.txt")
+/// The copy being kept now of the song in the editor: its text, and where its files are.
+fn live_copy() -> [PathBuf; 2] {
+    ["recuperacion.txt", "recuperacion.info"].map(|n| crate::config::data_dir().join(n))
 }
-fn recovery_info() -> PathBuf {
-    crate::config::data_dir().join("recuperacion.info")
+
+/// The copy the start screen offers (from the last run, or of a song that was replaced). It is
+/// kept apart, so working on another song doesn't write over it.
+fn offered_copy() -> [PathBuf; 2] {
+    ["recuperacion_anterior.txt", "recuperacion_anterior.info"].map(|n| crate::config::data_dir().join(n))
+}
+
+/// What to do once the person has decided about the unsaved changes of the song in the editor.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Leave {
+    /// take it out (true: stay in the editor with an empty song)
+    Close(bool),
+    Open(PathBuf),
+    Demo,
+    Recover,
+    /// a new project from this audio or video
+    NewFrom(PathBuf),
+    NewFromYoutube,
 }
 
 /// What the start screen offers to bring back.
@@ -31,21 +48,36 @@ pub(crate) struct Safety {
     pub ask_close: bool,
     pub allow_close: bool,
     pub close_after_save: bool,
-    /// «Cerrar la canción» waiting for an answer (stay in the editor?)
-    pub ask_close_song: Option<bool>,
-    pub close_song_after_save: Option<bool>,
+    /// there are unsaved changes: what to do after the answer
+    pub ask_leave: Option<Leave>,
+    pub leave_after_save: Option<Leave>,
     /// (from, to) seconds of the phrase being repeated
     pub loop_range: Option<(f64, f64)>,
 }
 
-/// Look for a recovery copy left by the last run.
-pub(crate) fn find_recovery() -> Option<Recovery> {
-    let p = recovery_txt();
-    let text = std::fs::read_to_string(&p).ok()?;
-    let song = Song::from_txt(&text).ok()?;
-    if song.notes.is_empty() {
-        return None;
+fn song_in(copy: &std::path::Path) -> Option<Song> {
+    let song = Song::from_txt(&std::fs::read_to_string(copy).ok()?).ok()?;
+    (!song.notes.is_empty()).then_some(song)
+}
+
+/// Put the copy being kept in the place of the one offered (unless there is nothing in it).
+fn offer_live_copy() {
+    if song_in(&live_copy()[0]).is_some() {
+        for (a, b) in live_copy().iter().zip(&offered_copy()) {
+            let _ = std::fs::rename(a, b);
+        }
     }
+}
+
+/// When the program starts: look for a copy left by the last run.
+pub(crate) fn find_recovery() -> Option<Recovery> {
+    offer_live_copy();
+    offered_recovery()
+}
+
+fn offered_recovery() -> Option<Recovery> {
+    let [p, _] = offered_copy();
+    let song = song_in(&p)?;
     let age = std::fs::metadata(&p).ok()?.modified().ok()?.elapsed().ok()?.as_secs();
     let when = if age < 3600 {
         tf("hace {} min", &[(age / 60).max(1).to_string()])
@@ -61,9 +93,10 @@ pub(crate) fn find_recovery() -> Option<Recovery> {
     Some(Recovery { label: tf("{} ({} notas)", &[name, song.notes.len().to_string()]), when })
 }
 
-fn remove_recovery() {
-    let _ = std::fs::remove_file(recovery_txt());
-    let _ = std::fs::remove_file(recovery_info());
+fn remove_copy(files: [PathBuf; 2]) {
+    for f in files {
+        let _ = std::fs::remove_file(f);
+    }
 }
 
 impl App {
@@ -80,23 +113,31 @@ impl App {
         if !due {
             return;
         }
-        self.safety.last_autosave = Some(Instant::now());
-        let dir = crate::config::data_dir();
-        let _ = std::fs::create_dir_all(&dir);
-        let info = format!(
-            "{}\n{}\n",
-            self.txt_path.as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
-            self.project_dir.as_ref().map(|p| p.display().to_string()).unwrap_or_default()
-        );
-        let ok = std::fs::write(recovery_txt(), self.song.to_txt(FormatVersion::V110)).is_ok() && std::fs::write(recovery_info(), info).is_ok();
-        if !ok {
+        if !self.write_recovery() {
             self.status = t("No se pudo guardar la copia de seguridad").into();
+        }
+    }
+
+    fn write_recovery(&mut self) -> bool {
+        self.safety.last_autosave = Some(Instant::now());
+        let path = |p: &Option<PathBuf>| p.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+        let info = format!("{}\n{}\n", path(&self.txt_path), path(&self.project_dir));
+        let [txt, about] = live_copy();
+        files::write_whole(&txt, self.song.to_txt(FormatVersion::V110)).is_ok() && files::write_whole(&about, info).is_ok()
+    }
+
+    /// The song is about to be replaced without asking (a party starts, a download ends): what
+    /// wasn't saved is kept and offered on the start screen.
+    fn stash_unsaved(&mut self) {
+        if self.screenshot.is_none() && self.unsaved() && !self.song.notes.is_empty() && self.write_recovery() {
+            offer_live_copy();
+            self.safety.recovery = offered_recovery();
         }
     }
 
     /// The song was saved (or deliberately thrown away): the recovery copy isn't needed.
     pub(super) fn clear_recovery(&mut self) {
-        remove_recovery();
+        remove_copy(live_copy());
         self.safety.last_autosave = None;
     }
 
@@ -118,49 +159,29 @@ impl App {
         });
         ui.add_space(10.0);
         if restore {
-            self.restore_recovery();
+            self.leave_song(Leave::Recover);
         }
         if discard {
-            remove_recovery();
+            remove_copy(offered_copy());
             self.safety.recovery = None;
         }
     }
 
     fn restore_recovery(&mut self) {
         self.safety.recovery = None;
-        let Ok(text) = std::fs::read_to_string(recovery_txt()) else { return };
-        let Ok(song) = Song::from_txt(&text) else { return };
-        let info = std::fs::read_to_string(recovery_info()).unwrap_or_default();
-        let mut lines = info.lines();
-        let txt_path = lines.next().filter(|s| !s.is_empty()).map(PathBuf::from);
-        let project_dir = lines.next().filter(|s| !s.is_empty()).map(PathBuf::from);
-        self.player.stop();
-        self.song = song;
-        self.reset_history();
-        self.bpm_edit = self.song.bpm;
-        self.lyrics = song::lyrics_from_notes(&self.song, 0);
-        self.lyrics_synced = None;
-        self.lyrics_player = 0;
-        self.draft_written = None;
-        self.txt_path = txt_path.clone();
+        let [copy, about] = offered_copy();
+        let Some(song) = song_in(&copy) else { return };
+        let info = std::fs::read_to_string(about).unwrap_or_default();
+        let mut lines = info.lines().map(|l| (!l.is_empty()).then(|| PathBuf::from(l)));
+        let (txt, dir) = (lines.next().flatten(), lines.next().flatten());
+        self.put_song(song, txt, dir);
         self.load_draft_into_box();
-        self.project_dir = project_dir.or_else(|| txt_path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf)));
-        self.analysis = None;
-        self.audio = None;
-        self.vocal = None;
-        self.selected.clear();
-        self.screen = Screen::Editor;
-        self.step = 1;
-        self.fit_pending = true;
         self.dirty = true;
-        self.status = t("Canción recuperada. Guárdala para no perderla.").into();
-        if let Some(dir) = self.project_dir.clone() {
-            let ap = dir.join(&self.song.audio_file);
-            if !self.song.audio_file.is_empty() && ap.exists() && !self.busy() {
-                self.skip_analyze_once = true;
-                self.start_load_audio(ap);
-            }
+        // (only forgotten once the same song is kept as the one in the editor)
+        if self.write_recovery() {
+            remove_copy(offered_copy());
         }
+        self.status = t("Canción recuperada. Guárdala para no perderla.").into();
     }
 
     // ------------------------------------------------------------------ closing
@@ -171,9 +192,10 @@ impl App {
             return;
         }
         if ctx.input(|i| i.viewport().close_requested()) {
-            if self.safety.allow_close || !self.dirty || self.song.notes.is_empty() {
-                if !self.dirty {
-                    remove_recovery();
+            let unsaved = self.unsaved();
+            if self.safety.allow_close || !unsaved || self.song.notes.is_empty() {
+                if !unsaved {
+                    self.clear_recovery();
                 }
                 return;
             }
@@ -188,7 +210,7 @@ impl App {
         if self.safety.close_after_save && !self.dirty {
             self.safety.close_after_save = false;
             self.safety.allow_close = true;
-            remove_recovery();
+            self.clear_recovery();
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if !self.safety.ask_close {
@@ -226,7 +248,7 @@ impl App {
         if quit {
             self.safety.ask_close = false;
             self.safety.allow_close = true;
-            remove_recovery();
+            self.clear_recovery();
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if cancel {
@@ -236,52 +258,124 @@ impl App {
 
     // ------------------------------------------------------------------ close the song
 
-    /// «✖ Cerrar la canción» / «Nueva canción vacía»: asks first if there are unsaved changes.
-    /// `stay`: stay in the editor with an empty song (instead of going to the start screen).
-    pub(super) fn ask_close_song(&mut self, stay: bool) {
-        if self.unsaved() {
-            self.safety.ask_close_song = Some(stay);
+    /// Something is going to take the place of the song in the editor («✖ Cerrar la canción»,
+    /// opening another one, a new project…): asks first if there are unsaved changes.
+    pub(super) fn leave_song(&mut self, next: Leave) {
+        // (a song still loading its audio can be left at any time)
+        if self.job.as_ref().is_some_and(|j| j.label != LOADING) {
+            self.status = t("Espera a que termine la tarea en curso").into();
+        } else if self.unsaved() {
+            self.safety.ask_leave = Some(next);
         } else {
-            self.close_song(stay);
+            self.do_leave(next);
         }
     }
 
-    /// Take the song out of the editor (its files are not touched).
-    pub(super) fn close_song(&mut self, stay: bool) {
+    fn do_leave(&mut self, next: Leave) {
+        match next {
+            Leave::Close(stay) => self.close_song(stay),
+            Leave::Open(p) => self.open_txt_path(p),
+            Leave::Demo => {
+                self.load_demo();
+                self.screen = Screen::Editor;
+                self.step = 1;
+            }
+            Leave::Recover => self.restore_recovery(),
+            Leave::NewFrom(p) => self.new_project_from_path(p),
+            Leave::NewFromYoutube => self.new_project_from_youtube(),
+        }
+    }
+
+    /// Everything that belongs to the song in the editor goes: notes, audio, voice, lyrics, what
+    /// was found in it, and the task working on it. Every way of changing song starts here.
+    pub(super) fn reset_song(&mut self) {
         self.flush_draft();
+        self.stash_unsaved();
+        self.song_id += 1;
+        if self.job.as_ref().is_some_and(|j| j.song.is_some()) {
+            // its result would land on the next song
+            self.job = None;
+        }
+        (self.audio_waiting, self.auto, self.analysis_grid) = (None, None, None);
+        (self.pending_auto, self.skip_analyze_once) = (false, false);
         self.player.stop();
         self.song = Song::default();
         self.reset_history();
         self.bpm_edit = self.song.bpm;
+        // lyrics
         self.lyrics.clear();
-        self.lyrics_synced = None;
+        (self.lyrics_synced, self.lyrics_sig, self.lyrics_live_line) = (None, None, None);
         self.lyrics_player = 0;
-        self.draft_written = None;
-        self.audio = None;
-        self.vocal = None;
-        self.voice_full = None;
-        self.backing = None;
-        self.instrumental = None;
-        self.analysis = None;
-        self.voice_pitch = None;
-        self.txt_path = None;
-        self.project_dir = None;
+        (self.draft_written, self.phrase_text) = (None, None);
         self.whisper_words.clear();
         self.words_before_fit = None;
-        self.reviewed.clear();
-        self.final_check = Default::default();
-        self.replace = None;
-        self.ghost = None;
-        self.cover_src = None;
-        self.background_src = None;
-        self.video_src = None;
+        self.glue_ticks.clear();
+        // sound, and what was heard in it
+        (self.audio, self.vocal, self.voice_full, self.backing, self.instrumental) = (None, None, None, None, None);
+        (self.analysis, self.voice_pitch, self.inst_ghosts, self.audition) = (None, None, None, None);
+        (self.listen_span, self.safety.loop_range) = (None, None);
+        // files
+        (self.txt_path, self.project_dir, self.cover_src, self.background_src, self.video_src) = (None, None, None, None, None);
+        // what was being done with it
         self.selected.clear();
-        self.audition = None;
-        self.listen_span = None;
+        (self.drag, self.paste_mark, self.arrow_edge, self.ctx_note, self.tap_start) = (None, None, None, None, None);
+        self.tap_index = 0;
         self.active_player = 0;
+        self.reviewed.clear();
+        (self.replace, self.ghost, self.yt_offer) = (None, None, None);
+        self.final_check = Default::default();
+        self.clone_st = Default::default();
+        self.lyrics_check.show = false;
+        self.lyrics_check.report = Default::default();
+        self.lrc.forget_song();
         self.dirty = false;
         self.saved_as = None;
         self.clear_recovery();
+    }
+
+    /// Put a song in the editor in place of the one there, with everything kept next to its .txt,
+    /// and load its audio.
+    pub(super) fn put_song(&mut self, song: Song, txt: Option<PathBuf>, dir: Option<PathBuf>) {
+        self.reset_song();
+        self.song = song;
+        self.bpm_edit = self.song.bpm;
+        self.lyrics = song::lyrics_from_notes(&self.song, 0);
+        if let Some(p) = &txt {
+            self.lyrics = song::with_stanza_breaks(&self.lyrics, &fixes::load_stanzas(p, 0));
+            // the words Whisper heard, if they were kept with the song
+            self.whisper_words = fixes::load_words(p);
+            self.reviewed = fixes::load_reviewed(p);
+        }
+        self.project_dir = dir.or_else(|| txt.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf)));
+        self.txt_path = txt;
+        self.screen = Screen::Editor;
+        self.step = 1;
+        self.fit_pending = true;
+        let Some(dir) = self.project_dir.clone() else { return };
+        let there = |name: &str| Some(dir.join(name)).filter(|p| !name.is_empty() && p.exists());
+        self.cover_src = there(&self.song.cover);
+        self.background_src = there(&self.song.background);
+        self.video_src = there(&self.song.video);
+        if let Some(audio) = there(&self.song.audio_file) {
+            if self.job.is_some() {
+                self.audio_waiting = Some(audio);
+            } else {
+                self.load_song_audio(audio);
+            }
+        }
+    }
+
+    /// Load the audio of a song that already has its notes.
+    pub(super) fn load_song_audio(&mut self, audio: PathBuf) {
+        self.skip_analyze_once = true;
+        self.start_load_audio(audio);
+    }
+
+    /// Take the song out of the editor (its files are not touched).
+    pub(super) fn close_song(&mut self, stay: bool) {
+        // (the changes, if there were any, have been thrown away on purpose)
+        self.dirty = false;
+        self.reset_song();
         self.step = 0;
         if stay {
             self.screen = Screen::Editor;
@@ -293,20 +387,23 @@ impl App {
     }
 
     /// The question «¿Guardar antes de cerrar?».
-    pub(super) fn close_song_modal(&mut self, ctx: &egui::Context) {
-        // saved from the question: now close
-        if let Some(stay) = self.safety.close_song_after_save {
+    pub(super) fn leave_song_modal(&mut self, ctx: &egui::Context) {
+        // saved from the question: now go on
+        if self.safety.leave_after_save.is_some() {
             if !self.dirty {
-                self.safety.close_song_after_save = None;
-                self.close_song(stay);
+                if let Some(next) = self.safety.leave_after_save.take() {
+                    self.do_leave(next);
+                }
             } else if !self.checks.show {
                 // the save was cancelled
-                self.safety.close_song_after_save = None;
+                self.safety.leave_after_save = None;
             }
         }
-        let Some(stay) = self.safety.ask_close_song else { return };
+        if self.safety.ask_leave.is_none() {
+            return;
+        }
         let (mut save, mut discard, mut cancel) = (false, false, false);
-        egui::Modal::new(egui::Id::new("ask_close_song")).show(ctx, |ui| {
+        egui::Modal::new(egui::Id::new("ask_leave_song")).show(ctx, |ui| {
             ui.set_width(380.0);
             ui.label(RichText::new(t("¿Guardar los cambios antes de cerrar la canción?")).size(17.0).strong());
             ui.label(RichText::new(t("Si la cierras sin guardar, se pierden los cambios desde la última vez que guardaste.")).color(self.th.dim));
@@ -324,16 +421,16 @@ impl App {
             });
         });
         if save {
-            self.safety.ask_close_song = None;
-            self.safety.close_song_after_save = Some(stay);
+            self.safety.leave_after_save = self.safety.ask_leave.take();
             self.save_txt(false);
-        }
-        if discard {
-            self.safety.ask_close_song = None;
-            self.close_song(stay);
-        }
-        if cancel {
-            self.safety.ask_close_song = None;
+        } else if discard {
+            if let Some(next) = self.safety.ask_leave.take() {
+                // thrown away on purpose: it isn't kept nor asked about again
+                self.close_song(self.screen == Screen::Editor);
+                self.do_leave(next);
+            }
+        } else if cancel {
+            self.safety.ask_leave = None;
         }
     }
 

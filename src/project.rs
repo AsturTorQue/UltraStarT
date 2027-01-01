@@ -43,9 +43,18 @@ pub fn detect_song_dirs() -> Vec<PathBuf> {
     found
 }
 
+/// A name any system accepts for a file or folder: without forbidden signs, without spaces or
+/// dots at the ends (Windows drops them) and not too long.
 pub fn safe_name(s: &str) -> String {
-    let s: String = s.chars().map(|c| if "/\\:*?\"<>|".contains(c) { '_' } else { c }).collect();
-    s.trim().trim_matches('.').to_string()
+    let s: String = s.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect();
+    let ends = |c: char| c == '.' || c.is_whitespace();
+    let s = s.trim_matches(ends);
+    // (255 bytes at most, and an ending such as « [INSTR].wav» comes after)
+    let mut end = s.len().min(180);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].trim_end_matches(ends).to_string()
 }
 
 pub fn base_name(artist: &str, title: &str) -> String {
@@ -314,10 +323,7 @@ pub fn save_cache() {
         })
         .collect();
     let path = cache_path();
-    if let Some(d) = path.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
-    if std::fs::write(&path, json!({ "v": 1, "songs": songs }).to_string()).is_ok() {
+    if crate::files::write_whole(&path, json!({ "v": 1, "songs": songs }).to_string()).is_ok() {
         c.1 = false;
     }
 }
@@ -342,6 +348,14 @@ fn scan(dir: &Path, depth: usize, out: &mut Vec<SongEntry>) {
 #[cfg(test)]
 mod cache_tests {
     use super::*;
+
+    #[test]
+    fn names_any_system_accepts() {
+        assert_eq!(safe_name(" AC/DC: ¿Qué? "), "AC_DC_ ¿Qué_");
+        assert_eq!(safe_name("Fin . ."), "Fin");
+        assert_eq!(safe_name("a\tb\n"), "a_b_");
+        assert!(safe_name(&"ñ".repeat(300)).len() <= 180);
+    }
 
     #[test]
     fn what_was_read_is_kept_until_the_song_changes() {

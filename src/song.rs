@@ -208,14 +208,19 @@ pub fn midi_name(midi: i32) -> String {
     format!("{}{}", note_name(n), oct)
 }
 
-fn fmt_num(v: f64) -> String {
-    let s = format!("{:.2}", v);
+/// A number as UltraStar writes it (comma, no zeros at the end), with at most `dec` decimals.
+fn fmt_num(v: f64, dec: usize) -> String {
+    let s = format!("{v:.dec$}");
+    if !s.contains('.') {
+        return s;
+    }
     let s = s.trim_end_matches('0').trim_end_matches('.').to_string();
     s.replace('.', ",")
 }
 
 fn parse_num(s: &str) -> Option<f64> {
-    s.trim().replace(',', ".").parse::<f64>().ok()
+    // («inf» and «nan» are numbers for the computer, not for a song)
+    s.trim().replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
 impl Song {
@@ -297,7 +302,7 @@ impl Song {
         tag("BACKGROUND", &self.background);
         tag("VIDEO", &self.video);
         if !self.video.is_empty() && self.video_gap != 0.0 {
-            tag("VIDEOGAP", &fmt_num(self.video_gap));
+            tag("VIDEOGAP", &fmt_num(self.video_gap, 3));
         }
         tag("LANGUAGE", &self.language);
         tag("GENRE", &self.genre);
@@ -305,13 +310,13 @@ impl Song {
         tag("EDITION", &self.edition);
         tag("CREATOR", &self.creator);
         if self.preview_start > 0.0 {
-            tag("PREVIEWSTART", &fmt_num(self.preview_start));
+            tag("PREVIEWSTART", &fmt_num(self.preview_start, 2));
         }
         if self.start > 0.0 {
-            tag("START", &fmt_num(self.start));
+            tag("START", &fmt_num(self.start, 2));
         }
         if self.end > 0.0 {
-            tag("END", &fmt_num(self.end.round()));
+            tag("END", &fmt_num(self.end, 0));
         }
         if let (Some(a), Some(b)) = (self.medley_start, self.medley_end) {
             tag("MEDLEYSTARTBEAT", &a.to_string());
@@ -320,8 +325,8 @@ impl Song {
         for (k, v) in &self.extra_tags {
             tag(k, v);
         }
-        tag("BPM", &fmt_num(self.bpm));
-        tag("GAP", &fmt_num(self.gap.round()));
+        tag("BPM", &fmt_num(self.bpm, 4));
+        tag("GAP", &fmt_num(self.gap, 0));
 
         let players: Vec<u8> = if self.duet { vec![0, 1] } else { vec![0] };
         for p in players {
@@ -399,10 +404,10 @@ impl Song {
                     "EDITION" => song.edition = v,
                     "CREATOR" => song.creator = v,
                     "BPM" => {
-                        song.bpm = parse_num(&v).filter(|b| b.is_finite() && *b > 0.0 && *b < 100_000.0).ok_or(t("BPM no válido"))?;
+                        song.bpm = parse_num(&v).filter(|b| *b > 0.0 && *b < 100_000.0).ok_or(t("BPM no válido"))?;
                         bpm_found = true;
                     }
-                    "GAP" => song.gap = parse_num(&v).filter(|g| g.is_finite()).unwrap_or(0.0),
+                    "GAP" => song.gap = parse_num(&v).unwrap_or(0.0),
                     "PREVIEWSTART" => song.preview_start = parse_num(&v).unwrap_or(0.0),
                     "START" => song.start = parse_num(&v).unwrap_or(0.0).max(0.0),
                     "END" => song.end = parse_num(&v).unwrap_or(0.0).max(0.0),
@@ -1008,6 +1013,16 @@ pub fn lyrics_from_notes(song: &Song, player: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_are_kept_and_odd_ones_ignored() {
+        let txt = "#TITLE:a\n#ARTIST:b\n#BPM:291,3456\n#GAP:1000\n#START:inf\n#PREVIEWSTART:nan\n#VIDEOGAP:-1,125\n: 0 4 5 la\nE\n";
+        let s = Song::from_txt(txt).unwrap();
+        assert_eq!((s.start, s.preview_start, s.video_gap), (0.0, 0.0, -1.125));
+        // saving doesn't round the tempo (in five minutes the notes would end up out of place)
+        assert_eq!(Song::from_txt(&s.to_txt(FormatVersion::Classic)).unwrap().bpm, 291.3456);
+        assert_eq!((fmt_num(300.0, 4), fmt_num(12.5, 2), fmt_num(1500.0, 0)), ("300".into(), "12,5".into(), "1500".into()));
+    }
 
     #[test]
     fn syllables_can_be_split_with_a_middle_dot() {

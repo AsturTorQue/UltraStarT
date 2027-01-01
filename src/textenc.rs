@@ -92,7 +92,12 @@ pub fn decode(bytes: &[u8]) -> (String, Encoding) {
             Some(f) => (f, Encoding::Repaired),
             None => (s.to_string(), Encoding::Utf8),
         },
-        Err(_) => (cp1252_decode(bytes), Encoding::Cp1252),
+        // line by line: a file edited with two programs may have lines of each kind, and one bad
+        // byte must not spoil the accents of the rest
+        Err(_) => {
+            let lines = bytes.split_inclusive(|b| *b == b'\n');
+            (lines.map(|l| std::str::from_utf8(l).map_or_else(|_| cp1252_decode(l), str::to_string)).collect(), Encoding::Cp1252)
+        }
     }
 }
 
@@ -123,6 +128,10 @@ mod tests {
         let broken = cp1252_decode(s.as_bytes());
         assert!(broken.contains("CanciÃ³n"));
         assert_eq!(decode(broken.as_bytes()), (s.to_string(), Encoding::Repaired));
+        // one line in the old encoding among good ones: each is read as it is
+        let mut mixed = b"#TITLE:Canci\xf3n\n".to_vec();
+        mixed.extend_from_slice("#ARTIST:Año\n".as_bytes());
+        assert_eq!(decode(&mixed), ("#TITLE:Canción\n#ARTIST:Año\n".to_string(), Encoding::Cp1252));
         // normal accented text is left alone
         assert_eq!(repair_mojibake("Âgé, à côté"), None);
     }

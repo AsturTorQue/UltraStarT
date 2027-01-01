@@ -42,6 +42,7 @@ impl App {
 
     pub(super) fn open_spelling(&mut self) {
         self.spell.show = true;
+        win::raise(t("🔤 Revisar ortografía"));
         self.spell.underline = true;
         self.spell.personal = spell::personal_words();
         self.ensure_dictionary();
@@ -64,7 +65,7 @@ impl App {
         self.spell.dict_code = code.to_string();
         let local = spell::find_local(code);
         let label = if local.is_some() { t("Preparando el diccionario") } else { t("Descargando el diccionario") };
-        self.spawn_job(label, move |p| {
+        self.spawn_free_job(label, move |p| {
             p.set(0.1);
             let r = local.map(Ok).unwrap_or_else(|| spell::download(code)).and_then(|(a, d)| Dictionary::load(&a, &d));
             JobMsg::Dict(r.map(|d| (code.to_string(), Arc::new(d))))

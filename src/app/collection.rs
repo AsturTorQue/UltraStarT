@@ -318,7 +318,7 @@ pub(crate) fn load_presets() -> BTreeMap<String, serde_json::Value> {
 }
 
 fn save_presets(p: &BTreeMap<String, serde_json::Value>) {
-    let _ = std::fs::write(presets_path(), serde_json::to_string_pretty(p).unwrap_or_default());
+    let _ = crate::files::write_whole(&presets_path(), serde_json::to_string_pretty(p).unwrap_or_default());
 }
 
 impl App {

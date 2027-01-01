@@ -396,11 +396,7 @@ pub fn download(code: &str) -> Result<(PathBuf, PathBuf), String> {
         let part = dir.join(format!("{name}.{ext}.part"));
         let mut c = std::process::Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
         c.args(["-sSL", "--fail", "--max-time", "120", "-o"]).arg(&part).arg(format!("{base}.{ext}")).stdin(std::process::Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            c.creation_flags(0x0800_0000);
-        }
+        crate::files::quiet(&mut c);
         let ok = c.status().map(|s| s.success()).unwrap_or(false);
         if !ok {
             let _ = std::fs::remove_file(&part);
@@ -427,10 +423,7 @@ pub fn add_personal_word(w: &str) {
     all.push(w.trim().to_lowercase());
     all.sort();
     all.dedup();
-    if let Some(dir) = personal_path().parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(personal_path(), all.join("\n") + "\n");
+    let _ = crate::files::write_whole(&personal_path(), all.join("\n") + "\n");
 }
 
 /// Split lyrics into words: letters and inner apostrophes/hyphens kept, everything else drops.

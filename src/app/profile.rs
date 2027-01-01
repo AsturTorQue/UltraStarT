@@ -14,7 +14,7 @@ pub(crate) const EXT: &str = "ustperfil";
 const MANIFEST: &str = "perfil.json";
 const SETTINGS: &str = "ajustes/ajustes.txt";
 /// the program's own data that belongs to the person (not tools, models or caches)
-const DATA_FILES: [&str; 4] = ["estadisticas_juego.json", "estrofas.json", "palabras_propias.txt", super::voicecoach::LOG_FILE];
+const DATA_FILES: [&str; 6] = ["estadisticas_juego.json", "medallas_juego.json", "gestor_tareas.json", "estrofas.json", "palabras_propias.txt", super::voicecoach::LOG_FILE];
 
 // ------------------------------------------------------------------ tar
 
@@ -425,7 +425,7 @@ pub(crate) fn import(file: &Path, settings_dir: &Path, data_dir: &Path, library:
                         .unwrap_or(k);
                     all.insert(k, v);
                 }
-                let _ = std::fs::write(&path, serde_json::Value::Object(all).to_string());
+                let _ = files::write_json_map(&path, all);
             }
             "palabras_propias.txt" => {
                 let mine = std::fs::read_to_string(&path).unwrap_or_default();
@@ -435,10 +435,10 @@ pub(crate) fn import(file: &Path, settings_dir: &Path, data_dir: &Path, library:
                         words.push(w.to_string());
                     }
                 }
-                let _ = std::fs::write(&path, words.join("\n") + "\n");
+                let _ = files::write_whole(&path, words.join("\n") + "\n");
             }
             _ => {
-                let _ = std::fs::write(&path, bytes);
+                let _ = files::write_whole(&path, bytes);
             }
         }
     }
@@ -464,7 +464,7 @@ pub(crate) fn import(file: &Path, settings_dir: &Path, data_dir: &Path, library:
         map.sort();
         let text: String = map.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
         let _ = std::fs::create_dir_all(settings_dir);
-        std::fs::write(settings_dir.join("ajustes.txt"), text).map_err(|e| e.to_string())?;
+        files::write_whole(&settings_dir.join("ajustes.txt"), text).map_err(|e| e.to_string())?;
         out.settings = true;
     }
     Ok(out)
@@ -549,6 +549,7 @@ fn kept_settings(c: &crate::config::Config) -> crate::config::Config {
 impl App {
     pub(super) fn open_profile(&mut self) {
         self.profile.show = true;
+        win::raise("profile_window");
         self.profile.size = None;
     }
 
@@ -560,7 +561,7 @@ impl App {
         }
         self.save_config();
         let projects = if self.profile.with_projects { self.recents.clone() } else { vec![] };
-        self.spawn_job(t("Exportando el perfil"), move |p| {
+        self.spawn_free_job(t("Exportando el perfil"), move |p| {
             let r = export(&out, &crate::config::config_dir(), &crate::config::data_dir(), &projects, Some(p))
                 .map(|m| tf("Perfil exportado ({} proyectos): {}", &[m.projects.len().to_string(), out.display().to_string()]));
             JobMsg::Profile(r, false)
@@ -588,7 +589,7 @@ impl App {
         // from now on nothing writes the settings: the imported ones are used on the next start
         crate::config::lock_writes(true);
         let library = self.library.clone();
-        self.spawn_job(t("Importando el perfil"), move |p| {
+        self.spawn_free_job(t("Importando el perfil"), move |p| {
             let (cfg, data) = (crate::config::config_dir(), crate::config::data_dir());
             let _ = std::fs::create_dir_all(&data);
             if let Err(e) = export(&backup_path(), &cfg, &data, &[], None) {
@@ -614,7 +615,7 @@ impl App {
         let fresh = kept_settings(&self.config);
         crate::config::lock_writes(true);
         self.profile.reset = true;
-        self.spawn_job(t("Restaurando las opciones predeterminadas"), move |_| {
+        self.spawn_free_job(t("Restaurando las opciones predeterminadas"), move |_| {
             let (cfg, data) = (crate::config::config_dir(), crate::config::data_dir());
             let _ = std::fs::create_dir_all(&data);
             if let Err(e) = export(&backup_path(), &cfg, &data, &[], None) {

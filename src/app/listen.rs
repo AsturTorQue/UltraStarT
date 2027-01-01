@@ -338,7 +338,8 @@ impl App {
         let mut tracks: Vec<(Arc<AudioData>, f32)> = vec![];
         if layers.song {
             if let Some(a) = &self.audio {
-                if !self.listen_vocal && self.vol_audio > 0.0 {
+                // (only the voice, if this song has it apart)
+                if (!self.listen_vocal || self.vocal.is_none()) && self.vol_audio > 0.0 {
                     tracks.push((a.clone(), self.vol_audio));
                 }
             }
@@ -470,7 +471,6 @@ impl App {
         }
     }
 
-    /// After changing a volume or sound: keep playing from the same place with the new mix.
     /// Metronome on/off for the transport bar: a click on every beat, stronger at the start of each bar.
     pub(super) fn metronome_button(&mut self, ui: &mut egui::Ui) {
         let on = self.vol_click > 0.0;
@@ -520,6 +520,7 @@ impl App {
         }
     }
 
+    /// After changing a volume or sound: keep playing from the same place with the new mix.
     pub(super) fn mix_changed(&mut self) {
         self.save_config();
         if self.player.playing && self.audition.is_none() {

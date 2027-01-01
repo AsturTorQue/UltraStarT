@@ -121,15 +121,17 @@ pub(crate) fn words_on_notes(song: &Song, player: u8) -> Vec<(String, usize, f64
 pub(crate) fn compare(song: &Song, player: u8, heard: &[Word]) -> LyricsReport {
     let mine = words_on_notes(song, player);
     let theirs: Vec<(String, f64)> = heard.iter().map(|w| (norm(&w.text), w.start)).filter(|(t, _)| !t.is_empty()).collect();
+    let norms: Vec<String> = mine.iter().map(|w| norm(&w.0)).collect();
     let (n, m) = (mine.len(), theirs.len());
     // best order-keeping matching, by how alike the words are and how close in time
     let score = |i: usize, j: usize| -> f64 {
-        let s = similar(&norm(&mine[i].0), &theirs[j].0);
-        if s < 0.6 {
-            return f64::NEG_INFINITY;
-        }
+        // (far apart in time: no need to compare the letters, which takes longer)
         let dt = (mine[i].2 - theirs[j].1).abs();
         if dt > 8.0 {
+            return f64::NEG_INFINITY;
+        }
+        let s = similar(&norms[i], &theirs[j].0);
+        if s < 0.6 {
             return f64::NEG_INFINITY;
         }
         s + 0.5 * (1.0 - (dt / 8.0))
@@ -180,6 +182,7 @@ impl App {
             self.lyrics_check.limit = 0.5;
         }
         self.lyrics_check.show = true;
+        win::raise(t("🔎 ¿Casa la letra con lo que se oye?"));
     }
 
     pub(super) fn lyrics_check_window(&mut self, ctx: &egui::Context) {

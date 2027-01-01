@@ -20,11 +20,7 @@ fn http_get(url: &str) -> Result<String, String> {
         .args(["-H", "Accept: application/json"])
         .arg(url)
         .stdin(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
+    crate::files::quiet(&mut c);
     let out = c.output().map_err(|e| e.to_string())?;
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
@@ -36,11 +32,7 @@ fn http_get(url: &str) -> Result<String, String> {
 pub fn download_file(url: &str, out: &std::path::Path) -> Result<(), String> {
     let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
     c.args(["-sSL", "--fail", "--max-time", "60", "-A"]).arg(format!("UltraStarT/{VERSION}")).arg("-o").arg(out).arg(url).stdin(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
+    crate::files::quiet(&mut c);
     let o = c.output().map_err(|e| e.to_string())?;
     if !o.status.success() {
         let _ = std::fs::remove_file(out);

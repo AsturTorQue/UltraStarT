@@ -58,11 +58,7 @@ impl VideoStream {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            c.creation_flags(0x0800_0000);
-        }
+        crate::files::quiet(&mut c);
         let Ok(mut child) = c.spawn() else { return };
         let Some(mut out) = child.stdout.take() else { return };
         let (tx, rx) = sync_channel::<Frame>(6);

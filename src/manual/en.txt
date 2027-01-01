@@ -74,7 +74,7 @@ All of this is corrected without touching the text by hand: the editor moves the
 These are the ways that give the best results. Pick the one closest to what you want to do.
 ## First of all: set up the program
 - Help → «⬇ Set up the program» (it opens by itself the first time). Always install ffmpeg; to create songs, also Demucs + Whisper and RMVPE; to download from YouTube, yt-dlp.
-- Downloads run in the background, in a queue: press several and keep working; their progress is shown at the bottom. In Tools → AI tools, each AI has a card with its models, the memory each one needs (VRAM of the graphics card or RAM of the computer) and a button to download them before you need them.
+- Downloads run in the background, in a queue: press several and keep working; their progress is shown at the bottom. In Tools → AI tools, each AI has a card with its models, the memory each one needs (VRAM of the GPU or RAM of the computer) and a button to download them before you need them.
 - In step 2, under «How notes are detected», choose RMVPE as «Pitch detection»: with guitars and drums it is far more accurate than the built-in one.
 ## Creating a new song (the most reliable way)
 - 1. Start → «New from a file» or «New from YouTube», with «Fully automatic».
@@ -337,11 +337,11 @@ Everything is installed inside the app's folder, without admin rights.
 None of this is needed to create songs or sing: it is for anyone who wants to know what is behind it.
 ## The computer
 - CPU (processor): the computer's general «brain». It does everything, but a little at a time: the AIs work with it, only slower.
-- GPU (graphics card): a chip made to do thousands of small sums at once. It was built for games, but AIs do exactly that kind of sum, so with it they run many times faster.
-- VRAM: the graphics card's own memory. If an AI doesn't fit in it, the app redoes the job on the processor.
+- GPU (the graphics chip, built into the processor or on a separate card): a chip made to do thousands of small sums at once. It was built for games, but AIs do exactly that kind of sum, so with it they run many times faster.
+- VRAM: the GPU's own memory. If an AI doesn't fit in it, the app redoes the job on the processor.
 - CUDA: NVIDIA's system that lets programs use its cards for things other than graphics. It is the most widespread one for AI.
 - ROCm: the same, from AMD. It works on Linux with recent Radeon cards.
-- Vulkan, VA-API, DirectX, Metal: systems to draw on screen or to play video with the graphics card. The app uses them to draw its window, but they can't be used for the audio AIs.
+- Vulkan, VA-API, DirectX, Metal: systems to draw on screen or to play video with the GPU. The app uses them to draw its window, but they can't be used for the audio AIs.
 - Threads and cores: a processor has several cores and can do several tasks at once. More threads in Demucs is faster, but uses more memory.
 ## Programs the app uses
 - ffmpeg: the «Swiss army knife» of audio and video, free and open. It reads almost any format and converts between them (for example a YouTube video to mp3 and mp4).
@@ -349,7 +349,7 @@ None of this is needed to create songs or sing: it is for anyone who wants to kn
 - Python: a programming language widely used in AI. Demucs, Whisper and CREPE are made with it.
 - Python environment (venv): a folder with its own Python and libraries, apart from the rest of the system. That way what the app installs breaks nothing on your computer and can be deleted without a trace.
 - uv and pip: the programs that download and install Python libraries. uv is newer and much faster.
-- PyTorch: the library Demucs, Whisper and CREPE run on. There is a version for each kind of graphics card (NVIDIA, AMD or processor only), and the app picks yours.
+- PyTorch: the library Demucs, Whisper and CREPE run on. There is a version for each kind of GPU (NVIDIA, AMD or processor only), and the app picks yours.
 ## Artificial intelligence
 - AI model: a file with what a neural network «learnt» by listening to thousands of songs or hours of speech. It isn't a program itself: a program loads it and uses it.
 - Local model: a model that runs on your own computer, offline and without sending your music anywhere. All of UltraStarT's AIs are local; they are only downloaded the first time.

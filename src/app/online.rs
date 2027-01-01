@@ -32,11 +32,23 @@ pub(crate) struct PreviewVideo {
 
 const AUDIO_VIDEO: [&str; 12] = ["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "mov", "avi"];
 
+impl LrcState {
+    /// Another song: what was searched for the one before is not for this one.
+    pub fn forget_song(&mut self) {
+        self.show = false;
+        self.artist.clear();
+        self.title.clear();
+        self.results.clear();
+        self.searched = false;
+    }
+}
+
 impl App {
     // ================================================================ LRCLIB
 
     pub(super) fn open_lrc(&mut self) {
         self.lrc.show = true;
+        win::raise(t("🌐 Letra sincronizada de internet"));
         if self.lrc.artist.is_empty() && self.lrc.title.is_empty() {
             self.lrc.artist = self.song.artist.clone();
             self.lrc.title = self.song.title.clone();
@@ -285,14 +297,14 @@ impl App {
         let ignored = if by_hand { String::new() } else { self.config.get("version_ignorada").unwrap_or("").to_string() };
         std::thread::spawn(move || {
             let r = net::newer_release().filter(|(tag, _)| *tag != ignored);
-            *found.lock().unwrap() = r;
-            *checked.lock().unwrap() = by_hand;
+            *crate::files::lock(&found) = r;
+            *crate::files::lock(&checked) = by_hand;
         });
     }
 
     pub(super) fn update_banner(&mut self, ui: &mut egui::Ui) {
-        let checked = std::mem::take(&mut *self.update.checked_now.lock().unwrap());
-        let found = self.update.found.lock().unwrap().clone();
+        let checked = std::mem::take(&mut *crate::files::lock(&self.update.checked_now));
+        let found = crate::files::lock(&self.update.found).clone();
         if checked && found.is_none() {
             self.status = tf("Tienes la última versión ({})", &[net::version_text()]);
         }
@@ -306,7 +318,7 @@ impl App {
                 if ui.button(t("Ahora no")).clicked() {
                     self.config.set("version_ignorada", &tag);
                     self.save_config();
-                    *self.update.found.lock().unwrap() = None;
+                    *crate::files::lock(&self.update.found) = None;
                 }
             });
         });
@@ -345,9 +357,9 @@ impl App {
         }
         let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
         match ext.as_str() {
-            "txt" => self.open_txt_path(path),
+            "txt" => self.leave_song(safety::Leave::Open(path)),
             "mid" | "midi" | "kar" => self.open_midi(path),
-            e if AUDIO_VIDEO.contains(&e) => self.new_project_from_path(path),
+            e if AUDIO_VIDEO.contains(&e) => self.leave_song(safety::Leave::NewFrom(path)),
             _ => self.status = tf("No sé abrir este tipo de archivo: .{}", &[ext]),
         }
     }

@@ -630,14 +630,50 @@ pub(crate) fn plan_links(e: &SongEntry) -> Option<Change> {
     Some(Change { txt: e.txt.clone(), what, tags, ..Default::default() })
 }
 
+/// Only the capitals change.
+fn same_but_case(a: &Path, b: &Path) -> bool {
+    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+}
+
+/// Whether the renames of a change can be done without running over another file: renaming onto
+/// one that exists would replace it silently.
+pub(crate) fn can_apply(c: &Change) -> Result<(), String> {
+    let taken = |p: &Path| format!("{}: {}", p.display(), t("ya existe"));
+    let mut freed: Vec<&Path> = c.delete.iter().map(PathBuf::as_path).collect();
+    let mut made: Vec<&Path> = vec![];
+    for (from, to) in &c.moves {
+        // (one moved twice: its name in between is free again)
+        made.retain(|m| *m != from.as_path());
+        if from != to {
+            let there = to.symlink_metadata().is_ok() && !freed.contains(&to.as_path()) && !same_but_case(from, to);
+            if there || made.iter().any(|m| same_but_case(m, to)) {
+                return Err(taken(to));
+            }
+            freed.push(from);
+        }
+        made.push(to);
+    }
+    if let Some((from, to)) = &c.folder {
+        if from != to && to.exists() && !same_but_case(from, to) {
+            return Err(taken(to));
+        }
+    }
+    Ok(())
+}
+
 fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
     if from == to {
         return Ok(());
     }
     // a change of capitals only: through a temporary name (some systems see one file)
-    if from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase() {
+    if same_but_case(from, to) {
         let tmp = from.with_file_name(format!(".{}.renombrando", from.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()));
         std::fs::rename(from, &tmp)?;
+        // (if the name turns out to be another file's, this one gets its own back)
+        if to.exists() {
+            std::fs::rename(&tmp, from)?;
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
         return std::fs::rename(&tmp, to);
     }
     std::fs::rename(from, to)
@@ -645,12 +681,13 @@ fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// Do one change: the tags first, then the files, then the folder.
 pub(crate) fn apply_change(c: &Change) -> Result<(), String> {
+    can_apply(c)?;
     if let Some(text) = &c.content {
         let bak = c.txt.with_extension("txt.bak");
         if !bak.exists() && !c.delete.contains(&bak) {
             std::fs::copy(&c.txt, &bak).map_err(|e| e.to_string())?;
         }
-        std::fs::write(&c.txt, text).map_err(|e| format!("{}: {e}", c.txt.display()))?;
+        files::write_song(&c.txt, text).map_err(|e| format!("{}: {e}", c.txt.display()))?;
     }
     for d in &c.delete {
         trash::delete(d).map_err(|e| format!("{}: {e}", d.display()))?;
@@ -663,22 +700,15 @@ pub(crate) fn apply_change(c: &Change) -> Result<(), String> {
         rename(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
     }
     if let Some(new) = &c.new_txt {
-        // the helper files of the .txt go with it
-        for (a, b) in [
-            (c.txt.with_extension("txt.bak"), new.with_extension("txt.bak")),
-            (fixes::words_path(&c.txt), fixes::words_path(new)),
-            (fixes::reviewed_path(&c.txt), fixes::reviewed_path(new)),
-        ] {
-            if a.exists() && !b.exists() {
-                let _ = rename(&a, &b);
-            }
-        }
+        // what is kept about the .txt goes with it
+        fixes::song_renamed(&c.txt, new);
     }
     if let Some((from, to)) = &c.folder {
         if let Some(p) = to.parent() {
             std::fs::create_dir_all(p).map_err(|e| format!("{}: {e}", p.display()))?;
         }
         rename(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
+        fixes::folder_renamed(from, to);
     }
     Ok(())
 }
@@ -803,6 +833,7 @@ fn sort_key(r: &Row, c: Col) -> String {
 impl App {
     pub(super) fn open_manager(&mut self) {
         self.manager.show = true;
+        win::raise("manager_window");
         if self.manager.root.is_none() {
             let root = self.game.source.clone().or_else(|| self.ultrastar_dir.clone()).unwrap_or_else(|| self.library.clone());
             self.manager_load(root);
@@ -819,7 +850,7 @@ impl App {
         let r = root.clone();
         std::thread::spawn(move || {
             let rows = load_rows(&r);
-            *slot.lock().unwrap() = Some(rows);
+            *crate::files::lock(&slot) = Some(rows);
         });
         m.undo_info = super::undo::last(&super::undo::store_dir());
         m.pl_dir = m.pl_chosen.clone().filter(|d| d.is_dir()).or_else(|| find_playlist_dir(&root));
@@ -913,7 +944,7 @@ impl App {
 
     pub(super) fn manager_window(&mut self, ctx: &egui::Context) {
         if let Some(slot) = &self.manager.loading {
-            let got = slot.lock().unwrap().take();
+            let got = crate::files::lock(slot).take();
             match got {
                 Some(rows) => {
                     let paths: BTreeSet<PathBuf> = rows.iter().map(|r| r.e.txt.clone()).collect();
@@ -1307,7 +1338,7 @@ impl App {
         match menu {
             Some((e, 0)) => {
                 self.manager.show = false;
-                self.open_txt_path(e.txt);
+                self.leave_song(safety::Leave::Open(e.txt));
                 return;
             }
             Some((e, 1)) => {
@@ -1327,7 +1358,7 @@ impl App {
             let path = self.manager.rows[view[vi]].e.txt.clone();
             if double {
                 self.manager.show = false;
-                self.open_txt_path(path);
+                self.leave_song(safety::Leave::Open(path));
                 return;
             }
             let m = &mut self.manager;
@@ -1373,7 +1404,7 @@ impl App {
             if ui.add_enabled(one.is_some(), egui::Button::new(RichText::new(t("📝 Abrir en el editor")).strong())).on_disabled_hover_text(t("Marca una sola canción")).clicked() {
                 if let Some(p) = one {
                     self.manager.show = false;
-                    self.open_txt_path(p);
+                    self.leave_song(safety::Leave::Open(p));
                 }
             }
             let undo = self.manager.undo_info.clone();
@@ -1508,7 +1539,7 @@ impl App {
             ui.add_space(4.0);
             if ui.button(t("📝 Abrir en el editor")).clicked() {
                 self.manager.show = false;
-                self.open_txt_path(path.clone());
+                self.leave_song(safety::Leave::Open(path.clone()));
             }
             if ui.button(t("📂 Abrir la carpeta")).clicked() {
                 if let Some(d) = path.parent() {
@@ -1786,6 +1817,33 @@ pub(crate) fn col_widths_from_text(s: &str) -> std::collections::HashMap<u8, f32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rename_never_runs_over_another_file() {
+        let root = std::env::temp_dir().join(format!("ust-over-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let p = |n: &str| root.join(n);
+        for n in ["a.mp3", "b.mp3", "a.txt"] {
+            std::fs::write(p(n), n).unwrap();
+        }
+        let change = |moves: Vec<(&str, &str)>, text: &str| Change {
+            txt: p("a.txt"),
+            content: Some(text.into()),
+            moves: moves.into_iter().map(|(a, b)| (p(a), p(b))).collect(),
+            ..Default::default()
+        };
+        // there is already a b.mp3: nothing at all is changed
+        assert!(apply_change(&change(vec![("a.mp3", "b.mp3")], "nuevo")).is_err());
+        assert_eq!(std::fs::read_to_string(p("b.mp3")).unwrap(), "b.mp3");
+        assert_eq!(std::fs::read_to_string(p("a.txt")).unwrap(), "a.txt");
+        // two files can't get the same name either
+        assert!(can_apply(&change(vec![("a.mp3", "c.mp3"), ("b.mp3", "C.mp3")], "")).is_err());
+        // the name has been left free by the move before, and only capitals change
+        apply_change(&change(vec![("b.mp3", "c.mp3"), ("a.mp3", "b.mp3"), ("c.mp3", "C.mp3")], "nuevo")).unwrap();
+        assert_eq!(std::fs::read_to_string(p("b.mp3")).unwrap(), "a.mp3");
+        assert_eq!(std::fs::read_to_string(p("C.mp3")).unwrap(), "b.mp3");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     fn write(p: &Path, s: &str) {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();

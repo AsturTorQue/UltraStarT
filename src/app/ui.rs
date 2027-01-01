@@ -130,17 +130,17 @@ impl App {
                         ui.close_menu();
                         self.go_home();
                     }
-                    if ui.button(t("Nueva canción vacía")).clicked() {
+                    if ui.add_enabled(!busy, egui::Button::new(t("Nueva canción vacía"))).clicked() {
                         ui.close_menu();
-                        self.ask_close_song(true);
+                        self.leave_song(safety::Leave::Close(true));
                     }
                     ui.separator();
                     // ---- open
-                    if ui.button(t("Abrir canción UltraStar (.txt)…")).clicked() {
+                    if ui.add_enabled(!busy, egui::Button::new(t("Abrir canción UltraStar (.txt)…"))).clicked() {
                         ui.close_menu();
                         self.open_txt_dialog();
                     }
-                    if ui.button(t("Abrir audio o vídeo…  (Ctrl+O)")).clicked() {
+                    if ui.add_enabled(!busy, egui::Button::new(t("Abrir audio o vídeo…  (Ctrl+O)"))).clicked() {
                         ui.close_menu();
                         self.open_audio_dialog();
                     }
@@ -150,7 +150,7 @@ impl App {
                     }
                     if ui.add_enabled(!busy, egui::Button::new(t("Cargar el ejemplo"))).clicked() {
                         ui.close_menu();
-                        self.load_demo();
+                        self.leave_song(safety::Leave::Demo);
                     }
                     ui.separator();
                     // ---- save
@@ -195,8 +195,9 @@ impl App {
                         self.open_ghost_dialog();
                     }
                     if let Some(g) = &mut self.ghost {
-                        if !g.show_window && ui.button(t("👻 Ventana del fantasma")).clicked() {
+                        if ui.button(t("👻 Ventana del fantasma")).clicked() {
                             g.show_window = true;
+                            win::raise(t("👻 Fantasma"));
                             ui.close_menu();
                         }
                     }
@@ -212,7 +213,7 @@ impl App {
                         .clicked()
                     {
                         ui.close_menu();
-                        self.ask_close_song(false);
+                        self.leave_song(safety::Leave::Close(false));
                     }
                     ui.separator();
                     if ui.button(t("👤 Exportar o importar el perfil…")).on_hover_text(t("Tus ajustes, estadísticas y proyectos recientes en un solo archivo, para hacer una copia o pasarlos a otro ordenador")).clicked() {
@@ -235,6 +236,7 @@ impl App {
                     if adv && ui.add_enabled(has_song, egui::Button::new(t("📜 Historial de cambios…"))).clicked() {
                         ui.close_menu();
                         self.history.show = true;
+                        win::raise(t("📜 Historial de cambios"));
                     }
                     ui.separator();
                     if ui.add_enabled(has_notes, egui::Button::new(t("Seleccionar todo  (Ctrl+A)"))).clicked() {
@@ -248,6 +250,7 @@ impl App {
                         if ui.button(t("🔎 Revisión rápida (J)")).on_hover_text(t("Recorre uno a uno todos los sitios sospechosos y arréglalos con una tecla")).on_disabled_hover_text(need_notes).clicked() {
                             ui.close_menu();
                             self.tour_go(1);
+                            win::raise("tour_window");
                         }
                         if ui
                             .add_enabled(has_audio, egui::Button::new(t("🎯 Revisión final")))
@@ -312,6 +315,7 @@ impl App {
                             if ui.button(t("🔧 Limpiar notas…")).clicked() {
                                 ui.close_menu();
                                 self.cleanup.show = true;
+                                win::raise(t("🔧 Limpiar notas"));
                             }
                             if ui.button(t("Corregir notas solapadas")).clicked() {
                                 ui.close_menu();
@@ -374,6 +378,7 @@ impl App {
                         if adv && ui.add_enabled(has_audio, egui::Button::new(t("👥 Dueto desde dos pistas de voz…"))).clicked() {
                             ui.close_menu();
                             self.duet.show = true;
+                            win::raise(t("👥 Dueto desde dos pistas de voz"));
                         }
                         self.duet_menu_items(ui);
                     });
@@ -387,6 +392,7 @@ impl App {
                     if ui.button(t("⬇ Preparar el programa…")).on_hover_text(t("Instala ffmpeg, las herramientas de IA y yt-dlp")).clicked() {
                         ui.close_menu();
                         self.show_setup = true;
+                        win::raise("setup_window");
                     }
                     ui.separator();
                     if ui.button(t("📚 Gestor de canciones…")).on_hover_text(t("Todas tus canciones en una tabla: qué les falta, cambiar datos, ordenar nombres y listas de UltraStar")).clicked() {
@@ -396,6 +402,7 @@ impl App {
                     if adv && ui.button(t("🔧 Revisar y arreglar la biblioteca…")).clicked() {
                         ui.close_menu();
                         self.libcheck.show = true;
+                        win::raise(t("🔧 Revisar la biblioteca"));
                     }
                     ui.separator();
                     if ui.button(t("📝 Transcribir audio a texto…")).clicked() {
@@ -419,7 +426,7 @@ impl App {
                         ui.separator();
                         if ui.button(t("Ver registro de tareas")).clicked() {
                             ui.close_menu();
-                            self.show_log = true;
+                            self.open_log();
                         }
                     }
                 });
@@ -443,18 +450,19 @@ impl App {
                     ui.separator();
                     if ui.button(t("⚙ Preferencias…  (Ctrl+,)")).clicked() {
                         ui.close_menu();
-                        self.show_prefs = true;
+                        self.open_prefs();
                     }
                 });
                 ui.menu_button(t("❓ Ayuda"), |ui| {
                     win::roomy_menu(ui);
                     if ui.button(t("📖 Manual de uso  (F1)")).clicked() {
                         ui.close_menu();
-                        self.show_manual = true;
+                        self.open_manual();
                     }
                     if ui.button(t("Ayuda y atajos")).clicked() {
                         ui.close_menu();
                         self.show_help = true;
+                        win::raise(t("Ayuda y atajos"));
                     }
                     if ui.button(t("🧭 Ver el recorrido guiado")).clicked() {
                         ui.close_menu();
@@ -463,16 +471,19 @@ impl App {
                     if ui.button(t("⬇ Preparar el programa…")).on_hover_text(t("Instala ffmpeg, las herramientas de IA y yt-dlp")).clicked() {
                         ui.close_menu();
                         self.show_setup = true;
+                        win::raise("setup_window");
                     }
                     ui.separator();
                     self.update_menu(ui);
                     if ui.button(t("🐞 Informe para depurar…")).on_hover_text(t("Versiones, herramientas y micrófonos que ve la app, para avisar de un problema")).clicked() {
                         ui.close_menu();
                         self.show_debug = true;
+                        win::raise(t("🐞 Informe para depurar"));
                     }
                     if ui.button(t("ℹ Acerca de UltraStarT")).clicked() {
                         ui.close_menu();
                         self.show_about = true;
+                        win::raise(t("Acerca de UltraStarT"));
                     }
                 });
                 if ui
@@ -480,7 +491,7 @@ impl App {
                     .on_hover_text(t("Idioma, colores, tamaño de la interfaz, modo sencillo o avanzado y más"))
                     .clicked()
                 {
-                    self.show_prefs = !self.show_prefs;
+                    self.open_prefs();
                 }
                 ui.separator();
                 // simple / advanced always at hand
@@ -548,7 +559,7 @@ impl App {
             .on_hover_text(t("Descartar la canción en curso (si tiene cambios sin guardar, te pregunta antes). Sus archivos no se borran."))
             .clicked()
         {
-            self.ask_close_song(in_editor);
+            self.leave_song(safety::Leave::Close(in_editor));
         }
     }
 
@@ -903,6 +914,7 @@ impl App {
                         .clicked()
                     {
                         self.cleanup.show = true;
+                                win::raise(t("🔧 Limpiar notas"));
                     }
                     if !self.simple
                         && ui
@@ -1101,7 +1113,7 @@ impl App {
                         }
                     })
                     .response
-                    .on_hover_text(t("CREPE y RMVPE son IAs que siguen el tono de la voz mejor que la detección integrada, sobre todo con música de fondo. CREPE «tiny» es rápida y «full» precisa pero lenta sin tarjeta gráfica. RMVPE está entrenada con canto: suele acertar más con voces que cantan y aguanta mejor los restos de instrumentos. Se usa al analizar."));
+                    .on_hover_text(t("CREPE y RMVPE son IAs que siguen el tono de la voz mejor que la detección integrada, sobre todo con música de fondo. CREPE «tiny» es rápida y «full» precisa pero lenta sin GPU. RMVPE está entrenada con canto: suele acertar más con voces que cantan y aguanta mejor los restos de instrumentos. Se usa al analizar."));
                 if self.pitch_engine != before {
                     self.save_config();
                 }
@@ -1410,6 +1422,7 @@ impl App {
                     duet_changed = ui.checkbox(&mut duet, t("Dueto (dos cantantes)")).changed();
                     if ui.small_button(t("👥 Desde dos pistas…")).on_hover_text(t("Saca las notas de cada cantante de su propia pista de voz")).clicked() {
                         self.duet.show = true;
+                            win::raise(t("👥 Dueto desde dos pistas de voz"));
                     }
                 });
                 if duet_changed {
@@ -1955,7 +1968,7 @@ impl App {
         let mut open = self.show_help;
         Win::new(t("Ayuda y atajos")).open(&mut open).default_width(460.0).default_height(560.0).vscroll(true).show(ctx, |ui| {
             if ui.button(t("📖 Abrir el manual (F1)")).clicked() {
-                self.show_manual = true;
+                self.open_manual();
             }
             ui.label(RichText::new(t("Cómo crear una canción (lo más fiable)")).strong());
             ui.label(t("0. Ayuda → «⬇ Preparar el programa»: ffmpeg, Demucs + Whisper y RMVPE."));

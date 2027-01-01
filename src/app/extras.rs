@@ -1176,7 +1176,7 @@ impl App {
         let pos = match target {
             Some(r) => {
                 let below = r.max.y + 14.0;
-                let x = (r.center().x - card_w / 2.0).clamp(screen.min.x + 10.0, screen.max.x - card_w - 10.0);
+                let x = (r.center().x - card_w / 2.0).clamp(screen.min.x + 10.0, (screen.max.x - card_w - 10.0).max(screen.min.x + 10.0));
                 if below + 220.0 < screen.max.y {
                     Pos2::new(x, below)
                 } else if r.min.y - 230.0 > screen.min.y {
@@ -1293,7 +1293,7 @@ impl App {
             }
         }
         let txt = dir.join(format!("{}.txt", self.default_name()));
-        match std::fs::write(&txt, song.to_txt(self.format)) {
+        match files::write_song(&txt, song.to_txt(self.format)) {
             Ok(_) => {
                 self.status = tf("Carpeta lista para UltraStar: {} (copiado: {})", &[dir.display().to_string(), if copied.is_empty() { t("solo el txt").to_string() } else { copied.join(", ") }]);
                 if adopt {

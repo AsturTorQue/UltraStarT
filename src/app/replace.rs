@@ -149,8 +149,8 @@ impl App {
         };
         let Some(src) = rfd::FileDialog::new()
             .set_title(t("Reemplazar el audio"))
-            .add_filter("Audio / vídeo", &["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "mov", "aiff", "aif"])
-            .add_filter("Todos", &["*"])
+            .add_filter(t("Audio y vídeo"), &["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "mp4", "webm", "mkv", "mov", "aiff", "aif"])
+            .add_filter(t("Todos los archivos"), &["*"])
             .pick_file()
         else {
             return;

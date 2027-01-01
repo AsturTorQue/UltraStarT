@@ -48,6 +48,9 @@ pub struct Player {
     buf_start: f64,
     #[cfg(target_os = "linux")]
     child: Option<std::process::Child>,
+    /// what the system's player reads (each player has its own: two may sound in turn)
+    #[cfg(target_os = "linux")]
+    file: std::path::PathBuf,
     #[cfg(not(target_os = "linux"))]
     native: Option<native::Native>,
     /// streaming: tells the threads preparing the song to stop
@@ -73,6 +76,8 @@ impl Default for Player {
             buf_start: 0.0,
             #[cfg(target_os = "linux")]
             child: None,
+            #[cfg(target_os = "linux")]
+            file: crate::files::new_temp_file("sonido.wav"),
             #[cfg(not(target_os = "linux"))]
             native: None,
             stream_stop: Default::default(),
@@ -132,7 +137,7 @@ impl Player {
         }
         #[cfg(target_os = "linux")]
         {
-            let path = std::env::temp_dir().join("ultrastar_creador_play.wav");
+            let path = self.file.clone();
             let vol = volume();
             let part: Vec<f32> = samples[start * ch as usize..].iter().map(|x| x * vol).collect();
             if let Err(e) = crate::audio::write_wav_ch(&path, &part, sr, ch) {
@@ -438,7 +443,7 @@ mod native {
                 cpal::SampleFormat::F32 => device.build_output_stream(
                     &config,
                     move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                        let mut st = s2.lock().unwrap();
+                        let mut st = crate::files::lock(&s2);
                         let vol = super::volume();
                         for frame in data.chunks_mut(ch) {
                             let (l, r) = next(&mut st);
@@ -452,7 +457,7 @@ mod native {
                 cpal::SampleFormat::I16 => device.build_output_stream(
                     &config,
                     move |data: &mut [i16], _: &cpal::OutputCallbackInfo| {
-                        let mut st = s2.lock().unwrap();
+                        let mut st = crate::files::lock(&s2);
                         let vol = super::volume();
                         for frame in data.chunks_mut(ch) {
                             let (l, r) = next(&mut st);
@@ -466,7 +471,7 @@ mod native {
                 cpal::SampleFormat::U16 => device.build_output_stream(
                     &config,
                     move |data: &mut [u16], _: &cpal::OutputCallbackInfo| {
-                        let mut st = s2.lock().unwrap();
+                        let mut st = crate::files::lock(&s2);
                         let vol = super::volume();
                         for frame in data.chunks_mut(ch) {
                             let (l, r) = next(&mut st);

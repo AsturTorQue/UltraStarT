@@ -74,7 +74,7 @@ All das lässt sich korrigieren, ohne den Text von Hand anzufassen: Der Editor v
 Das sind die Wege mit den besten Ergebnissen. Wähle den, der zu deinem Vorhaben passt.
 ## Zuerst: das Programm einrichten
 - Hilfe → «⬇ Programm einrichten» (öffnet sich beim ersten Start von selbst). Installiere immer ffmpeg; zum Erstellen von Songs auch Demucs + Whisper und RMVPE; zum Herunterladen von YouTube yt-dlp.
-- Downloads laufen im Hintergrund in einer Warteschlange: mehrere anklicken und weiterarbeiten; der Fortschritt steht unten. Bei den KI-Werkzeugen hat jede KI eine Karte mit ihren Modellen, dem Speicher, den jedes braucht (VRAM der Grafikkarte oder RAM des Rechners), und einer Schaltfläche, um sie vorab zu laden.
+- Downloads laufen im Hintergrund in einer Warteschlange: mehrere anklicken und weiterarbeiten; der Fortschritt steht unten. Bei den KI-Werkzeugen hat jede KI eine Karte mit ihren Modellen, dem Speicher, den jedes braucht (VRAM der GPU oder RAM des Rechners), und einer Schaltfläche, um sie vorab zu laden.
 - Wähle in Schritt 2 unter «Wie die Noten erkannt werden» RMVPE als «Tonhöhenerkennung»: bei Gitarren und Schlagzeug ist es viel genauer als die eingebaute.
 ## Einen neuen Song erstellen (am zuverlässigsten)
 - 1. Start → «Neu aus einer Datei» oder «Neu von YouTube», mit «Alles automatisch».
@@ -326,11 +326,11 @@ Alles wird im Ordner der App installiert, ohne Administratorrechte.
 Nichts davon braucht man, um Songs zu erstellen oder zu singen: Es ist für alle, die wissen wollen, was dahintersteckt.
 ## Der Computer
 - CPU (Prozessor): das allgemeine «Gehirn» des Computers. Er kann alles, aber nur Stück für Stück: Die KIs laufen auch damit, nur langsamer.
-- GPU (Grafikkarte): ein Chip, der Tausende kleine Rechnungen gleichzeitig ausführt. Er wurde für Spiele gebaut, aber KIs machen genau solche Rechnungen, deshalb laufen sie damit um ein Vielfaches schneller.
-- VRAM: der eigene Speicher der Grafikkarte. Passt eine KI nicht hinein, wiederholt die App die Arbeit mit dem Prozessor.
+- GPU (der Grafikchip, im Prozessor integriert oder auf einer eigenen Karte): ein Chip, der Tausende kleine Rechnungen gleichzeitig ausführt. Er wurde für Spiele gebaut, aber KIs machen genau solche Rechnungen, deshalb laufen sie damit um ein Vielfaches schneller.
+- VRAM: der eigene Speicher der GPU. Passt eine KI nicht hinein, wiederholt die App die Arbeit mit dem Prozessor.
 - CUDA: das System von NVIDIA, mit dem Programme die Karten für mehr als Grafik nutzen. Es ist für KI am weitesten verbreitet.
 - ROCm: dasselbe von AMD. Es läuft unter Linux mit neueren Radeon-Karten.
-- Vulkan, VA-API, DirectX, Metal: Systeme, um mit der Grafikkarte auf den Bildschirm zu zeichnen oder Videos abzuspielen. Die App zeichnet damit ihr Fenster, aber für die Audio-KIs taugen sie nicht.
+- Vulkan, VA-API, DirectX, Metal: Systeme, um mit der GPU auf den Bildschirm zu zeichnen oder Videos abzuspielen. Die App zeichnet damit ihr Fenster, aber für die Audio-KIs taugen sie nicht.
 - Threads und Kerne: Ein Prozessor hat mehrere Kerne und kann mehrere Aufgaben gleichzeitig erledigen. Mehr Threads in Demucs geht schneller, braucht aber mehr Speicher.
 ## Programme, die die App nutzt
 - ffmpeg: das «Schweizer Taschenmesser» für Audio und Video, frei und kostenlos. Es liest fast jedes Format und wandelt zwischen ihnen um (zum Beispiel ein YouTube-Video in mp3 und mp4).
@@ -338,7 +338,7 @@ Nichts davon braucht man, um Songs zu erstellen oder zu singen: Es ist für alle
 - Python: eine in der KI sehr verbreitete Programmiersprache. Demucs, Whisper und CREPE sind damit geschrieben.
 - Python-Umgebung (venv): ein Ordner mit eigenem Python und eigenen Bibliotheken, getrennt vom übrigen System. So macht nichts, was die App installiert, etwas auf deinem Computer kaputt, und alles lässt sich spurlos löschen.
 - uv und pip: die Programme, die Python-Bibliotheken herunterladen und installieren. uv ist neuer und viel schneller.
-- PyTorch: die Bibliothek, auf der Demucs, Whisper und CREPE laufen. Es gibt eine Version für jede Art von Grafikkarte (NVIDIA, AMD oder nur Prozessor), und die App wählt deine.
+- PyTorch: die Bibliothek, auf der Demucs, Whisper und CREPE laufen. Es gibt eine Version für jede Art von GPU (NVIDIA, AMD oder nur Prozessor), und die App wählt deine.
 ## Künstliche Intelligenz
 - KI-Modell: eine Datei mit dem, was ein neuronales Netz beim Hören Tausender Songs oder Stunden von Sprache «gelernt» hat. Es ist selbst kein Programm: Ein Programm lädt und benutzt es.
 - Lokales Modell: ein Modell, das auf deinem eigenen Computer läuft, ohne Internet und ohne deine Musik irgendwohin zu schicken. Alle KIs von UltraStarT sind lokal; sie werden nur beim ersten Mal heruntergeladen.

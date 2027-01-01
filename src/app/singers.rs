@@ -617,7 +617,8 @@ impl App {
         let n = self.players();
         let (txt, tip) = if n > 1 { (format!("👥 {n}"), t("Jugadores y micrófonos")) } else { ("⏷".to_string(), t("Elegir el micrófono")) };
         if ui.button(txt).on_hover_text(tip).clicked() {
-            self.show_singers = !self.show_singers;
+            self.show_singers = true;
+            win::raise("singers_window");
         }
         if on {
             for k in 0..n {

@@ -8,7 +8,7 @@ use super::*;
 use std::path::Path;
 use std::time::Duration;
 
-fn drafts_file() -> PathBuf {
+pub(super) fn drafts_file() -> PathBuf {
     crate::config::data_dir().join("letras_en_curso.json")
 }
 
@@ -16,18 +16,10 @@ fn key(txt: &Path, player: u8) -> String {
     format!("{}#{player}", txt.to_string_lossy())
 }
 
-fn all(file: &Path) -> serde_json::Map<String, serde_json::Value> {
-    std::fs::read_to_string(file)
-        .ok()
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default()
-}
-
 /// Keep (or, with None, forget) the box of a song: its text and the notes' lines it was
 /// written against.
 fn store(file: &Path, txt: &Path, player: u8, draft: Option<(&str, &[String])>) {
-    let mut map = all(file);
+    let mut map = files::read_json_map(file);
     let k = key(txt, player);
     match draft {
         Some((text, base)) => {
@@ -39,18 +31,11 @@ fn store(file: &Path, txt: &Path, player: u8, draft: Option<(&str, &[String])>) 
             }
         }
     }
-    if let Some(dir) = file.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    // written whole to a new file and then renamed: never half a file
-    let tmp = file.with_extension("json.tmp");
-    if std::fs::write(&tmp, serde_json::Value::Object(map).to_string()).is_ok() {
-        let _ = std::fs::rename(&tmp, file);
-    }
+    let _ = files::write_json_map(file, map);
 }
 
 fn load(file: &Path, txt: &Path, player: u8) -> Option<(String, Vec<String>)> {
-    let v = all(file).get(&key(txt, player))?.clone();
+    let v = files::read_json_map(file).get(&key(txt, player))?.clone();
     let text = v["letra"].as_str()?.to_string();
     let base = v["base"].as_array()?.iter().filter_map(|x| x.as_str().map(std::string::ToString::to_string)).collect();
     Some((text, base))

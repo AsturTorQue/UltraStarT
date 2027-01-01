@@ -70,6 +70,7 @@ impl App {
     pub(super) fn open_transcribe(&mut self) {
         let st = &mut self.transcribe;
         st.show = true;
+        win::raise(t("📝 Transcribir audio a texto"));
         if st.file.is_none() {
             st.file = self.audio.as_ref().and_then(|a| a.path.clone());
         }
@@ -87,12 +88,12 @@ impl App {
         let x = self.has_whisperx && (self.use_whisperx || !self.has_whisper);
         let log = self.tool_log.clone();
         let label = if isolate { t("Aislando la voz y transcribiendo") } else { t("Transcribiendo el audio") };
-        self.spawn_job(label, move |p| {
+        self.spawn_free_job(label, move |p| {
             let r = (|| {
                 let src = if isolate {
                     // Demucs reads WAV best: decode first (this also accepts videos)
                     let a = audio::load_audio(&file)?;
-                    let wav = std::env::temp_dir().join("ultrastart_transcribir.wav");
+                    let wav = crate::files::temp_file("transcribir.wav");
                     let ch = a.channels.len().clamp(1, 2);
                     let n = a.channels.iter().map(std::vec::Vec::len).min().unwrap_or(0);
                     let inter: Vec<f32> = (0..n).flat_map(|i| (0..ch).map(move |c| (i, c))).map(|(i, c)| a.channels[c][i]).collect();

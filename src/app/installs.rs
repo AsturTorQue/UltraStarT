@@ -328,7 +328,7 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(tf("No se pudo instalar {}", std::slice::from_ref(e))).color(crate::theme::warn())).truncate()).on_hover_text(e);
                 }
                 if ui.small_button(t("Ver registro")).clicked() {
-                    self.show_log = true;
+                    self.open_log();
                 }
                 if self.installs.error.is_some() && ui.small_button("✖").on_hover_text(t("Cerrar este aviso")).clicked() {
                     forget = true;

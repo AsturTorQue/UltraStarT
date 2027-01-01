@@ -223,7 +223,7 @@ impl App {
         }
         let jump = if pressed(Key::PageUp) { -1 } else if pressed(Key::PageDown) { 1 } else { 0 };
         if jump != 0 {
-            let j = (cur as i32 + jump).clamp(0, lines.len() as i32 - 1) as usize;
+            let j = (cur as i32 + jump).clamp(0, (lines.len() as i32 - 1).max(0)) as usize;
             if let Some(&first) = lines.get(j).and_then(|l| l.first()) {
                 if self.game.modes.loop_line.is_some() {
                     self.game.modes.loop_line = Some(j);

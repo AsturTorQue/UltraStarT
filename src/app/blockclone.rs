@@ -327,6 +327,9 @@ impl App {
     pub(super) fn open_clone(&mut self) {
         let src = self.phrases_of_selection().or_else(|| self.phrases_of_box_marks());
         self.clone_st.show = true;
+        // (its window only exists over the map)
+        self.screen = Screen::Editor;
+        win::raise("clone_window");
         if src.is_some() {
             self.set_clone_src(src);
         }

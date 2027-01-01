@@ -3,7 +3,7 @@
 //! names back and each .txt its old text. Every change is also written to a log, a plain text
 //! file that can be opened with any text editor.
 
-use super::manager::{apply_change, Change};
+use super::manager::{apply_change, can_apply, Change};
 use std::path::{Path, PathBuf};
 
 /// How many batches can be undone.
@@ -33,15 +33,6 @@ pub(crate) fn log(lines: &[String]) {
     }
 }
 
-/// The helper files that travel with a .txt when it is renamed.
-fn sidecars(old: &Path, new: &Path) -> Vec<(PathBuf, PathBuf)> {
-    vec![
-        (old.with_extension("txt.bak"), new.with_extension("txt.bak")),
-        (super::fixes::words_path(old), super::fixes::words_path(new)),
-        (super::fixes::reviewed_path(old), super::fixes::reviewed_path(new)),
-    ]
-}
-
 fn path_json(p: &Path) -> serde_json::Value {
     serde_json::Value::String(p.to_string_lossy().to_string())
 }
@@ -65,6 +56,12 @@ pub(crate) fn run_with_backup(store: &Path, title: &str, changes: &[Change]) -> 
     let mut errors = vec![];
     let mut lines = vec![String::new(), format!("== {when} · {title} · {} ==", changes.len())];
     for (i, c) in changes.iter().enumerate() {
+        // something in the way: nothing of this song is touched, and there is nothing to undo
+        if let Err(e) = can_apply(c) {
+            lines.push(format!("✖ {} — {e}", c.what));
+            errors.push(e);
+            continue;
+        }
         let copy = format!("{i}.txt");
         let saved = copies_ok && std::fs::copy(&c.txt, dir.join(&copy)).is_ok();
         match apply_change(c) {
@@ -89,7 +86,7 @@ pub(crate) fn run_with_backup(store: &Path, title: &str, changes: &[Change]) -> 
     log(&lines);
     if copies_ok {
         let manifest = serde_json::json!({ "title": title, "when": when, "items": items });
-        let _ = std::fs::write(dir.join("cambios.json"), manifest.to_string());
+        let _ = crate::files::write_whole(&dir.join("cambios.json"), manifest.to_string());
         prune(store);
     }
     (ok, errors)
@@ -150,13 +147,10 @@ pub(crate) fn undo(dir: &Path) -> (usize, Vec<String>) {
         let step = || -> Result<(), String> {
             if let Some((a, b)) = pair(&item["folder"]) {
                 rename_back(&b, &a)?;
+                super::fixes::folder_renamed(&b, &a);
             }
             if let Some(new) = item["new_txt"].as_str().map(PathBuf::from) {
-                for (a, b) in sidecars(&txt, &new) {
-                    if b.exists() && !a.exists() {
-                        let _ = rename_back(&b, &a);
-                    }
-                }
+                super::fixes::song_renamed(&new, &txt);
             }
             for m in item["moves"].as_array().cloned().unwrap_or_default().iter().rev() {
                 if let Some((a, b)) = pair(m) {

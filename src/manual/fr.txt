@@ -74,7 +74,7 @@ Tout cela se corrige sans toucher au texte à la main : l'éditeur déplace les 
 Voici les façons qui donnent les meilleurs résultats. Choisissez celle qui ressemble le plus à ce que vous voulez faire.
 ## Avant tout : préparer le programme
 - Aide → « ⬇ Préparer le programme » (s'ouvre tout seul la première fois). Installez toujours ffmpeg ; pour créer des chansons, aussi Demucs + Whisper et RMVPE ; pour télécharger depuis YouTube, yt-dlp.
-- Les téléchargements se font en arrière-plan, en file d'attente : lancez-en plusieurs et continuez à travailler ; la progression s'affiche en bas. Dans les outils d'IA, chaque IA a une fiche avec ses modèles, la mémoire nécessaire à chacun (VRAM de la carte graphique ou RAM de l'ordinateur) et un bouton pour les télécharger avant de vous en servir.
+- Les téléchargements se font en arrière-plan, en file d'attente : lancez-en plusieurs et continuez à travailler ; la progression s'affiche en bas. Dans les outils d'IA, chaque IA a une fiche avec ses modèles, la mémoire nécessaire à chacun (VRAM du GPU ou RAM de l'ordinateur) et un bouton pour les télécharger avant de vous en servir.
 - À l'étape 2, dans « Comment les notes sont détectées », choisissez RMVPE comme « Détection de la hauteur » : avec guitares et batterie, il est bien plus juste que la détection intégrée.
 ## Créer une nouvelle chanson (le plus fiable)
 - 1. Accueil → « Nouveau depuis un fichier » ou « Nouveau depuis YouTube », avec « Tout automatique ».
@@ -326,11 +326,11 @@ Tout s'installe dans le dossier de l'application, sans droits administrateur.
 Rien de tout cela n'est nécessaire pour créer des chansons ou chanter : c'est pour qui veut savoir ce qu'il y a derrière.
 ## L'ordinateur
 - CPU (processeur) : le « cerveau » général de l'ordinateur. Il fait de tout, mais petit à petit : les IA fonctionnent avec lui, seulement plus lentement.
-- GPU (carte graphique) : une puce faite pour réaliser des milliers de petits calculs à la fois. Elle a été créée pour les jeux, mais les IA font justement ce genre de calculs, donc avec elle elles vont bien plus vite.
-- VRAM : la mémoire propre de la carte graphique. Si une IA n'y tient pas, l'app recommence avec le processeur.
+- GPU (la puce graphique, intégrée au processeur ou sur une carte à part) : une puce faite pour réaliser des milliers de petits calculs à la fois. Elle a été créée pour les jeux, mais les IA font justement ce genre de calculs, donc avec elle elles vont bien plus vite.
+- VRAM : la mémoire propre du GPU. Si une IA n'y tient pas, l'app recommence avec le processeur.
 - CUDA : le système de NVIDIA qui permet aux programmes d'utiliser ses cartes pour autre chose que l'affichage. C'est le plus répandu pour l'IA.
 - ROCm : la même chose, chez AMD. Il fonctionne sous Linux avec les cartes Radeon récentes.
-- Vulkan, VA-API, DirectX, Metal : des systèmes pour dessiner à l'écran ou lire la vidéo avec la carte graphique. L'app les utilise pour dessiner sa fenêtre, mais ils ne servent pas aux IA audio.
+- Vulkan, VA-API, DirectX, Metal : des systèmes pour dessiner à l'écran ou lire la vidéo avec le GPU. L'app les utilise pour dessiner sa fenêtre, mais ils ne servent pas aux IA audio.
 - Threads et cœurs : un processeur a plusieurs cœurs et peut faire plusieurs tâches à la fois. Plus de threads dans Demucs va plus vite, mais utilise plus de mémoire.
 ## Programmes utilisés par l'app
 - ffmpeg : le « couteau suisse » de l'audio et de la vidéo, libre et gratuit. Il lit presque tous les formats et convertit de l'un à l'autre (par exemple une vidéo YouTube en mp3 et mp4).
@@ -338,7 +338,7 @@ Rien de tout cela n'est nécessaire pour créer des chansons ou chanter : c'est 
 - Python : un langage de programmation très utilisé en IA. Demucs, Whisper et CREPE sont écrits avec.
 - Environnement Python (venv) : un dossier avec son propre Python et ses bibliothèques, séparé du reste du système. Ainsi ce que l'app installe n'abîme rien sur ton ordinateur et s'efface sans laisser de trace.
 - uv et pip : les programmes qui téléchargent et installent les bibliothèques Python. uv est plus récent et bien plus rapide.
-- PyTorch : la bibliothèque sur laquelle tournent Demucs, Whisper et CREPE. Il en existe une version pour chaque type de carte graphique (NVIDIA, AMD ou processeur seul), et l'app choisit la tienne.
+- PyTorch : la bibliothèque sur laquelle tournent Demucs, Whisper et CREPE. Il en existe une version pour chaque type de GPU (NVIDIA, AMD ou processeur seul), et l'app choisit la tienne.
 ## Intelligence artificielle
 - Modèle d'IA : un fichier avec ce qu'un réseau de neurones a « appris » en écoutant des milliers de chansons ou des heures de voix. Ce n'est pas un programme en soi : le programme le charge et l'utilise.
 - Modèle local : un modèle qui tourne sur ton propre ordinateur, sans internet et sans envoyer ta musique nulle part. Toutes les IA d'UltraStarT sont locales ; elles ne se téléchargent que la première fois.
