@@ -443,15 +443,12 @@ impl App {
         let cur = self.player.speed;
         let label = |v: f64| format!("{}×", format!("{:.3}", v).trim_end_matches('0').trim_end_matches('.').replace('.', ","));
         let mut chosen = cur;
-        egui::ComboBox::from_id_salt("play_speed")
-            .selected_text(RichText::new(label(cur)).color(if (cur - 1.0).abs() > 0.01 { crate::theme::warn() } else { self.th.text }))
-            .width(72.0)
-            .show_ui(ui, |ui| {
+        let shown = RichText::new(label(cur)).color(if (cur - 1.0).abs() > 0.01 { crate::theme::warn() } else { self.th.text });
+        kit::choice(ui, "play_speed", 72.0, shown, SPEEDS.map(label), |ui| {
                 for v in SPEEDS {
                     ui.selectable_value(&mut chosen, v, label(v));
                 }
             })
-            .response
             .on_hover_text(t("Velocidad de reproducción. Más lenta para oír mejor el tono de cada nota; más rápida para repasar. El tono no cambia."));
         if (chosen - cur).abs() > 0.001 {
             self.set_speed(chosen);
@@ -500,7 +497,9 @@ impl App {
             t("Cómo sigue el mapa a la reproducción. «Por páginas»: salta cuando el cursor llega al borde. «Continuo»: el cursor se queda al 20 % y el mapa se desplaza, para ver lo que viene. Si mueves el mapa con la rueda mientras suena, deja de seguir hasta que vuelvas a pulsar reproducir.")
         };
         let mut pick = None;
-        let r = ui.menu_button(RichText::new(format!("{label} ⏷")).color(if active { self.th.accent } else { self.th.dim }), |ui| {
+        let all = [name(0), name(1), name(2), t("Seguir cursor (en pausa)")];
+        let b = egui::Button::new(RichText::new(format!("{label} ⏷")).color(if active { self.th.accent } else { self.th.dim })).min_size(kit::fit(ui, all.map(|x| format!("{x} ⏷"))));
+        let r = egui::menu::menu_custom_button(ui, b, |ui| {
             if self.follow_hold && ui.button(t("Volver a seguir ahora")).clicked() {
                 pick = Some(self.follow);
                 ui.close_menu();
@@ -769,7 +768,7 @@ impl App {
                 row(ui, t("Metrónomo"), &mut self.vol_click, true);
 
                 ui.label(t("Sonido de los tonos"));
-                egui::ComboBox::from_id_salt("timbre").selected_text(self.timbre.label()).show_ui(ui, |ui| {
+                kit::choice(ui, "timbre", 100.0, self.timbre.label(), Timbre::ALL.map(|x| x.label()), |ui| {
                     for tb in Timbre::ALL {
                         if ui.selectable_value(&mut self.timbre, tb, tb.label()).changed() {
                             changed = true;

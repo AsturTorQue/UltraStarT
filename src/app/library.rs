@@ -131,7 +131,8 @@ impl App {
 
     fn filter_combo(ui: &mut egui::Ui, id: &str, label: &str, value: &mut String, options: &[String]) {
         let shown = if value.is_empty() { t("Todos").to_string() } else if value == "—" { t("(sin indicar)").to_string() } else { value.clone() };
-        egui::ComboBox::from_id_salt(id).selected_text(format!("{label}: {shown}")).width(150.0).show_ui(ui, |ui| {
+        let all: Vec<String> = [t("Todos"), t("(sin indicar)")].into_iter().chain(options.iter().map(String::as_str)).map(|o| format!("{label}: {o}")).collect();
+        kit::choice(ui, id, 150.0, format!("{label}: {shown}"), all, |ui| {
             ui.selectable_value(value, String::new(), t("Todos"));
             ui.selectable_value(value, "—".to_string(), t("(sin indicar)"));
             for o in options {
@@ -180,14 +181,17 @@ impl App {
             return act;
         }
         // --- one row: search, order, and two buttons that unfold the rest
-        ui.horizontal_wrapped(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.library_filter).hint_text(t("🔍 Buscar por artista o título")).desired_width(280.0));
+        kit::row(ui, |ui| {
+            let h = ui.spacing().interact_size.y;
+            ui.add_sized([280.0, h], egui::TextEdit::singleline(&mut self.library_filter).vertical_align(egui::Align::Center).hint_text(t("🔍 Buscar por artista o título")));
             if kiosk::sort_combo(ui, "library_sort", &mut self.libview.sort) {
                 self.save_config();
             }
             let on = self.filters_on();
             let label = if on > 0 { tf("Filtros ({})", &[on.to_string()]) } else { t("Filtros").to_string() };
-            if ui.selectable_label(self.libview.show_filters || on > 0, label).on_hover_text(t("Por género, idioma, edición, año o lo que les falta")).clicked() {
+            // (as wide as with a number)
+            let size = Vec2::new(kit::fit(ui, [tf("Filtros ({})", &["0".to_string()])]).x, ui.spacing().interact_size.y);
+            if ui.add_sized(size, egui::SelectableLabel::new(self.libview.show_filters || on > 0, label)).on_hover_text(t("Por género, idioma, edición, año o lo que les falta")).clicked() {
                 self.libview.show_filters = !self.libview.show_filters;
             }
             if ui.selectable_label(self.libview.picking, t("Elegir varias")).on_hover_text(t("Marca varias canciones para cambiar sus datos o quitarlas a la vez")).clicked() {
@@ -196,7 +200,7 @@ impl App {
             }
         });
         if self.libview.show_filters {
-            ui.horizontal_wrapped(|ui| {
+            kit::row(ui, |ui| {
                 let (genres, langs, eds, years) = (distinct(list, |e| &e.genre), distinct(list, |e| &e.language), distinct(list, |e| &e.edition), distinct(list, |e| &e.year));
                 Self::filter_combo(ui, "f_genre", t("Género"), &mut self.libview.genre, &genres);
                 Self::filter_combo(ui, "f_lang", t("Idioma"), &mut self.libview.language, &langs);

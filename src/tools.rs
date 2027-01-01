@@ -172,7 +172,7 @@ fn run_streaming_with(mut cmd: Command, log: &Log, progress: Option<(&Progress, 
             // bytes until the line ends: a letter with an accent may come in two pieces
             let mut line: Vec<u8> = vec![];
             let send = |line: &mut Vec<u8>, newline: bool| {
-                let text = String::from_utf8_lossy(line).into_owned();
+                let text = crate::textenc::from_program(line);
                 line.clear();
                 if !text.trim().is_empty() {
                     let _ = tx.send((text, newline));
@@ -344,7 +344,7 @@ fn detect_gpu() -> GpuInfo {
         c.args(["-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController).Name"]);
         crate::files::quiet(&mut c);
         if let Ok(o) = c.output() {
-            for l in String::from_utf8_lossy(&o.stdout).lines().map(str::trim).filter(|l| !l.is_empty()) {
+            for l in crate::textenc::from_program(&o.stdout).lines().map(str::trim).filter(|l| !l.is_empty()) {
                 found.push(GpuInfo { vendor: vendor_of_name(l), name: l.to_string() });
             }
         }
@@ -453,7 +453,7 @@ fn torch_kind() -> Option<String> {
     c.args(["-c", "import torch; print('hip' if torch.version.hip else ('cuda' if torch.version.cuda else 'cpu'))"]);
     crate::files::quiet(&mut c);
     let o = c.output().ok().filter(|o| o.status.success())?;
-    Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
+    Some(crate::textenc::from_program(&o.stdout).trim().to_string())
 }
 
 fn torch_kind_file() -> PathBuf {
@@ -716,9 +716,9 @@ pub fn kanji_to_kana(lines: &[String], words: bool) -> Result<Vec<String>, Strin
     c.stdin(std::process::Stdio::from(std::fs::File::open(&input).map_err(|e| e.to_string())?));
     let out = c.output().map_err(|e| e.to_string())?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("").to_string());
+        return Err(crate::textenc::from_program(&out.stderr).lines().last().unwrap_or("").to_string());
     }
-    let text = String::from_utf8_lossy(&out.stdout).replace('\r', "");
+    let text = crate::textenc::from_program(&out.stdout).replace('\r', "");
     let mut res: Vec<String> = text.split('\n').map(std::string::ToString::to_string).collect();
     res.truncate(lines.len());
     if res.len() != lines.len() {
@@ -877,7 +877,7 @@ pub fn download_model(tool: &str, model: &str, log: &Log, progress: &Progress) -
     push_log(log, &tf("Descargando el modelo {}…", &[model.to_string()]));
     let python = |exe: PathBuf, code: &str| {
         let mut c = Command::new(exe);
-        c.args(["-I", "-c", code, model]);
+        c.args(["-I", "-X", "utf8", "-c", code, model]);
         c
     };
     let cmd = match tool {
@@ -1224,7 +1224,8 @@ fn yt_hint(e: String) -> String {
 fn ytdlp_cmd() -> Result<Command, String> {
     let exe = find_ytdlp().ok_or_else(|| t("yt-dlp no está instalado. Pulsa «Instalar yt-dlp».").to_string())?;
     let mut c = Command::new(exe);
-    c.args(["--no-playlist", "--newline", "--no-mtime"]).args(js_runtime_args());
+    // (on Windows it would write the titles in the system's encoding)
+    c.args(["--no-playlist", "--newline", "--no-mtime", "--encoding", "utf-8"]).args(js_runtime_args());
     if let Some(f) = find_ffmpeg() {
         c.arg("--ffmpeg-location").arg(f);
     }
@@ -1245,7 +1246,7 @@ pub fn yt_info(url: &str) -> Result<YtInfo, String> {
     crate::files::quiet(&mut c);
     let out = c.output().map_err(|e| e.to_string())?;
     if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
+        let err = crate::textenc::from_program(&out.stderr);
         return Err(yt_hint(err.lines().rfind(|l| l.contains("ERROR")).unwrap_or("yt-dlp").to_string()));
     }
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
@@ -1744,7 +1745,7 @@ pub fn dep_info(name: &str) -> Option<DepInfo> {
     let mut c = Command::new(&found);
     c.arg(if ffmpeg { "-version" } else { "--version" });
     quiet(&mut c);
-    let out = c.output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+    let out = c.output().map(|o| crate::textenc::from_program(&o.stdout)).unwrap_or_default();
     Some(DepInfo { found, real, version: version_of(name, &out), own })
 }
 
@@ -1764,7 +1765,7 @@ pub fn ffmpeg_encoders(ffmpeg: &Path) -> String {
     let mut c = Command::new(ffmpeg);
     c.args(["-hide_banner", "-encoders"]);
     quiet(&mut c);
-    c.output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default()
+    c.output().map(|o| crate::textenc::from_program(&o.stdout)).unwrap_or_default()
 }
 
 /// Which video formats the installed ffmpeg can produce.
@@ -1785,7 +1786,7 @@ fn probe(ffmpeg: &Path, file: &Path) -> Probe {
     let mut c = Command::new(ffmpeg);
     c.args(["-hide_banner", "-i"]).arg(file);
     quiet(&mut c);
-    let err = c.output().map(|o| String::from_utf8_lossy(&o.stderr).to_string()).unwrap_or_default();
+    let err = c.output().map(|o| crate::textenc::from_program(&o.stderr)).unwrap_or_default();
     let mut p = Probe::default();
     for line in err.lines() {
         let l = line.trim();
@@ -1917,7 +1918,7 @@ pub fn decode_to_wav(input: &Path, out: &Path) -> Result<(), String> {
     if o.status.success() {
         Ok(())
     } else {
-        Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("ffmpeg").to_string())
+        Err(crate::textenc::from_program(&o.stderr).lines().last().unwrap_or("ffmpeg").to_string())
     }
 }
 
@@ -2063,7 +2064,7 @@ mod media_tests {
         for ac in ACodec::ALL {
             let out = extract_audio(&src, ac, 96, &dir.join(format!("B {}", ac.key())), &log, None).unwrap();
             let o = Command::new(&ff).arg("-hide_banner").arg("-i").arg(&out).output().unwrap();
-            let info = String::from_utf8_lossy(&o.stderr).to_string();
+            let info = crate::textenc::from_program(&o.stderr);
             let kb: f32 = info.split("bitrate: ").nth(1).and_then(|r| r.split_whitespace().next()).and_then(|n| n.parse().ok()).unwrap_or(0.0);
             assert!(kb > 60.0 && kb < 140.0, "{ac:?}: {kb} kb/s\n{info}");
         }
@@ -2275,7 +2276,7 @@ pub fn encode_audio(src: &Path, out_no_ext: &Path, fmt: &str, kbps: u32) -> Resu
     if o.status.success() {
         Ok(out)
     } else {
-        Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("ffmpeg").to_string())
+        Err(crate::textenc::from_program(&o.stderr).lines().last().unwrap_or("ffmpeg").to_string())
     }
 }
 

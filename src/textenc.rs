@@ -26,6 +26,87 @@ pub fn cp1252_byte(c: char) -> Option<u8> {
     CP1252_HIGH.iter().position(|&h| h == c).map(|i| 0x80 + i as u8)
 }
 
+/// What another program wrote on its console. It should be UTF-8, but on Windows many write in
+/// the system's own encodings (one for windows, another for the console), and the accents came
+/// out as strange symbols. The colour codes of terminals are taken out.
+pub fn from_program(bytes: &[u8]) -> String {
+    let text = match std::str::from_utf8(bytes) {
+        Ok(s) => s.to_string(),
+        Err(_) => likeliest(system_decodings(bytes)),
+    };
+    if text.contains('\u{1b}') {
+        strip_colours(&text)
+    } else {
+        text
+    }
+}
+
+/// The reading with most letters and fewest symbols; the first one if they are equal.
+fn likeliest(all: Vec<String>) -> String {
+    let score = |s: &str| -> i32 {
+        s.chars()
+            .filter(|c| !c.is_ascii())
+            .map(|c| match c {
+                '\u{fffd}' => -4,
+                c if c.is_lowercase() => 2,
+                c if c.is_alphabetic() => 1,
+                _ => -1,
+            })
+            .sum()
+    };
+    let best = all.iter().map(|s| score(s)).max().unwrap_or(0);
+    all.into_iter().find(|s| score(s) == best).unwrap_or_default()
+}
+
+#[cfg(not(windows))]
+fn system_decodings(bytes: &[u8]) -> Vec<String> {
+    vec![String::from_utf8_lossy(bytes).into_owned(), cp1252_decode(bytes)]
+}
+
+#[cfg(windows)]
+fn system_decodings(bytes: &[u8]) -> Vec<String> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetACP() -> u32;
+        fn GetOEMCP() -> u32;
+        fn MultiByteToWideChar(page: u32, flags: u32, src: *const u8, len: i32, dst: *mut u16, room: i32) -> i32;
+    }
+    let Ok(len) = i32::try_from(bytes.len()) else { return vec![String::from_utf8_lossy(bytes).into_owned()] };
+    // SAFETY: calls without arguments
+    let pages = unsafe { [GetACP(), GetOEMCP()] };
+    let mut out: Vec<String> = pages
+        .into_iter()
+        .filter_map(|page| {
+            // (never more UTF-16 units than bytes)
+            let mut wide = vec![0u16; bytes.len()];
+            // SAFETY: both pointers are valid for the lengths given
+            let n = unsafe { MultiByteToWideChar(page, 0, bytes.as_ptr(), len, wide.as_mut_ptr(), len) };
+            (n > 0).then(|| String::from_utf16_lossy(&wide[..n as usize]))
+        })
+        .collect();
+    out.push(cp1252_decode(bytes));
+    out
+}
+
+/// Without the escape codes that give colours or move the cursor in a terminal.
+fn strip_colours(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        if c != '\u{1b}' {
+            out.push(c);
+        } else if it.next_if_eq(&'[').is_some() {
+            // up to the letter that ends it
+            for c in it.by_ref() {
+                if ('@'..='~').contains(&c) {
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Encoding {
     Utf8,
@@ -109,6 +190,17 @@ pub fn read(path: &std::path::Path) -> std::io::Result<(String, Encoding)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_programs_write_keeps_its_accents() {
+        assert_eq!(from_program("Descargando canción ✔".as_bytes()), "Descargando canción ✔");
+        // Windows-1252, as Python writes it there
+        assert_eq!(from_program(b"canci\xf3n de \xc1lex"), "canción de Álex");
+        assert_eq!(from_program(b"\x1b[32mListo\x1b[0m: \x1b[1;31mno\x1b[K"), "Listo: no");
+        // the two encodings of a Spanish Windows: the one with letters wins over the one with symbols
+        assert_eq!(likeliest(vec!["canci¢n espa¤ola".into(), "canción española".into()]), "canción española");
+        assert_eq!(likeliest(vec!["canción española".into(), "canci¾n espa±ola".into()]), "canción española");
+    }
 
     #[test]
     fn reads_every_encoding() {

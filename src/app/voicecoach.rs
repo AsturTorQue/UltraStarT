@@ -683,7 +683,7 @@ impl App {
             ui.add_space(4.0);
             let mut who = self.voice.who.min(self.singers.len() - 1);
             let names: Vec<String> = self.singers.iter().map(|s| s.name.clone()).collect();
-            kit::combo(ui, "voice_who", 200.0, &format!("👤 {}", names[who]), |ui| {
+            kit::combo(ui, "voice_who", 200.0, format!("👤 {}", names[who]), |ui| {
                 for (k, n) in names.iter().enumerate() {
                     ui.selectable_value(&mut who, k, n);
                 }
@@ -1007,7 +1007,7 @@ impl App {
             ui.add_space(4.0);
             kit::row(ui, |ui| {
                 if busy {
-                    stop = ui.button(t("⏹ Parar")).clicked();
+                    stop = ui.add(egui::Button::new(t("⏹ Parar")).min_size(kit::fit(ui, [t("↻ Otra vez"), t("▶ Empezar"), t("⏹ Parar")]))).clicked();
                     return;
                 }
                 let done = v.run.is_some();
@@ -1015,7 +1015,7 @@ impl App {
                     let b = egui::Button::new(RichText::new(tf("Siguiente: {} ▶", &[v.routine[0].title().to_string()])).strong()).fill(th.accent.linear_multiply(0.45));
                     next = ui.add(b).clicked();
                 }
-                let b = egui::Button::new(RichText::new(if done { t("↻ Otra vez") } else { t("▶ Empezar") }).strong());
+                let b = egui::Button::new(RichText::new(if done { t("↻ Otra vez") } else { t("▶ Empezar") }).strong()).min_size(kit::fit(ui, [t("↻ Otra vez"), t("▶ Empezar"), t("⏹ Parar")]));
                 start = ui.add(if done && !v.routine.is_empty() { b } else { b.fill(th.accent.linear_multiply(0.45)) }).clicked();
                 if !breath && done {
                     if ui.button(t("⬆ Medio tono más agudo")).clicked() {

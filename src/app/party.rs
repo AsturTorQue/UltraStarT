@@ -144,6 +144,7 @@ impl App {
         let dim = Color32::from_gray(160);
         ui.label(RichText::new(t("Formad equipos y jugad varias rondas: en cada canción, cada equipo se lleva la media de los puntos de sus jugadores. Gana el equipo que gane más rondas.")).color(dim));
         ui.add_space(6.0);
+        let pool = self.random_pool(shown);
         let mut changed = false;
         ui.horizontal(|ui| {
             ui.label(t("Equipos"));
@@ -200,6 +201,16 @@ impl App {
                 changed |= super::look::value_slider(ui, kiosk, &mut self.game.party.rounds, 1..=20, |v| format!("{v:.0}")).changed();
             });
             ui.label(RichText::new(t("Se eligen entre las canciones que se ven ahora en la rejilla (con la búsqueda y el orden que tengas).")).small().color(dim));
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(t("⚙ Criterios")).on_hover_text(t("Cómo tienen que ser las canciones al azar: idioma, año, género…")).clicked() {
+                    self.game.kv.menu = Some(kiosk::KMenu::Random);
+                }
+                if pool.is_empty() {
+                    ui.label(RichText::new(t("Ninguna canción cumple estos criterios: quita alguno.")).color(crate::theme::warn()));
+                } else if self.game.random.on() {
+                    ui.label(format!("{} ({})", self.game.random.summary(), pool.len()));
+                }
+            });
         }
         let many = (0..teams).any(|k| (0..self.singers.len()).filter(|i| self.party_team_of_singer(*i) == k).count() > 1);
         changed |= ui
@@ -210,7 +221,7 @@ impl App {
             self.save_config();
         }
         ui.add_space(10.0);
-        let songs = if self.game.party.random { shown.len().min(self.game.party.rounds) } else { self.game.playlist.len() };
+        let songs = if self.game.party.random { pool.len().min(self.game.party.rounds) } else { self.game.playlist.len() };
         let can = songs > 0 && empty < teams - 1 && !self.busy() && !self.dirty;
         let b = egui::Button::new(RichText::new(t("🎈 ¡Empieza la fiesta!")).size(24.0).strong().color(Color32::WHITE)).fill(self.th.accent.linear_multiply(0.8)).min_size(Vec2::new(300.0, 56.0));
         if ui.add_enabled(can, b).clicked() {
@@ -221,7 +232,7 @@ impl App {
 
     fn party_start(&mut self, shown: &[SongEntry]) {
         if self.game.party.random {
-            let mut idx: Vec<usize> = (0..shown.len()).collect();
+            let mut idx = self.random_pool(shown);
             game::Rng::from_clock().shuffle(&mut idx);
             self.game.playlist = idx.into_iter().take(self.game.party.rounds).map(|i| shown[i].clone()).collect();
         }

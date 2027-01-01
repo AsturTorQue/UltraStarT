@@ -98,14 +98,15 @@ pub fn clean_temp() {
     }
 }
 
-/// On Windows, run a program without a black console window flashing by.
+/// On Windows, run a program without a black console window flashing by. Those made in Python
+/// write in UTF-8 everywhere (on Windows they wouldn't, and some even fail with other alphabets).
 pub fn quiet(c: &mut Command) -> &mut Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000);
     }
-    c
+    c.env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8")
 }
 
 /// Lock what several threads share. If one of them failed halfway the value is still good to

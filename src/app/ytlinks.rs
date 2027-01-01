@@ -366,7 +366,7 @@ fn fit_picture(pic: &Path, fit: &Fit) -> Result<(), String> {
     let out = c.output().map_err(|e| e.to_string())?;
     if !out.status.success() || !tmp.is_file() {
         let _ = std::fs::remove_file(&tmp);
-        return Err(String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("ffmpeg").to_string());
+        return Err(crate::textenc::from_program(&out.stderr).lines().last().unwrap_or("ffmpeg").to_string());
     }
     std::fs::rename(&tmp, pic).map_err(|e| e.to_string())
 }

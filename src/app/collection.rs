@@ -354,10 +354,12 @@ impl App {
     /// «Tareas guardadas»: choose a saved set, save the ticked ones, delete one.
     pub(super) fn presets_ui(&mut self, ui: &mut egui::Ui) {
         let presets = load_presets();
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(t("Tareas guardadas:")).small());
-            let mut chosen = None;
-            egui::ComboBox::from_id_salt("manager_presets").selected_text(if self.manager.preset.is_empty() { t("elige…").to_string() } else { self.manager.preset.clone() }).width(150.0).show_ui(ui, |ui| {
+        let here = !self.manager.preset.is_empty() && presets.contains_key(&self.manager.preset);
+        let mut chosen = None;
+        kit::row(ui, |ui| {
+            let shown = if self.manager.preset.is_empty() { t("elige…").to_string() } else { self.manager.preset.clone() };
+            let w = (ui.available_width() - kit::fit(ui, ["🗑"]).x - 12.0).max(110.0);
+            kit::combo(ui, "manager_presets", w, shown, |ui| {
                 if presets.is_empty() {
                     ui.label(RichText::new(t("Todavía no hay ninguna")).small());
                 }
@@ -367,19 +369,21 @@ impl App {
                     }
                 }
             });
-            if let Some(name) = chosen {
-                self.tasks_set(&presets[&name]);
-                self.manager.preset = name;
-            }
-            if !self.manager.preset.is_empty() && presets.contains_key(&self.manager.preset) && ui.small_button("🗑").on_hover_text(t("Borrar este grupo de tareas")).clicked() {
+            if ui.add_enabled(here, egui::Button::new("🗑")).on_hover_text(t("Borrar este grupo de tareas")).clicked() {
                 let mut p = presets.clone();
                 p.remove(&self.manager.preset);
                 save_presets(&p);
                 self.manager.preset.clear();
             }
         });
-        ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.manager.preset_new).hint_text(t("Nombre para guardar las marcadas")).desired_width(190.0));
+        if let Some(name) = chosen {
+            self.tasks_set(&presets[&name]);
+            self.manager.preset = name;
+        }
+        kit::row(ui, |ui| {
+            let h = ui.spacing().interact_size.y;
+            let w = (ui.available_width() - kit::fit(ui, [t("💾 Guardar")]).x - 12.0).max(110.0);
+            ui.add_sized([w, h], egui::TextEdit::singleline(&mut self.manager.preset_new).vertical_align(egui::Align::Center).hint_text(t("Nombre para guardar las marcadas")));
             let name = self.manager.preset_new.trim().to_string();
             if ui.add_enabled(!name.is_empty(), egui::Button::new(t("💾 Guardar"))).on_hover_text(t("Guarda las tareas marcadas con este nombre para marcarlas de una vez otro día")).clicked() {
                 let mut p = presets.clone();
@@ -389,11 +393,15 @@ impl App {
                 self.manager.preset_new.clear();
             }
         });
+        if ui.add_enabled(self.manager_has_tasks(), egui::Button::new(t("Desmarcar todas las tareas"))).clicked() {
+            self.manager_no_tasks();
+        }
     }
 
     /// The statistics tab: totals and counts that filter the table when clicked.
     pub(super) fn stats_ui(&mut self, ui: &mut egui::Ui) {
-        let dim = self.th.dim;
+        let th = self.th;
+        let dim = th.dim;
         let rows = &self.manager.rows;
         let n = rows.len().max(1);
         let with = |f: &dyn Fn(&Row) -> bool| rows.iter().filter(|r| f(r)).count();
@@ -407,8 +415,8 @@ impl App {
         ];
         let analysed: Vec<u8> = rows.iter().filter_map(|r| r.quality).collect();
         let mut pick: Option<String> = None;
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            egui::Grid::new("stats_totals").num_columns(2).spacing([12.0, 2.0]).show(ui, |ui| {
+        kit::block(ui, &th, "", "", |ui| {
+            egui::Grid::new("stats_totals").num_columns(2).spacing([22.0, 6.0]).show(ui, |ui| {
                 for (l, v) in lines {
                     ui.label(l);
                     ui.label(RichText::new(v.to_string()).strong());
@@ -421,27 +429,29 @@ impl App {
                     ui.end_row();
                 }
             });
-            ui.label(RichText::new(t("Pulsa en uno para verlas en la tabla.")).small().color(dim));
-            let groups: [(&str, Vec<(String, usize)>); 4] = [
-                (t("Idioma"), counts(rows, |r| r.e.language.clone())),
-                (t("Género"), counts(rows, |r| r.e.genre.clone())),
-                (t("Década"), counts(rows, |r| decade(&r.e.year))),
-                (t("Edición"), counts(rows, |r| r.e.edition.clone())),
-            ];
-            let accent = self.th.accent;
-            for (title, list) in groups {
-                ui.add_space(6.0);
-                ui.label(RichText::new(title).strong().color(accent));
+        });
+        let groups: [(&str, Vec<(String, usize)>); 4] = [
+            (t("Idioma"), counts(rows, |r| r.e.language.clone())),
+            (t("Género"), counts(rows, |r| r.e.genre.clone())),
+            (t("Década"), counts(rows, |r| decade(&r.e.year))),
+            (t("Edición"), counts(rows, |r| r.e.edition.clone())),
+        ];
+        for (title, list) in groups {
+            if list.is_empty() {
+                continue;
+            }
+            kit::block(ui, &th, title, "", |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
                 let max = list.first().map(|x| x.1).unwrap_or(1).max(1);
                 let shown = list.len().min(15);
                 for (value, count) in list.iter().take(shown) {
                     let label = if value.is_empty() { t("(sin indicar)").to_string() } else { value.clone() };
                     let w = ui.available_width();
-                    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 18.0), egui::Sense::click());
-                    let bar = egui::Rect::from_min_size(rect.min, Vec2::new(w * 0.45 * *count as f32 / max as f32, rect.height() - 4.0));
-                    ui.painter().rect_filled(bar.translate(Vec2::new(w * 0.55, 2.0)), 2.0, accent.gamma_multiply(if resp.hovered() { 0.9 } else { 0.5 }));
+                    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 20.0), egui::Sense::click());
+                    let bar = egui::Rect::from_min_size(rect.min, Vec2::new(w * 0.45 * *count as f32 / max as f32, rect.height() - 6.0));
+                    ui.painter().rect_filled(bar.translate(Vec2::new(w * 0.55, 3.0)), 3.0, th.accent.gamma_multiply(if resp.hovered() { 0.9 } else { 0.5 }));
                     let pc = ui.painter().with_clip_rect(egui::Rect::from_min_size(rect.min, Vec2::new(w * 0.55 - 4.0, rect.height())));
-                    pc.text(rect.left_center(), egui::Align2::LEFT_CENTER, format!("{label} ({count}, {}%)", count * 100 / n), egui::FontId::proportional(12.5), if value.is_empty() { dim } else { ui.visuals().text_color() });
+                    pc.text(rect.left_center(), egui::Align2::LEFT_CENTER, format!("{label} ({count}, {}%)", count * 100 / n), egui::FontId::proportional(13.0), if value.is_empty() { dim } else { ui.visuals().text_color() });
                     if resp.on_hover_text(t("Ver estas en la tabla")).clicked() && !value.is_empty() {
                         // a decade: its first three digits find its years
                         pick = Some(if title == t("Década") { value[..3].to_string() } else { value.clone() });
@@ -450,8 +460,8 @@ impl App {
                 if list.len() > shown {
                     ui.label(RichText::new(tf("y {} más", &[(list.len() - shown).to_string()])).small().color(dim));
                 }
-            }
-        });
+            });
+        }
         if let Some(p) = pick {
             self.manager.filter = p;
         }

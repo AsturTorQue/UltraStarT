@@ -229,7 +229,7 @@ impl App {
             kit::grid("tr_grid").show(ui, |ui| {
                 ui.label(t("Modelo"));
                 ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt("tr_model").width(220.0).selected_text(self.whisper_model.clone()).show_ui(ui, |ui| {
+                    kit::choice(ui, "tr_model", 220.0, self.whisper_model.clone(), tools::WHISPER_MODELS, |ui| {
                         for m in tools::WHISPER_MODELS {
                             ui.selectable_value(&mut self.whisper_model, m.to_string(), m);
                         }
@@ -255,7 +255,7 @@ impl App {
                     })
                     .to_string()
                 };
-                egui::ComboBox::from_id_salt("tr_lang").width(220.0).selected_text(lname(&self.transcribe.lang)).show_ui(ui, |ui| {
+                kit::choice(ui, "tr_lang", 220.0, lname(&self.transcribe.lang), std::iter::once("").chain(LANGS).map(lname).collect::<Vec<_>>(), |ui| {
                     ui.selectable_value(&mut self.transcribe.lang, String::new(), lname(""));
                     for l in LANGS {
                         ui.selectable_value(&mut self.transcribe.lang, l.to_string(), lname(l));

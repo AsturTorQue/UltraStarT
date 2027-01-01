@@ -82,7 +82,7 @@ fn output_of(program: &str, args: &[&str]) -> Option<String> {
     c.args(args);
     crate::files::quiet(&mut c);
     let o = c.output().ok().filter(|o| o.status.success())?;
-    Some(String::from_utf8_lossy(&o.stdout).to_string())
+    Some(crate::textenc::from_program(&o.stdout))
 }
 
 fn largest(lines: &str) -> Option<f64> {

@@ -117,6 +117,8 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
 - **Pick the songs** from your library, from the UltraStar songs folder on your computer (found
   automatically) or any folder, or add loose `.txt` files. Works with lists of thousands of songs,
   with search, «3 at random», shuffle and reordering.
+- **Random, but on your terms:** only in Spanish, only in English, from the 80s, from 1995 to 2005, of
+  one genre, duets, favourites, not sung yet… They apply to «3 at random», «Surprise me» and the party.
 - **One song or a whole list:** click a song and sing just that one, or queue several with «+» and
   sing them in a row.
 - **Listen to 30 seconds** of each song before choosing it: its `#PREVIEWSTART`, its medley (usually
@@ -168,9 +170,13 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   speed, times sung and record…). Works with keyboard, mouse or **a game controller** (Xbox,
   PlayStation or generic), and every option is in its menus:
   - **Order and group** by artist, title, year (by decade), genre, language, edition, most sung,
-    sung recently or **last added**, and show **only duets**, **only songs with video** or **only favourites** (★).
+    sung recently or **last added**.
+  - **Filter the grid:** only songs in one or several languages, from some years, of a genre, duets,
+    with video, favourites (★), not sung yet or added lately.
   - **🔲 A grid to your taste:** how many covers per row (also with − and + or Ctrl + wheel), the
     spacing, what is shown on them, and the song's panel normal, narrow or hidden.
+  - **It adapts to the screen:** on a TV with high Windows scaling everything adjusts itself to fit
+    (change it with Ctrl + and Ctrl −).
   - **Request queue:** everyone writes their name when adding their song and the screen calls
     «Your turn, Marta!».
   - High-contrast menus fully usable with the controller, including the players' **names and
@@ -266,7 +272,8 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   on the **CPU or the GPU** (NVIDIA, Intel, AMD, VA-API, Apple — only the ones that work on your
   computer are offered), with trimming, **loudness levelling** and audio/subtitle track choice.
   It always makes a copy and never overwrites anything.
-- Microphones: each player can use **one side of a stereo input**, so the two microphones of a
+- Microphones (in Game mode or straight from **Tools → Set up microphones**): each player can use
+  **one side of a stereo input**, so the two microphones of a
   SingStar-style USB adapter work as two players; test all of them at once with a live meter each.
   If the input arrives in mono (both sides the same) it warns you and explains how to change it; on
   Windows, with a button that opens its recording settings. It also warns you if one of the sides
@@ -290,9 +297,26 @@ Published versions (tags `v…`) are on the **Releases** page:
 |---|---|---|
 | Linux (PC) | `UltraStarT-…-Linux-x86_64.AppImage` | Make it executable (`chmod +x`) and open it. |
 | Linux (ARM: Raspberry Pi 4/5, ARM laptops) | `UltraStarT-…-Linux-aarch64.AppImage` | Same as above. |
-| Windows (PC) | `UltraStarT-…-Windows-x64.zip` | Unzip and open `UltraStarT.exe`. |
+| Windows (PC) | `UltraStarT-…-Windows-x64.zip` | Unzip and open `UltraStarT.exe`. [Does Windows warn you?](#windows-warns-you-when-opening-it) |
 | Windows (ARM: Snapdragon, Surface) | `UltraStarT-…-Windows-arm64.zip` | Same as above. |
 | macOS | `UltraStarT-…-macOS.dmg` (Apple Silicon and Intel) | Drag the app to Applications. It is not signed by Apple, so the first time right-click → *Open*. |
+
+### Windows warns you when opening it
+The first time, a blue window may appear: **«Windows protected your PC»**. It doesn't mean a virus was
+found, only that Windows doesn't know the file yet: the app is free and has no paid digital signature, and
+every new version starts from zero. It happens to many small free programs.
+
+**To open it:** press *More info* and then *Run anyway*.
+
+**To check your download first:**
+1. Download it only from this project's **Releases** page.
+2. Open PowerShell in the download folder and type `Get-FileHash` and the name of the `.zip`.
+3. The result must match that file's **SHA-256** on the version's page (upper or lower case doesn't
+   matter). GitHub works it out from the files it builds itself from the public code; if it doesn't match,
+   delete the file and don't open it. (Since version 0.17.2.)
+
+If it is an **antivirus** saying it found a specific threat, don't force it: check the SHA-256 and tell us in
+*Issues*. If *Smart App Control* is on in your Windows 11, it may block the app with no way to go on.
 
 ### Extra tools
 The app installs these itself from **Help → ⬇ Set up the program** or **Tools → Local AI tools and dependencies**, inside its own

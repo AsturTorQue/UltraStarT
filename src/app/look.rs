@@ -91,7 +91,7 @@ impl Default for Look {
         Look {
             dim: 0.10,
             notes: 0.55,
-            lyrics: 2.0,
+            lyrics: 1.25,
             lyrics_kiosk: 1.7,
             lane_low: 0.0,
             next_line: true,
@@ -421,7 +421,7 @@ impl App {
                     self.look.scene = (self.look.scene + 1) % n;
                 }
             } else {
-                egui::ComboBox::from_id_salt("look_scene").selected_text(t(names[self.look.scene as usize])).show_ui(ui, |ui| {
+                kit::choice(ui, "look_scene", 100.0, t(names[self.look.scene as usize]), names.iter().map(|n| t(n)), |ui| {
                     for (i, n) in names.iter().enumerate() {
                         ui.selectable_value(&mut self.look.scene, i as u8, t(n));
                     }

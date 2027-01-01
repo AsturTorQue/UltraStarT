@@ -191,6 +191,9 @@ pub(super) struct GameState {
     pub stats: super::stats::Stats,
     /// teams and rounds
     pub party: super::party::Party,
+    /// what the songs picked at random have to be like, and whether that panel is open
+    pub random: super::randomrules::RandomRules,
+    pub random_open: bool,
     /// game controllers
     pub pad: super::kiosk::PadState,
     /// where the last song stopped (seconds): the «where it went wrong» report only looks before it
@@ -771,7 +774,7 @@ impl App {
             let mut pick = None;
             // (a long path is cut instead of pushing everything to the side)
             let w = (ui.available_width() - 150.0).clamp(160.0, 420.0);
-            kit::combo(ui, "game_source", w, &name(&cur, &self.library), |ui| {
+            kit::combo(ui, "game_source", w, name(&cur, &self.library), |ui| {
                 for d in self.game_sources() {
                     if ui.selectable_label(d == cur, name(&d, &self.library)).clicked() && d != cur {
                         pick = Some(d);
@@ -792,20 +795,6 @@ impl App {
                 ui.label(RichText::new(t("Leyendo las canciones…")).color(self.th.dim));
             }
         });
-    }
-
-    /// Add three songs of `list` at random.
-    pub(super) fn game_random3(&mut self, list: &[SongEntry]) {
-        if list.is_empty() {
-            return;
-        }
-        let mut rng = Rng::from_clock();
-        for _ in 0..3 {
-            let e = &list[rng.below(list.len())];
-            if !self.game.playlist.iter().any(|x| x.txt == e.txt) {
-                self.game.playlist.push(e.clone());
-            }
-        }
     }
 
     /// The list of songs to sing: reorder, remove, shuffle, clear.
@@ -908,14 +897,7 @@ impl App {
         let th = self.th;
         match self.players_tab {
             singers::PlayersTab::People => {
-                kit::row(ui, |ui| {
-                    ui.label(t("Número de jugadores"));
-                    for n in 1..=singers::MAX_SINGERS {
-                        if ui.selectable_label(self.singers.len() == n, format!(" {n} ")).clicked() {
-                            self.set_players(n);
-                        }
-                    }
-                });
+                self.player_count_ui(ui);
                 self.singers_ui(ui);
             }
             singers::PlayersTab::Notes => {
@@ -1280,13 +1262,23 @@ impl App {
                 if kiosk::sort_combo(ui, "game_sort", &mut self.game.kv.sort) {
                     self.save_config();
                 }
-                if ui.button(t("🎲 3 al azar")).on_hover_text(t("Añade tres canciones de la biblioteca al azar")).clicked() {
-                    self.game_random3(list);
+                self.random3_button(ui, list);
+                let name = t("⚙ Criterios");
+                let text = if self.game.random.on() { format!("{name} *") } else { name.to_string() };
+                let b = egui::Button::new(text).selected(self.game.random_open).min_size(kit::fit(ui, [format!("{name} *")]));
+                if ui.add(b).on_hover_text(t("Cómo tienen que ser las canciones al azar: idioma, año, género…")).clicked() {
+                    self.game.random_open = !self.game.random_open;
                 }
                 if ui.button(t("📂 Añadir .txt sueltos…")).on_hover_text(t("Canciones que no están en la biblioteca")).clicked() {
                     self.game_add_files();
                 }
             });
+            if self.game.random_open {
+                egui::Frame::new().fill(th.bg).corner_radius(8).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    self.random_rules_ui(ui, list);
+                });
+            }
             let shown = self.game_filtered(list);
             if list.iter().any(|e| e.has_video) {
                 self.ffmpeg_missing_ui(ui, 14.0);

@@ -109,7 +109,7 @@ impl App {
             ui.label(t("Idioma"));
             let cur = crate::i18n::lang();
             let mut new_lang = None;
-            egui::ComboBox::from_id_salt("prefs_lang").selected_text(format!("🌐 {}", crate::i18n::LANGS[cur].1)).show_ui(ui, |ui| {
+            kit::choice(ui, "prefs_lang", 220.0, format!("🌐 {}", crate::i18n::LANGS[cur].1), crate::i18n::LANGS.iter().map(|l| format!("🌐 {}", l.1)), |ui| {
                 for (i, (_, name)) in crate::i18n::LANGS.iter().enumerate() {
                     if ui.selectable_label(i == cur, *name).clicked() {
                         new_lang = Some(i);
@@ -143,14 +143,13 @@ impl App {
                 }
             };
             let mut pick = None;
-            egui::ComboBox::from_id_salt("prefs_notation").selected_text(format!("🎵 {}", name(cur))).show_ui(ui, |ui| {
+            kit::choice(ui, "prefs_notation", 220.0, format!("🎵 {}", name(cur)), (0..crate::song::NOTATION_KEYS.len()).map(|n| format!("🎵 {}", name(n))), |ui| {
                 for n in 0..crate::song::NOTATION_KEYS.len() {
                     if ui.selectable_label(n == cur, name(n)).clicked() {
                         pick = Some(n);
                     }
                 }
             })
-            .response
             .on_hover_text(t("Cómo se llaman las notas en el editor, al cantar y en la tonalidad. En la alemana, B es el Si bemol y H el Si."));
             if let Some(n) = pick {
                 crate::song::set_notation(n);
@@ -161,7 +160,7 @@ impl App {
             ui.label(t("Tema de colores"));
             let cur_theme = self.theme_id;
             let mut new_theme = None;
-            egui::ComboBox::from_id_salt("prefs_theme").selected_text(format!("🎨 {}", cur_theme.name())).show_ui(ui, |ui| {
+            kit::choice(ui, "prefs_theme", 220.0, format!("🎨 {}", cur_theme.name()), ThemeId::ALL.map(|x| format!("🎨 {}", x.name())), |ui| {
                 for th in ThemeId::ALL {
                     if ui.selectable_label(th == cur_theme, th.name()).clicked() {
                         new_theme = Some(th);
@@ -179,7 +178,7 @@ impl App {
                 if ui.button("−").on_hover_text(t("− Más pequeña")).clicked() {
                     pick = Some(self.ui_zoom - 0.1);
                 }
-                egui::ComboBox::from_id_salt("prefs_zoom").selected_text(format!("{:.0} %", self.ui_zoom * 100.0)).show_ui(ui, |ui| {
+                kit::choice(ui, "prefs_zoom", 100.0, format!("{:.0} %", self.ui_zoom * 100.0), ["200 %"], |ui| {
                     for z in [0.8_f32, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0] {
                         let name = if (z - 1.0).abs() < 1e-3 { tf("{} % (normal)", &[format!("{:.0}", z * 100.0)]) } else { format!("{:.0} %", z * 100.0) };
                         if ui.selectable_label((self.ui_zoom - z).abs() < 0.01, name).clicked() {

@@ -806,7 +806,8 @@ fn convert_one(ffmpeg: &Path, input: &Path, output: &Path, args: &[String], trim
     let mut child = c.spawn().map_err(|e| e.to_string())?;
     let mut err = child.stderr.take().ok_or("ffmpeg")?;
     let mut buf = [0u8; 4096];
-    let mut line = String::new();
+    // bytes until the line ends: a letter with an accent may come in two pieces
+    let mut raw: Vec<u8> = vec![];
     let mut last_lines: Vec<String> = vec![];
     let mut total = 0.0_f64;
     loop {
@@ -820,8 +821,9 @@ fn convert_one(ffmpeg: &Path, input: &Path, output: &Path, args: &[String], trim
             Ok(0) | Err(_) => break,
             Ok(n) => n,
         };
-        for ch in String::from_utf8_lossy(&buf[..n]).chars() {
-            if ch == '\n' || ch == '\r' {
+        for &b in &buf[..n] {
+            if b == b'\n' || b == b'\r' {
+                let line = crate::textenc::from_program(&raw);
                 let (d, at) = parse_line(&line);
                 if let Some(d) = d {
                     total = (trim.1.map_or(d, |e| e.min(d)) - trim.0).max(0.1);
@@ -835,9 +837,9 @@ fn convert_one(ffmpeg: &Path, input: &Path, output: &Path, args: &[String], trim
                         last_lines.remove(0);
                     }
                 }
-                line.clear();
+                raw.clear();
             } else {
-                line.push(ch);
+                raw.push(b);
             }
         }
     }
@@ -884,7 +886,7 @@ fn extras_ui(ui: &mut egui::Ui, x: &mut Extras, streams: Option<&[StreamInfo]>, 
                     None => tf("Principal ({})", &[audios.first().map(|s| s.label()).unwrap_or_default()]),
                     Some(i) => audios.get(i).map(|s| s.label()).unwrap_or_else(|| (i + 1).to_string()),
                 };
-                egui::ComboBox::from_id_salt("conv_atrack").width(260.0).selected_text(name(x.audio_track)).show_ui(ui, |ui| {
+                kit::choice(ui, "conv_atrack", 260.0, name(x.audio_track), std::iter::once(name(None)).chain(audios.iter().map(|s| s.label())), |ui| {
                     ui.selectable_value(&mut x.audio_track, None, name(None));
                     for s in &audios {
                         ui.selectable_value(&mut x.audio_track, Some(s.n), s.label());
@@ -898,13 +900,12 @@ fn extras_ui(ui: &mut egui::Ui, x: &mut Extras, streams: Option<&[StreamInfo]>, 
                     None => t("Sin subtítulos").to_string(),
                     Some(i) => subs.get(i).map(|s| s.label()).unwrap_or_else(|| (i + 1).to_string()),
                 };
-                egui::ComboBox::from_id_salt("conv_strack").width(260.0).selected_text(name(x.sub_track)).show_ui(ui, |ui| {
+                kit::choice(ui, "conv_strack", 260.0, name(x.sub_track), std::iter::once(name(None)).chain(subs.iter().map(|s| s.label())), |ui| {
                     ui.selectable_value(&mut x.sub_track, None, name(None));
                     for s in &subs {
                         ui.selectable_value(&mut x.sub_track, Some(s.n), s.label());
                     }
                 })
-                .response
                 .on_hover_text(t("Se guardan como pista que se puede activar (no quemados en la imagen). En MP4 y WebM solo valen los de texto."));
                 ui.end_row();
             }
@@ -924,7 +925,7 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
     kit::block(ui, th, "", "", |ui| kit::grid("conv_custom").show(ui, |ui| {
         ui.label(t("Tipo de archivo"));
         let mut cont = c.cont;
-        egui::ComboBox::from_id_salt("conv_cont").width(200.0).selected_text(format!(".{}", c.cont.ext())).show_ui(ui, |ui| {
+        kit::choice(ui, "conv_cont", 240.0, format!(".{}", c.cont.ext()), [""], |ui| {
             for has_video in [true, false] {
                 ui.label(RichText::new(if has_video { t("Vídeo") } else { t("Solo audio") }).strong());
                 for k in Cont::ALL.iter().filter(|k| k.has_video() == has_video) {
@@ -941,7 +942,7 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
         kit::block(ui, th, t("Vídeo"), "", |ui| kit::grid("conv_custom_video").show(ui, |ui| {
             ui.label(t("Códec"));
             let mut v = c.v;
-            egui::ComboBox::from_id_salt("conv_v").width(200.0).selected_text(c.v.name()).show_ui(ui, |ui| {
+            kit::choice(ui, "conv_v", 240.0, c.v.name(), VCodec::ALL.iter().map(|k| k.name()), |ui| {
                 for k in VCodec::ALL.iter().filter(|k| c.cont.allows_v(**k)) {
                     let missing = k.encodes() && known && Hw::ALL.iter().all(|h| k.encoder(encoders, *h).is_none());
                     let r = ui.add_enabled(!missing, egui::SelectableLabel::new(v == *k, k.name()));
@@ -964,7 +965,7 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
                 ui.horizontal(|ui| {
                     // the processor always; graphics cards only when they were tried and work here
                     let usable: Vec<Hw> = Hw::ALL.into_iter().filter(|h| *h == Hw::Cpu || [VCodec::H264, VCodec::Hevc, VCodec::Av1, VCodec::Vp9].iter().any(|v| v.encoder(encoders, *h).is_some())).collect();
-                    egui::ComboBox::from_id_salt("conv_hw").width(200.0).selected_text(c.hw.name()).show_ui(ui, |ui| {
+                    kit::choice(ui, "conv_hw", 240.0, c.hw.name(), usable.iter().map(|h| h.name()), |ui| {
                         for h in &usable {
                             let can = c.v.encoder(encoders, *h).is_some() || !known;
                             let r = ui.add_enabled(can, egui::SelectableLabel::new(c.hw == *h, h.name()));
@@ -974,7 +975,6 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
                             }
                         }
                     })
-                    .response
                     .on_hover_text(t("La CPU da la mejor calidad por tamaño; la GPU es mucho más rápida y deja el ordenador libre."));
                     if checking {
                         ui.add(egui::Spinner::new());
@@ -1019,17 +1019,16 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
                 }
                 ui.label(t("Resolución"));
                 let name = |h: u32| if h == 0 { t("Como el original").to_string() } else { format!("{h}p") };
-                egui::ComboBox::from_id_salt("conv_h").width(200.0).selected_text(name(c.height)).show_ui(ui, |ui| {
+                kit::choice(ui, "conv_h", 240.0, name(c.height), [name(0)], |ui| {
                     for h in [0, 2160, 1440, 1080, 720, 480, 360] {
                         ui.selectable_value(&mut c.height, h, name(h));
                     }
                 })
-                .response
                 .on_hover_text(t("Nunca se agranda: solo se reduce si el original es mayor"));
                 ui.end_row();
                 ui.label(t("Fotogramas por segundo"));
                 let name = |f: u32| if f == 0 { t("Como el original").to_string() } else { f.to_string() };
-                egui::ComboBox::from_id_salt("conv_fps").width(200.0).selected_text(name(c.fps)).show_ui(ui, |ui| {
+                kit::choice(ui, "conv_fps", 240.0, name(c.fps), [name(0)], |ui| {
                     for f in [0, 24, 25, 30, 50, 60] {
                         ui.selectable_value(&mut c.fps, f, name(f));
                     }
@@ -1040,7 +1039,7 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
     }
     kit::block(ui, th, t("Sonido"), "", |ui| kit::grid("conv_custom_sound").show(ui, |ui| {
         ui.label(t("Códec"));
-        egui::ComboBox::from_id_salt("conv_a").width(200.0).selected_text(c.a.name()).show_ui(ui, |ui| {
+        kit::choice(ui, "conv_a", 240.0, c.a.name(), ACodec::ALL.iter().map(|k| k.name()), |ui| {
             for k in ACodec::ALL.iter().filter(|k| c.cont.allows_a(**k)) {
                 ui.selectable_value(&mut c.a, *k, k.name());
             }
@@ -1048,7 +1047,7 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
         ui.end_row();
         if c.a.uses_bitrate() {
             ui.label(t("Bitrate del sonido"));
-            egui::ComboBox::from_id_salt("conv_ab").width(200.0).selected_text(format!("{} kbps", c.akbps)).show_ui(ui, |ui| {
+            kit::choice(ui, "conv_ab", 240.0, format!("{} kbps", c.akbps), ["320 kbps"], |ui| {
                 for k in [64, 96, 128, 160, 192, 256, 320] {
                     ui.selectable_value(&mut c.akbps, k, format!("{k} kbps"));
                 }
@@ -1058,7 +1057,7 @@ fn custom_ui(ui: &mut egui::Ui, c: &mut Custom, encoders: &str, checking: bool, 
         if !matches!(c.a, ACodec::Copy | ACodec::None) {
             ui.label(t("Frecuencia"));
             let name = |r: u32| if r == 0 { t("Como el original").to_string() } else { format!("{} Hz", r) };
-            egui::ComboBox::from_id_salt("conv_ar").width(200.0).selected_text(name(c.arate)).show_ui(ui, |ui| {
+            kit::choice(ui, "conv_ar", 240.0, name(c.arate), [name(0)], |ui| {
                 if c.a == ACodec::Opus && c.arate == 44100 {
                     c.arate = 48000;
                 }

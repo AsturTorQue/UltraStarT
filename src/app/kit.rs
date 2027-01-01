@@ -6,6 +6,9 @@ use crate::i18n::t;
 use crate::theme::{good, warn, Theme};
 use egui::RichText;
 
+/// How wide the column of sections is.
+pub(super) const SECTIONS_W: f32 = 210.0;
+
 /// A box for one thing of the page.
 pub(super) fn frame(th: &Theme) -> egui::Frame {
     egui::Frame::new().fill(th.panel).stroke(egui::Stroke::new(1.0_f32, th.dim.gamma_multiply(0.25))).corner_radius(10).inner_margin(egui::Margin::symmetric(16, 14))
@@ -114,13 +117,42 @@ pub(super) fn row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) ->
 
 /// A drop-down list of exactly this width: a long choice is cut with «…» instead of pushing the
 /// rest (the whole text is in the list and when hovering).
-pub(super) fn combo(ui: &mut egui::Ui, id: impl std::hash::Hash, width: f32, chosen: &str, list: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    let h = ui.spacing().interact_size.y;
+pub(super) fn combo(ui: &mut egui::Ui, id: impl std::hash::Hash, width: f32, chosen: impl Into<egui::WidgetText>, list: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    // (its real height: with less, those in a row came out a little lower one after another)
+    let h = ui.spacing().interact_size.y.max(ui.text_style_height(&egui::TextStyle::Button).max(ui.spacing().icon_width) + 2.0 * ui.spacing().button_padding.y);
     ui.allocate_ui_with_layout(Vec2::new(width, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
         ui.set_max_width(width);
-        egui::ComboBox::from_id_salt(id).width(width).truncate().selected_text(chosen).show_ui(ui, list).response
+        egui::ComboBox::from_id_salt(id).width(width).height(320.0).truncate().selected_text(chosen).show_ui(ui, list).response
     })
     .inner
+}
+
+/// A drop-down list as wide as its longest option (at least `min`), whichever is chosen: what is
+/// beside it stays in its place.
+pub(super) fn choice<S: AsRef<str>>(ui: &mut egui::Ui, id: impl std::hash::Hash, min: f32, chosen: impl Into<egui::WidgetText>, options: impl IntoIterator<Item = S>, list: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    let chosen = chosen.into();
+    let text = widest(ui, options).max(widest(ui, [chosen.text()]));
+    let s = ui.spacing();
+    let w = (text + s.icon_spacing + s.icon_width + 2.0 * s.button_padding.x).ceil() + 1.0;
+    // never wider than the place it is in
+    let left = ui.available_width();
+    let room = if ui.layout().main_wrap() || left < 150.0 { ui.max_rect().width() } else { left };
+    combo(ui, id, w.max(min).min(460.0).min(room.max(110.0)), chosen, list)
+}
+
+/// The least size of a button whose text changes: that of the longest one it can have, so it
+/// doesn't push the ones beside it.
+pub(super) fn fit<S: AsRef<str>>(ui: &egui::Ui, texts: impl IntoIterator<Item = S>) -> Vec2 {
+    Vec2::new((widest(ui, texts) + 2.0 * ui.spacing().button_padding.x).ceil(), 0.0)
+}
+
+/// How wide the longest of these texts is in a button.
+fn widest<S: AsRef<str>>(ui: &egui::Ui, texts: impl IntoIterator<Item = S>) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    // (of a long list, only the ones with most letters are measured)
+    let mut all: Vec<(usize, S)> = texts.into_iter().map(|s| (s.as_ref().chars().count(), s)).collect();
+    all.sort_by_key(|x| std::cmp::Reverse(x.0));
+    ui.fonts(|f| all.iter().take(12).map(|(_, s)| f.layout_no_wrap(s.as_ref().to_owned(), font.clone(), Color32::WHITE).size().x).fold(0.0, f32::max))
 }
 
 /// The name of a file, without its folder.
@@ -159,19 +191,25 @@ impl App {
         }
         let h = ui.available_height();
         ui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(Vec2::new(210.0, h), egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
-                ui.set_width(210.0);
-                ui.spacing_mut().item_spacing.y = 4.0;
-                ui.spacing_mut().button_padding = Vec2::new(12.0, 9.0);
-                // (in a very low window they scroll too, so the main button can be reached)
-                egui::ScrollArea::vertical().id_salt((page_id.0, "sections")).auto_shrink([false, false]).show(ui, |ui| sections(self, ui));
-            });
+            self.sections_column(ui, page_id.0, sections);
             ui.separator();
             // each section remembers how far down it was
             egui::ScrollArea::vertical().id_salt(page_id).max_height(h).auto_shrink([false, false]).show(ui, |ui| {
                 ui.set_max_width(ui.available_width() - 12.0);
                 ui.vertical(|ui| page(self, ui));
             });
+        });
+    }
+
+    /// The column of sections: buttons as wide as it.
+    pub(super) fn sections_column(&mut self, ui: &mut egui::Ui, id: &'static str, sections: fn(&mut App, &mut egui::Ui)) {
+        let h = ui.available_height();
+        ui.allocate_ui_with_layout(Vec2::new(SECTIONS_W, h), egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+            ui.set_width(SECTIONS_W);
+            ui.spacing_mut().item_spacing.y = 4.0;
+            ui.spacing_mut().button_padding = Vec2::new(12.0, 9.0);
+            // (in a very low window they scroll too, so the main button can be reached)
+            egui::ScrollArea::vertical().id_salt((id, "sections")).auto_shrink([false, false]).show(ui, |ui| sections(self, ui));
         });
     }
 

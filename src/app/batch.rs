@@ -4,7 +4,6 @@
 
 use super::manager::{Change, Row};
 use super::*;
-use egui::RichText;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -977,30 +976,17 @@ impl App {
         ui.checkbox(&mut self.manager.batch[k], task.name()).on_hover_text(task.hint());
     }
 
-    /// The tasks panel: what can be done to the picked songs, in groups, and one button.
+    /// The tasks panel: what can be done to the picked songs, in groups.
     pub(super) fn manager_tasks_ui(&mut self, ui: &mut egui::Ui) {
-        let dim = self.th.dim;
-        let n = self.manager.picked.len();
-        let accent = self.th.accent;
-        let group = |ui: &mut egui::Ui, title: &str| {
-            ui.add_space(6.0);
-            egui::Frame::default().fill(ui.visuals().faint_bg_color).inner_margin(egui::Margin::symmetric(6, 3)).corner_radius(3.0).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new(title).strong().color(accent));
-            });
-        };
-        ui.label(RichText::new(t("Marca canciones en la tabla, elige tareas y pulsa «Ejecutar»: antes de cambiar nada verás la lista de cambios. Cada .txt cambiado guarda una copia (.txt.bak) la primera vez.")).small().color(dim));
-        self.presets_ui(ui);
-        let bottom = 70.0;
-        egui::ScrollArea::vertical().max_height((ui.available_height() - bottom).max(120.0)).auto_shrink([false, false]).show(ui, |ui| {
-            group(ui, t("📁 Archivos"));
+        let th = self.th;
+        kit::block(ui, &th, t("Tareas guardadas"), "", |ui| self.presets_ui(ui));
+        kit::block(ui, &th, t("📁 Archivos"), "", |ui| {
             ui.checkbox(&mut self.manager.link, t("Enlazar archivos sueltos")).on_hover_text(t("Pone en el .txt el audio, el vídeo, la portada o el fondo que están en la carpeta pero el .txt no nombra (o nombra mal)"));
-            self.task_box(ui, Task::DeadTags);
-            self.task_box(ui, Task::PlaceholderNames);
-            self.task_box(ui, Task::LowerExt);
-            self.task_box(ui, Task::SuggestedCover);
-            self.task_box(ui, Task::Backups);
-            group(ui, t("🏷 Etiquetas"));
+            for task in [Task::DeadTags, Task::PlaceholderNames, Task::LowerExt, Task::SuggestedCover, Task::Backups] {
+                self.task_box(ui, task);
+            }
+        });
+        kit::block(ui, &th, t("🏷 Etiquetas"), "", |ui| {
             for task in [Task::Utf8, Task::Crlf, Task::Version, Task::TidyTags, Task::UnknownTags, Task::FromAudioTags, Task::NameCaps, Task::TitleCase, Task::Apostrophes, Task::TitleBrackets, Task::TitleVideo, Task::TitleKaraoke, Task::LangEnglish, Task::Language, Task::RoundGap, Task::Medley] {
                 self.task_box(ui, task);
             }
@@ -1010,57 +996,55 @@ impl App {
                 // the same order as manager::FIELDS
                 let fields = [2, 4, 3, 5, 6];
                 let options: Vec<Vec<String>> = fields.iter().map(|&f| super::manager::values_of(self.manager.rows.iter().map(|r| &r.e), f)).collect();
-                egui::Grid::new("manager_data").num_columns(2).spacing([8.0, 3.0]).show(ui, |ui| {
+                egui::Grid::new("manager_data").num_columns(2).spacing([14.0, 6.0]).show(ui, |ui| {
                     for (k, l) in labels.iter().enumerate() {
-                        ui.label(RichText::new(*l).small());
+                        ui.label(*l);
                         super::manager::text_with_choices(ui, &format!("data_choices_{k}"), &mut self.manager.edit[k], &options[k], 150.0, t("igual"));
                         ui.end_row();
                     }
                 });
                 ui.checkbox(&mut self.manager.data_only_empty, t("Solo donde esté vacío"));
             }
-            group(ui, t("🎤 Letra y notas"));
+        });
+        kit::block(ui, &th, t("🎤 Letra y notas"), "", |ui| {
             for task in [Task::LineCaps, Task::Spaces, Task::DashHolds, Task::EmptySyllables, Task::Overlaps, Task::LineBreaks, Task::NormalizePitch, Task::Absolute, Task::DoubleBpm, Task::FirstBeatZero] {
                 self.task_box(ui, task);
             }
-            group(ui, t("✏ Nombres"));
+        });
+        kit::block(ui, &th, t("✏ Nombres"), "", |ui| {
             ui.checkbox(&mut self.manager.rename, t("Carpeta y archivos como «Artista - Título»")).on_hover_text(t("Renombra la carpeta y los archivos de cada canción como hace UltraStar (la portada con [CO], el fondo con [BG]) y corrige el .txt. Las carpetas con varias canciones se dejan como están."));
             if self.manager.rename {
-                ui.horizontal(|ui| {
-                    ui.add_space(20.0);
-                    let cur = super::manager::scheme_name(self.manager.rename_scheme);
-                    egui::ComboBox::from_id_salt("manager_scheme").selected_text(cur).width(240.0).show_ui(ui, |ui| {
-                        for i in 0..super::manager::SCHEMES {
-                            ui.selectable_value(&mut self.manager.rename_scheme, i, super::manager::scheme_name(i));
-                        }
-                    });
+                let cur = super::manager::scheme_name(self.manager.rename_scheme);
+                let w = ui.available_width();
+                kit::combo(ui, "manager_scheme", w, cur, |ui| {
+                    for i in 0..super::manager::SCHEMES {
+                        ui.selectable_value(&mut self.manager.rename_scheme, i, super::manager::scheme_name(i));
+                    }
                 });
-                ui.horizontal(|ui| {
-                    ui.add_space(20.0);
-                    ui.checkbox(&mut self.manager.rename_video, t("Añadir « [VIDEO]» a la carpeta si tiene vídeo"));
-                });
+                ui.checkbox(&mut self.manager.rename_video, t("Añadir « [VIDEO]» a la carpeta si tiene vídeo"));
             }
         });
+    }
+
+    /// Some task is ticked.
+    pub(super) fn manager_has_tasks(&self) -> bool {
+        !self.manager_jobs().is_empty()
+    }
+
+    /// Untick every task.
+    pub(super) fn manager_no_tasks(&mut self) {
+        let m = &mut self.manager;
+        m.batch = Default::default();
+        (m.link, m.rename, m.use_data) = (false, false, false);
+    }
+
+    /// Work out what the ticked tasks would change in the picked songs, to be looked at first.
+    pub(super) fn manager_run_tasks(&mut self) {
         let jobs = self.manager_jobs();
-        ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            let go = egui::Button::new(RichText::new(tf("▶ Ejecutar tareas ({} canciones)", &[n.to_string()])).strong().size(15.0)).fill(if !jobs.is_empty() && n > 0 { accent } else { ui.visuals().widgets.inactive.bg_fill });
-            if ui.add_enabled(!jobs.is_empty() && n > 0, go).clicked() {
-                let root = self.manager.root.clone().unwrap_or_default();
-                let changes: Vec<Change> = self.manager_picked_rows().iter().filter_map(|r| plan_all(r, &root, &jobs)).collect();
-                let skipped = n - changes.len();
-                self.manager.pending = Some((t("🔧 Tareas en lote").to_string(), changes, skipped));
-            }
-            if !jobs.is_empty() && ui.small_button(t("Quitar todas")).clicked() {
-                self.manager.batch = Default::default();
-                self.manager.link = false;
-                self.manager.rename = false;
-                self.manager.use_data = false;
-            }
-        });
-        if n == 0 {
-            ui.label(RichText::new(t("Primero marca canciones en la tabla.")).small().color(dim));
-        }
+        let root = self.manager.root.clone().unwrap_or_default();
+        let changes: Vec<Change> = self.manager_picked_rows().iter().filter_map(|r| plan_all(r, &root, &jobs)).collect();
+        let skipped = self.manager.picked.len().saturating_sub(changes.len());
+        self.manager.pending = Some((t("🔧 Tareas en lote").to_string(), changes, skipped));
     }
 
     fn manager_jobs(&self) -> Jobs {

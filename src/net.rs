@@ -23,7 +23,7 @@ fn http_get(url: &str) -> Result<String, String> {
     crate::files::quiet(&mut c);
     let out = c.output().map_err(|e| e.to_string())?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        return Err(crate::textenc::from_program(&out.stderr).trim().to_string());
     }
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
 }
@@ -36,7 +36,7 @@ pub fn download_file(url: &str, out: &std::path::Path) -> Result<(), String> {
     let o = c.output().map_err(|e| e.to_string())?;
     if !o.status.success() {
         let _ = std::fs::remove_file(out);
-        return Err(String::from_utf8_lossy(&o.stderr).trim().to_string());
+        return Err(crate::textenc::from_program(&o.stderr).trim().to_string());
     }
     Ok(())
 }

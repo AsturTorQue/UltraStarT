@@ -540,7 +540,7 @@ impl App {
                 }
                 ui.label(RichText::new(t("Más rápido: saca una sola pista (por ejemplo la voz) y todo lo demás en otra")).color(th.dim));
                 if let Some(s) = &mut st.two_stems {
-                    egui::ComboBox::from_id_salt("stems_two").width(200.0).selected_text(stem_label(s)).show_ui(ui, |ui| {
+                    kit::choice(ui, "stems_two", 200.0, stem_label(s), stems.iter().map(|x| stem_label(x)), |ui| {
                         for x in stems {
                             ui.selectable_value(s, x.to_string(), stem_label(x));
                         }

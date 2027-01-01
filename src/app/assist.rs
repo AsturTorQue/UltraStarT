@@ -130,7 +130,7 @@ impl App {
                     if self.lead_ai && self.has_karaoke {
                         ui.label(t("Modelo"));
                         let cur = tools::KARAOKE_MODELS.iter().find(|m| m.0 == self.karaoke_model).map(|m| t(m.1)).unwrap_or(t("Rápido"));
-                        egui::ComboBox::from_id_salt("kara").selected_text(cur).show_ui(ui, |ui| {
+                        kit::choice(ui, "kara", 100.0, cur, tools::KARAOKE_MODELS.iter().map(|m| t(m.1)), |ui| {
                             for (m, d) in tools::KARAOKE_MODELS {
                                 ui.selectable_value(&mut self.karaoke_model, m.to_string(), t(d)).on_hover_text(m);
                             }

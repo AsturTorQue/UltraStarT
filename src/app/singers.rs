@@ -610,13 +610,14 @@ impl App {
     pub(super) fn mic_bar(&mut self, ui: &mut egui::Ui) {
         let on = self.singing();
         let label = if on { t("🎤 Cantando") } else { t("🎤 Cantar") };
-        let b = egui::Button::new(RichText::new(label).color(if on { Color32::WHITE } else { self.th.text })).fill(if on { RAP.linear_multiply(0.7) } else { self.th.panel });
+        let b = egui::Button::new(RichText::new(label).color(if on { Color32::WHITE } else { self.th.text })).fill(if on { RAP.linear_multiply(0.7) } else { self.th.panel }).min_size(kit::fit(ui, [t("🎤 Cantando"), t("🎤 Cantar")]));
         if ui.add(b).on_hover_text(t("Canta con el micrófono mientras suena la canción: verás tu tono sobre las notas y una puntuación")).clicked() {
             self.toggle_mic();
         }
         let n = self.players();
         let (txt, tip) = if n > 1 { (format!("👥 {n}"), t("Jugadores y micrófonos")) } else { ("⏷".to_string(), t("Elegir el micrófono")) };
         if ui.button(txt).on_hover_text(tip).clicked() {
+            self.singers_all = false;
             self.show_singers = true;
             win::raise("singers_window");
         }
@@ -694,19 +695,54 @@ impl App {
         s.mic.as_ref().map(|_| (s.level, s.gate_db, None, false))
     }
 
-    /// The editor's microphone (the players of the game are set up in the game's own screen).
+    /// Tools ▸ «Configurar micrófonos»: every player with their microphone, from any screen.
+    pub(super) fn open_mics(&mut self) {
+        if self.screen == Screen::Game {
+            // the game has its own page for them
+            if self.game.phase != game::Phase::Loading {
+                self.game.phase = game::Phase::Setup;
+                self.game.tab = game::GameTab::People;
+            }
+            return;
+        }
+        self.singers_all = true;
+        self.show_singers = true;
+        win::raise("singers_window");
+    }
+
+    /// The microphone to sing in the editor or, from the tools menu, those of every player.
     pub(super) fn singers_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_singers;
-        Win::new(t("🎤 Micrófono")).id(egui::Id::new("singers_window")).open(&mut open).default_size([700.0, 420.0]).show(ctx, |ui| {
+        let (title, hint) = if self.singers_all {
+            (t("👥 Jugadores y micrófonos"), t("Elige el micrófono, el nombre y el color de cada jugador y pruébalos. Es lo mismo que en el Modo Juego y se guarda solo."))
+        } else {
+            (t("🎤 Micrófono"), t("Elige el micrófono con el que cantas para probar la canción. Para jugar con varios jugadores, usa el Modo Juego."))
+        };
+        Win::new(title).id(egui::Id::new("singers_window")).open(&mut open).default_size([760.0, 560.0]).show(ctx, |ui| {
             win::roomy_ui(ui);
             egui::ScrollArea::vertical().id_salt("singers_page").auto_shrink([false, false]).show(ui, |ui| {
                 ui.set_max_width(ui.available_width() - 12.0);
                 let th = self.th;
-                kit::head(ui, &th, t("🎤 Micrófono"), t("Elige el micrófono con el que cantas para probar la canción. Para jugar con varios jugadores, usa el Modo Juego."));
+                kit::head(ui, &th, title, hint);
+                if self.singers_all {
+                    self.player_count_ui(ui);
+                }
                 self.singers_ui(ui);
             });
         });
         self.show_singers = open;
+    }
+
+    /// How many players there are.
+    pub(super) fn player_count_ui(&mut self, ui: &mut egui::Ui) {
+        kit::row(ui, |ui| {
+            ui.label(t("Número de jugadores"));
+            for n in 1..=MAX_SINGERS {
+                if ui.selectable_label(self.singers.len() == n, format!(" {n} ")).clicked() {
+                    self.set_players(n);
+                }
+            }
+        });
     }
 
     /// The microphones are being shown somewhere (else, those being tried are turned off).
@@ -821,13 +857,13 @@ impl App {
         what
     }
 
-    /// Each player with their microphone: in the game, right under how many there are; in the
-    /// editor, the only one.
+    /// Each player with their microphone: in the game and from the tools menu, right under how
+    /// many there are; in the editor, the only one.
     pub(super) fn singers_ui(&mut self, ui: &mut egui::Ui) {
         let mut changed = false;
         let mut restart = false;
         let (th, dim) = (self.th, self.th.dim);
-        let solo = self.screen != Screen::Game;
+        let solo = self.screen != Screen::Game && !self.singers_all;
         if self.singers.is_empty() {
             self.singers.push(next_singer(&self.singers, ""));
         }
@@ -1016,7 +1052,8 @@ impl App {
                                 kit::row(ui, |ui| {
                                     let on = tests.iter().any(|m| m.k == k);
                                     let label = if on { t("⏹ Parar la prueba") } else { t("🎤 Probar") };
-                                    if ui.add_enabled(!singing, egui::Button::new(label)).on_disabled_hover_text(t("Apaga «Cantar» para probar")).clicked() {
+                                    let size = kit::fit(ui, [t("⏹ Parar la prueba"), t("🎤 Probar")]);
+                                    if ui.add_enabled(!singing, egui::Button::new(label).min_size(size)).on_disabled_hover_text(t("Apaga «Cantar» para probar")).clicked() {
                                         try_one = Some(k);
                                     }
                                 });
@@ -1057,8 +1094,9 @@ impl App {
                         (true, true) => t("🎤 Probar el micrófono"),
                         (true, false) => t("🎤 Probar todos a la vez"),
                     };
+                    let size = kit::fit(ui, [t("⏹ Parar las pruebas"), if solo { t("🎤 Probar el micrófono") } else { t("🎤 Probar todos a la vez") }]);
                     if ui
-                        .add_enabled(!self.singing(), egui::Button::new(label))
+                        .add_enabled(!self.singing(), egui::Button::new(label).min_size(size))
                         .on_hover_text(t("Enciende los micrófonos sin la canción: canta o habla por cada uno y mira qué barra se mueve"))
                         .on_disabled_hover_text(t("Apaga «Cantar» para probar"))
                         .clicked()

@@ -82,6 +82,9 @@ impl LibTab {
 
 pub(crate) struct LibCheck {
     pub show: bool,
+    /// the folder chosen here, and the one the results are of
+    pub root: Option<PathBuf>,
+    pub rows_of: PathBuf,
     pub scanning: bool,
     pub rows: Vec<LibRow>,
     pub fix_overlap: bool,
@@ -93,7 +96,7 @@ pub(crate) struct LibCheck {
 
 impl Default for LibCheck {
     fn default() -> Self {
-        LibCheck { show: false, scanning: false, rows: vec![], fix_overlap: true, fix_empty: true, fix_long: true, tab: LibTab::Problems, report: String::new() }
+        LibCheck { show: false, root: None, rows_of: PathBuf::new(), scanning: false, rows: vec![], fix_overlap: true, fix_empty: true, fix_long: true, tab: LibTab::Problems, report: String::new() }
     }
 }
 
@@ -457,7 +460,8 @@ impl App {
                 ui.horizontal(|ui| {
                     let name = if k == 0 { self.song.p1_name.clone() } else { self.song.p2_name.clone() };
                     ui.label(RichText::new(name).strong().color(if k == 0 { NOTE_BLUE } else { NOTE_P2 }));
-                    egui::ComboBox::from_id_salt(("duet_src", k)).selected_text(Self::duet_src_label(self.duet.src[k])).width(230.0).show_ui(ui, |ui| {
+                    let all = [DuetSrc::Voice, DuetSrc::FullVoice, DuetSrc::Backing, DuetSrc::Mix, DuetSrc::File].map(Self::duet_src_label);
+                    kit::choice(ui, ("duet_src", k), 230.0, Self::duet_src_label(self.duet.src[k]), all, |ui| {
                         for s in [DuetSrc::Voice, DuetSrc::FullVoice, DuetSrc::Backing, DuetSrc::Mix, DuetSrc::File] {
                             let ok = self.duet_src_available(s);
                             ui.add_enabled_ui(ok, |ui| {
@@ -566,8 +570,48 @@ impl App {
 
     // ------------------------------------------------------------------ library
 
+    /// The folder that is checked: the one chosen here or, if none was, the same one the game
+    /// and the song manager use.
+    pub(super) fn libcheck_root(&self) -> PathBuf {
+        let lc = &self.libcheck;
+        if lc.scanning || !lc.rows.is_empty() {
+            return lc.rows_of.clone();
+        }
+        lc.root.clone().unwrap_or_else(|| self.songs_root())
+    }
+
+    fn libcheck_folder_ui(&mut self, ui: &mut egui::Ui) {
+        let cur = self.libcheck_root();
+        let shown = cur.display().to_string();
+        let mut chosen = None;
+        ui.add_enabled_ui(!self.libcheck.scanning, |ui| {
+            kit::row(ui, |ui| {
+                ui.label(t("Canciones de:"));
+                let w = (ui.available_width() - 170.0).clamp(180.0, 460.0);
+                kit::combo(ui, "libcheck_root", w, shown.as_str(), |ui| {
+                    for d in self.game_sources() {
+                        if ui.selectable_label(d == cur, d.display().to_string()).clicked() {
+                            chosen = Some(d);
+                        }
+                    }
+                })
+                .on_hover_text(&shown);
+                if ui.button(t("📁 Otra carpeta…")).clicked() {
+                    chosen = rfd::FileDialog::new().set_title(t("Carpeta de canciones")).set_directory(&cur).pick_folder();
+                }
+            });
+        });
+        if let Some(d) = chosen.filter(|d| *d != cur) {
+            self.libcheck.root = Some(d);
+            self.libcheck.rows.clear();
+            self.libcheck.report.clear();
+        }
+        ui.add_space(6.0);
+    }
+
     pub(super) fn start_library_scan(&mut self) {
-        let root = self.library.clone();
+        let root = self.libcheck_root();
+        self.libcheck.rows_of = root.clone();
         self.libcheck.scanning = true;
         self.libcheck.report.clear();
         self.spawn_free_job(t("Revisando la biblioteca"), move |p| JobMsg::LibScan(scan_library_issues(&root, p)));
@@ -626,7 +670,8 @@ impl App {
 
     fn library_page(&mut self, ui: &mut egui::Ui) {
         let (th, tab) = (self.th, self.libcheck.tab);
-        kit::head(ui, &th, tab.title(), &tf("Carpeta: {}", &[self.library.display().to_string()]));
+        kit::head(ui, &th, tab.title(), "");
+        self.libcheck_folder_ui(ui);
         if tab == LibTab::Fixes {
             let lc = &mut self.libcheck;
             kit::block(ui, &th, t("Arreglar:"), t("Antes de cambiar un archivo se guarda una copia del original al lado (.txt.bak), y puedes restaurarla."), |ui| {

@@ -3,6 +3,7 @@
 
 use super::safety::Leave;
 use super::*;
+use crate::project::SongEntry;
 use std::sync::{Mutex, MutexGuard};
 
 /// These tests share the folder of settings and data (one of their own, see config.rs): one at
@@ -197,4 +198,148 @@ fn a_party_by_turns_keeps_every_player() {
     assert_eq!(a.singers.len(), 2);
     a.save_config();
     assert_eq!(a.config.get("jugadores"), Some(all.as_str()));
+}
+
+#[test]
+fn a_longer_choice_doesnt_move_what_is_beside_it() {
+    let all = ["Sí", "Una opción bastante más larga que las demás"];
+    let places: Vec<(f32, f32)> = all
+        .iter()
+        .map(|chosen| {
+            let ctx = egui::Context::default();
+            let mut at = (0.0, 0.0);
+            for _ in 0..3 {
+                let _ = ctx.run(Default::default(), |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        ui.horizontal(|ui| {
+                            kit::choice(ui, "lista", 60.0, *chosen, all, |_| {});
+                            at.0 = ui.label("x").rect.left();
+                            let size = kit::fit(ui, all);
+                            ui.add(egui::Button::new(*chosen).min_size(size));
+                            at.1 = ui.label("x").rect.left();
+                        });
+                    });
+                });
+            }
+            at
+        })
+        .collect();
+    assert!((places[0].0 - places[1].0).abs() < 1.0 && (places[0].1 - places[1].1).abs() < 1.0, "{places:?}");
+}
+
+#[test]
+fn the_microphones_open_from_the_tools_menu() {
+    let (_g, mut a) = start();
+    a.screen = Screen::Home;
+    a.open_mics();
+    assert!(a.show_singers && a.singers_all);
+    // in the game, its own page
+    a.show_singers = false;
+    a.screen = Screen::Game;
+    a.open_mics();
+    assert!(!a.show_singers && a.game.tab == game::GameTab::People);
+}
+
+#[test]
+fn songs_at_random_follow_the_criteria() {
+    let (_g, mut a) = start();
+    let list: Vec<SongEntry> = (0..40)
+        .map(|i| SongEntry {
+            txt: PathBuf::from(format!("{i}.txt")),
+            artist: "Prueba".into(),
+            title: i.to_string(),
+            language: if i % 8 == 0 { "Español" } else { "English" }.into(),
+            year: (1970 + i).to_string(),
+            ..Default::default()
+        })
+        .collect();
+    a.game.random.langs = vec!["es".into()];
+    assert_eq!(a.random_pool(&list), [0, 8, 16, 24, 32]);
+    // three different ones each time, until there are no more
+    for n in [3, 5, 5] {
+        a.game_random3(&list);
+        let mut got: Vec<_> = a.game.playlist.iter().map(|e| e.txt.clone()).collect();
+        got.sort();
+        got.dedup();
+        assert_eq!(got.len(), n);
+        assert!(a.game.playlist.iter().all(|e| e.language == "Español"));
+    }
+    (a.game.random.from, a.game.random.to) = (Some(1980), Some(1989));
+    assert_eq!(a.random_pool(&list), [16]);
+    a.game.random.duets = true;
+    assert!(a.random_pool(&list).is_empty());
+    // they are remembered
+    a.save_config();
+    assert_eq!(randomrules::RandomRules::from_config(&a.config, "azar"), a.game.random);
+    // the grid's are others, and the filters saved by older versions still count
+    assert!(!randomrules::RandomRules::from_config(&a.config, "kiosko").on());
+    a.config.set("kiosko_duetos", "1");
+    let old = kiosk::KioskView::from_config(&a.config).only;
+    assert!(old.duets && !old.video);
+    a.game.kv.only.langs = vec!["en".into()];
+    assert_eq!(a.songs_like(&a.game.kv.only, &list).len(), 35);
+}
+
+#[test]
+fn the_library_is_checked_in_the_folder_of_the_game() {
+    let (_g, mut a) = start();
+    a.ultrastar_dir = None;
+    assert_eq!(a.libcheck_root(), a.library);
+    a.game.source = Some(PathBuf::from("mis canciones"));
+    assert_eq!(a.libcheck_root(), PathBuf::from("mis canciones"));
+    a.libcheck.root = Some(PathBuf::from("otra"));
+    assert_eq!(a.libcheck_root(), PathBuf::from("otra"));
+}
+
+#[test]
+fn only_the_lyrics_nobody_touched_get_the_new_size() {
+    let (_g, _) = start();
+    let file = crate::config::config_dir().join("ajustes.txt");
+    for (saved, want) in [("letra=2.00", 1.25), ("letra=1.80", 1.8)] {
+        files::write_whole(&file, format!("idioma=es\nformatos_v2=1\navisar_versiones=0\naspecto_canto={saved}\n")).unwrap();
+        let a = App::new(&eframe::CreationContext::_new_kittest(egui::Context::default()), None, None);
+        assert_eq!(a.look.lyrics, want);
+    }
+    // and only once
+    files::write_whole(&file, "idioma=es\nformatos_v2=1\navisar_versiones=0\nletra_v2=1\naspecto_canto=letra=2.00\n").unwrap();
+    assert_eq!(App::new(&eframe::CreationContext::_new_kittest(egui::Context::default()), None, None).look.lyrics, 2.0);
+}
+
+#[test]
+fn the_kiosk_leaves_room_for_the_songs_on_any_screen() {
+    let (_g, mut a) = start();
+    a.screen = Screen::Game;
+    a.game.kiosk = true;
+    // the sizes in points of: a 4K TV at 300 % and 250 %, Full HD, a laptop and a 4K without scaling
+    for (w, h) in [(1280.0, 720.0), (1536.0, 864.0), (1920.0, 1080.0), (1366.0, 768.0), (3840.0, 2160.0), (1024.0, 768.0)] {
+        for scale in [1.0, 1.6] {
+            a.game.kv.scale = scale;
+            let ctx = egui::Context::default();
+            let mut left = egui::Rect::NOTHING;
+            for _ in 0..6 {
+                let z = ctx.zoom_factor();
+                let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h) / z)), ..Default::default() };
+                let _ = ctx.run(input, |ctx| {
+                    a.ui_zoom_tick(ctx);
+                    a.kiosk_screen(ctx);
+                    left = ctx.available_rect();
+                });
+            }
+            let all = ctx.screen_rect();
+            let last = a.game.kv.bar_place(&ctx);
+            assert!(left.height() > all.height() * if scale > 1.0 { 0.55 } else { 0.8 }, "{w} × {h}, {scale}: {left:?} de {all:?}");
+            assert!(last.is_some_and(|r| all.contains_rect(r)), "{w} × {h}, {scale}: «Salir» en {last:?} de {all:?}");
+        }
+    }
+}
+
+#[test]
+fn the_log_has_the_signs_of_the_progress_bars() {
+    let (_g, _a) = start();
+    let ctx = egui::Context::default();
+    App::new(&eframe::CreationContext::_new_kittest(ctx.clone()), None, None);
+    let _ = ctx.run(Default::default(), |_| {});
+    for c in "áéíóúñç█▏▎▍▌▋▊▉━╸╺─│✔".chars() {
+        assert!(ctx.fonts(|f| f.has_glyph(&egui::FontId::monospace(13.0), c)), "{c}");
+    }
 }

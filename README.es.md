@@ -119,6 +119,8 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
 - **Elige las canciones** de tu biblioteca, de la carpeta de canciones de UltraStar que tengas en el
   equipo (las encuentra solo) o de cualquier carpeta, o añade `.txt` sueltos. Funciona con listas
   de miles de canciones, con buscador, «3 al azar», mezclar y reordenar.
+- **Al azar, pero con criterios:** solo en español, solo en inglés, de los 80, de 1995 a 2005, de un
+  género, duetos, favoritas, sin cantar todavía… Valen para «3 al azar», «Sorpréndeme» y la fiesta.
 - **Una sola o una lista entera:** haz clic en una canción y canta solo esa, o pon varias en la lista
   con «+» y cántalas seguidas.
 - **Escucha 30 segundos** de cada canción antes de elegirla: suena su `#PREVIEWSTART`, su medley
@@ -172,10 +174,13 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   velocidad, veces cantada y récord…). Se maneja con el teclado, el ratón o **un mando** (Xbox,
   PlayStation o genérico) y todas las opciones están en sus menús:
   - **Ordenar y agrupar** por artista, título, año (por décadas), género, idioma, edición, las más
-    cantadas, las cantadas hace poco o las **últimas añadidas**, y ver **solo los duetos**, **solo las
-    que tienen vídeo** o **solo las favoritas** (★).
+    cantadas, las cantadas hace poco o las **últimas añadidas**.
+  - **Filtrar la cuadrícula:** solo las de uno o varios idiomas, de unos años, de un género, los
+    duetos, las que tienen vídeo, las favoritas (★), las que aún no se han cantado o las recientes.
   - **🔲 Cuadrícula a tu gusto:** cuántas portadas por fila (también con − y + o Ctrl + rueda), la
     separación, qué se ve en ellas y el panel de la canción normal, estrecho u oculto.
+  - **Se adapta a la pantalla:** en una TV con la escala de Windows alta todo se ajusta solo para caber
+    (y se cambia con Ctrl + y Ctrl −).
   - **Cola de peticiones:** cada uno escribe su nombre al añadir su canción y la pantalla avisa
     «¡Le toca a Marta!».
   - Menús con mucho contraste que se manejan enteros con el mando, también **los nombres y los
@@ -276,7 +281,8 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   por **CPU o GPU** (NVIDIA, Intel, AMD, VA-API, Apple: solo se ofrecen las que funcionan en tu
   equipo), con recorte, **igualar el volumen** y elección de pista de audio y subtítulos. Siempre
   crea una copia y nunca sobrescribe nada.
-- Micrófonos: cada jugador puede usar **un lado de una entrada estéreo**, así los dos micrófonos de
+- Micrófonos (en el Modo Juego o directamente en **Herramientas → Configurar micrófonos**): cada
+  jugador puede usar **un lado de una entrada estéreo**, así los dos micrófonos de
   un adaptador USB tipo SingStar valen para dos jugadores; pruébalos todos a la vez, cada uno con su
   barra de volumen. Si la entrada llega en mono (los dos lados iguales) lo avisa y explica cómo
   cambiarlo; en Windows, con un botón que abre su ajuste de grabación. También avisa si uno de los
@@ -300,9 +306,27 @@ Las versiones publicadas (etiquetas `v…`) están en **Releases**:
 |---|---|---|
 | Linux (PC) | `UltraStarT-…-Linux-x86_64.AppImage` | Dale permiso de ejecución (`chmod +x`) y ábrelo. |
 | Linux (ARM: Raspberry Pi 4/5, portátiles ARM) | `UltraStarT-…-Linux-aarch64.AppImage` | Igual que el anterior. |
-| Windows (PC) | `UltraStarT-…-Windows-x64.zip` | Descomprime y abre `UltraStarT.exe`. |
+| Windows (PC) | `UltraStarT-…-Windows-x64.zip` | Descomprime y abre `UltraStarT.exe`. [¿Windows avisa?](#windows-avisa-al-abrirla) |
 | Windows (ARM: Snapdragon, Surface) | `UltraStarT-…-Windows-arm64.zip` | Igual que el anterior. |
 | macOS | `UltraStarT-…-macOS.dmg` (Apple Silicon e Intel) | Arrastra la app a Aplicaciones. No está firmada por Apple, así que la primera vez: clic derecho → *Abrir*. |
+
+### Windows avisa al abrirla
+La primera vez puede salir una ventana azul: **«Windows protegió su PC»**. No quiere decir que se haya
+encontrado un virus, sino que Windows no conoce todavía el archivo: la app es gratuita y no lleva una
+firma digital de pago, y cada versión nueva empieza de cero. Les pasa a muchos programas libres pequeños.
+
+**Para abrirla:** pulsa *Más información* y luego *Ejecutar de todas formas*.
+
+**Para comprobar antes tu descarga:**
+1. Descárgala solo de la página **Releases** de este proyecto.
+2. Abre PowerShell en la carpeta de la descarga y escribe `Get-FileHash` y el nombre del `.zip`.
+3. El resultado tiene que ser igual que el **SHA-256** de ese archivo en la página de la versión (da igual
+   mayúsculas o minúsculas). Esa huella la calcula GitHub con los archivos que él mismo compila a partir
+   del código público; si no coincide, borra el archivo y no lo abras. (Desde la versión 0.17.2.)
+
+Si lo que avisa es un **antivirus** que dice haber encontrado una amenaza concreta, no lo fuerces:
+comprueba la huella y cuéntalo en *Issues*. Si tu Windows 11 tiene activado el *Control inteligente de
+aplicaciones*, puede bloquearla sin dar opción de seguir.
 
 ### Herramientas adicionales
 La propia app las instala desde **Ayuda → ⬇ Preparar el programa** o **Herramientas → Herramientas de IA local y dependencias**, dentro

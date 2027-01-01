@@ -43,6 +43,7 @@ mod medals;
 mod gamemodes;
 mod misses;
 mod manager;
+mod managerui;
 mod batch;
 mod undo;
 mod collection;
@@ -74,6 +75,7 @@ mod apptests;
 mod stress;
 mod vinfo;
 mod party;
+mod randomrules;
 pub(crate) use extras::MidiImport;
 mod home;
 mod listen;
@@ -378,6 +380,8 @@ pub struct App {
     /// the players singing along (at least one), each with their own microphone
     singers: Vec<singers::Singer>,
     show_singers: bool,
+    /// that window shows every player, not only the microphone of the editor
+    singers_all: bool,
     /// downloads in the background, one after another
     installs: installs::Installs,
     /// «Modo Juego»: songs to sing, players' scores
@@ -466,6 +470,8 @@ pub struct App {
     /// tool windows open as windows of their own
     windows_apart: bool,
     ui_zoom_applied: bool,
+    /// the kiosk or the singing screen is on, with a size of its own
+    zoom_full: bool,
     /// the interface size was never chosen (first start): it may be made smaller to fit
     ui_zoom_auto: bool,
     /// frames left before checking that the window fits on the screen (0 = done)
@@ -568,6 +574,15 @@ impl App {
             config.set("contenedor_video", "mp4");
             config.set("formato_audio", "mp3");
             config.set("formatos_v2", "1");
+            config.save();
+        }
+        // the lyrics started at 200 %, too much: those who never changed it get the new size (once)
+        if config.get("letra_v2") != Some("1") {
+            if let Some(mut l) = config.get("aspecto_canto").map(|s| look::Look::from_config(Some(s))).filter(|l| l.lyrics == 2.0) {
+                l.lyrics = look::Look::default().lyrics;
+                config.set("aspecto_canto", l.to_config());
+            }
+            config.set("letra_v2", "1");
             config.save();
         }
         crate::i18n::set_lang(config.get("idioma").and_then(crate::i18n::lang_from_code).unwrap_or_else(crate::i18n::system_lang));
@@ -720,6 +735,7 @@ impl App {
             midi_import: None,
             singers: singers::singers_from_config(config.get("jugadores"), config.get("microfono").unwrap_or("")),
             show_singers: false,
+            singers_all: false,
             installs: Default::default(),
             game: game::GameState {
                 difficulty: game::Difficulty::from_index(config.get_f32("dificultad_juego", 1.0) as usize),
@@ -733,6 +749,7 @@ impl App {
                 kv: kiosk::KioskView::from_config(&config),
                 stats: stats::Stats::load(),
                 party: party::Party::from_config(&config),
+                random: randomrules::RandomRules::from_config(&config, "azar"),
                 modes: gamemodes::Modes::from_config(&config),
                 pad: if screenshot.is_none() { kiosk::PadState::start(&cc.egui_ctx) } else { Default::default() },
                 ..Default::default()
@@ -790,6 +807,7 @@ impl App {
             ui_zoom: config.get_f32("tamano_interfaz", 1.0).clamp(0.6, 2.5),
             windows_apart: config.get("ventanas_aparte") != Some("0"),
             ui_zoom_applied: false,
+            zoom_full: false,
             ui_zoom_auto: config.get("tamano_interfaz").is_none(),
             fit_check: 4,
             top_right_w: 420.0,
@@ -1495,6 +1513,7 @@ impl App {
         self.config.set("carpeta_juego", self.game.source.as_ref().map(|p| p.display().to_string()).unwrap_or_default());
         self.game.kv.to_config(&mut self.config);
         self.game.party.to_config(&mut self.config);
+        self.game.random.to_config(&mut self.config, "azar");
         self.config.set("seguir_cursor", self.follow);
         self.config.set("modo_interfaz", if self.simple { "sencillo" } else { "avanzado" });
         tools::set_yt_auth(self.yt_auth.clone());

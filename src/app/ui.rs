@@ -418,6 +418,10 @@ impl App {
                         self.open_stems();
                     }
                     ui.separator();
+                    if ui.button(t("🎤 Configurar micrófonos…")).on_hover_text(t("El micrófono, el nombre y el color de cada jugador, sin pasar por el Modo Juego")).clicked() {
+                        ui.close_menu();
+                        self.open_mics();
+                    }
                     if ui.button(t("🎓 Entrenar la voz…")).on_hover_text(t("Prueba cómo es tu voz, haz ejercicios, mira qué canciones te van y sigue tu progreso")).clicked() {
                         ui.close_menu();
                         self.open_voice();
@@ -621,7 +625,7 @@ impl App {
                 }
                 let play_label = if self.player.playing { "⏸" } else { "▶" };
                 if ui
-                    .add(egui::Button::new(big(play_label)).fill(self.th.accent.linear_multiply(0.6)))
+                    .add(egui::Button::new(big(play_label)).fill(self.th.accent.linear_multiply(0.6)).min_size(Vec2::new(34.0, 0.0)))
                     .on_hover_text(t("Reproducir / pausa (Espacio)"))
                     .clicked()
                 {
@@ -754,7 +758,7 @@ impl App {
                     ui.end_row();
                     if self.sep_ai && (self.has_demucs || self.has_karaoke) {
                         ui.label(t("Modelo"));
-                        egui::ComboBox::from_id_salt("dm").selected_text(tools::vocal_model_name(&self.demucs_model)).show_ui(ui, |ui| {
+                        kit::choice(ui, "dm", 100.0, tools::vocal_model_name(&self.demucs_model), tools::VOCAL_MODELS.iter().map(|m| tools::vocal_model_name(m.0)), |ui| {
                             for (m, _) in tools::VOCAL_MODELS {
                                 let r = ui.selectable_value(&mut self.demucs_model, m.to_string(), tools::vocal_model_name(m)).on_hover_text(m);
                                 if r.changed() {
@@ -1068,7 +1072,7 @@ impl App {
             ui.label(t("Resolución"));
             ui.vertical(|ui| {
                 let before = self.settings.bpm_multiplier;
-                egui::ComboBox::from_id_salt("res_combo").selected_text(resolution_label(self.settings.bpm_multiplier)).show_ui(ui, |ui| {
+                kit::choice(ui, "res_combo", 100.0, resolution_label(self.settings.bpm_multiplier), [1.0, 2.0, 4.0, 8.0].map(resolution_label), |ui| {
                     for m in [1.0, 2.0, 4.0, 8.0] {
                         ui.selectable_value(&mut self.settings.bpm_multiplier, m, resolution_label(m));
                     }
@@ -1098,9 +1102,7 @@ impl App {
                     _ => t("Integrada (rápida)"),
                 };
                 let before = self.pitch_engine.clone();
-                egui::ComboBox::from_id_salt("pitch_engine")
-                    .selected_text(name(&self.pitch_engine))
-                    .show_ui(ui, |ui| {
+                kit::choice(ui, "pitch_engine", 100.0, name(&self.pitch_engine), ["integrado", "tiny", "full", "rmvpe"].map(name), |ui| {
                         for k in ["integrado", "tiny", "full", "rmvpe"] {
                             let ok = match k {
                                 "integrado" => true,
@@ -1112,7 +1114,6 @@ impl App {
                             });
                         }
                     })
-                    .response
                     .on_hover_text(t("CREPE y RMVPE son IAs que siguen el tono de la voz mejor que la detección integrada, sobre todo con música de fondo. CREPE «tiny» es rápida y «full» precisa pero lenta sin GPU. RMVPE está entrenada con canto: suele acertar más con voces que cantan y aguanta mejor los restos de instrumentos. Se usa al analizar."));
                 if self.pitch_engine != before {
                     self.save_config();
@@ -1210,7 +1211,7 @@ impl App {
                         SyllableLang::English => t("Inglés"),
                         SyllableLang::Words => t("Por palabras"),
                     };
-                    egui::ComboBox::from_id_salt("syl").selected_text(name(self.syl_lang)).show_ui(ui, |ui| {
+                    kit::choice(ui, "syl", 100.0, name(self.syl_lang), [SyllableLang::Spanish, SyllableLang::English, SyllableLang::Words].map(name), |ui| {
                         for l in [SyllableLang::Spanish, SyllableLang::English, SyllableLang::Words] {
                             ui.selectable_value(&mut self.syl_lang, l, name(l));
                         }
@@ -1275,7 +1276,7 @@ impl App {
             card(ui, t("🎤 Reconocer la letra del audio"), Some(t("Whisper escucha la voz y escribe lo que se canta; WhisperX además sabe el momento de cada palabra.")), dim, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(t("Modelo"));
-                    egui::ComboBox::from_id_salt("wm").selected_text(self.whisper_model.clone()).show_ui(ui, |ui| {
+                    kit::choice(ui, "wm", 100.0, self.whisper_model.clone(), tools::WHISPER_MODELS, |ui| {
                         for m in tools::WHISPER_MODELS {
                             ui.selectable_value(&mut self.whisper_model, m.to_string(), m);
                         }
@@ -1579,7 +1580,7 @@ impl App {
                         ui.add(egui::TextEdit::singleline(&mut n.text).desired_width(120.0));
                         ui.end_row();
                         ui.label(t("Tipo"));
-                        egui::ComboBox::from_id_salt("kind").selected_text(n.kind.label()).show_ui(ui, |ui| {
+                        kit::choice(ui, "kind", 100.0, n.kind.label(), NoteKind::ALL.map(|k| k.label()), |ui| {
                             for k in NoteKind::ALL {
                                 ui.selectable_value(&mut n.kind, k, k.label());
                             }
@@ -1768,8 +1769,38 @@ impl App {
         });
     }
 
+    /// Everything in the kiosk and the singing screen bigger (1), smaller (−1) or back to the
+    /// automatic size (0).
+    pub(super) fn full_screen_scale(&mut self, step: i32) {
+        let s = &mut self.game.kv.scale;
+        *s = if step == 0 { 1.0 } else { ((*s + 0.1 * step as f32) * 10.0).round() / 10.0 }.clamp(0.6, 1.6);
+        self.save_config();
+    }
+
     /// Apply the saved interface size once, and remember it when it is changed with Ctrl + / Ctrl −.
     pub(super) fn ui_zoom_tick(&mut self, ctx: &egui::Context) {
+        let full = self.kiosk_on() || self.preview;
+        // in full screen Ctrl + / − change the size of that screen only (see below)
+        ctx.options_mut(|o| o.zoom_with_keyboard = !full);
+        if full {
+            use egui::gui_zoom::kb_shortcuts as keys;
+            let (more, less, normal) = ctx.input_mut(|i| (i.consume_shortcut(&keys::ZOOM_IN) || i.consume_shortcut(&keys::ZOOM_IN_SECONDARY), i.consume_shortcut(&keys::ZOOM_OUT), i.consume_shortcut(&keys::ZOOM_RESET)));
+            if more || less || normal {
+                let step = if normal { 0 } else { i32::from(more) - i32::from(less) };
+                self.full_screen_scale(step);
+            }
+            let now = ctx.zoom_factor();
+            let want = full_screen_zoom(ctx.screen_rect().size() * now, self.ui_zoom, self.game.kv.scale);
+            if (want - now).abs() > 0.004 {
+                ctx.set_zoom_factor(want);
+            }
+            self.zoom_full = true;
+            return;
+        }
+        if std::mem::take(&mut self.zoom_full) {
+            ctx.set_zoom_factor(self.ui_zoom);
+            return;
+        }
         if self.screenshot.is_some() {
             return;
         }
@@ -2066,5 +2097,35 @@ mod log_tests {
         for l in ["✔ Listo: Demucs instalado", "Installed 6 packages", "onnx-errorless 1.0"] {
             assert!(!is_trouble(l), "{l}");
         }
+    }
+}
+
+/// The zoom of the kiosk and the singing screen, for a window that measures `native` points with
+/// none: they are made for a screen of 1600 × 900 points or more, and a TV with a big scaling in
+/// Windows has fewer (4K at 300 % is 1280 × 720), so everything gets smaller to fit. A big screen
+/// with no scaling has too many, and it gets bigger. In between, the size of the interface
+/// (`chosen`). `scale` is what the person changes from there.
+fn full_screen_zoom(native: Vec2, chosen: f32, scale: f32) -> f32 {
+    let most = (native.x / 1600.0).min(native.y / 900.0);
+    let least = native.y / 1440.0;
+    let z = chosen.max(least).min(most) * scale;
+    ((z * 100.0).round() / 100.0).clamp(0.3, 5.0)
+}
+
+#[cfg(test)]
+mod zoom_tests {
+    use super::*;
+
+    #[test]
+    fn the_full_screen_fits_any_scaling() {
+        // a 4K TV at 300 %, at 150 % and with none; Full HD; a small laptop
+        for (w, h, want) in [(1280.0, 720.0, 0.8), (2560.0, 1440.0, 1.0), (3840.0, 2160.0, 1.5), (1920.0, 1080.0, 1.0), (1366.0, 768.0, 0.85)] {
+            let z = full_screen_zoom(Vec2::new(w, h), 1.0, 1.0);
+            assert_eq!(z, want, "{w} × {h}");
+            assert!(w / z >= 1590.0 && h / z >= 890.0, "{w} × {h}: {z}");
+        }
+        // a big interface chosen for the desktop doesn't break it, and it can be changed by hand
+        assert_eq!(full_screen_zoom(Vec2::new(1280.0, 720.0), 2.0, 1.0), 0.8);
+        assert_eq!(full_screen_zoom(Vec2::new(1920.0, 1080.0), 1.0, 1.2), 1.2);
     }
 }

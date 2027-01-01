@@ -380,16 +380,13 @@ impl App {
                         tf("Del navegador: {}", &[nice])
                     }
                 };
-                egui::ComboBox::from_id_salt("yt_browser")
-                    .selected_text(name(&self.yt_auth.browser))
-                    .width(190.0)
-                    .show_ui(ui, |ui| {
+                let all: Vec<String> = std::iter::once("").chain(tools::YT_BROWSERS).map(name).collect();
+                kit::choice(ui, "yt_browser", 190.0, name(&self.yt_auth.browser), all, |ui| {
                         ui.selectable_value(&mut self.yt_auth.browser, String::new(), name(""));
                         for b in tools::YT_BROWSERS {
                             ui.selectable_value(&mut self.yt_auth.browser, b.to_string(), name(b));
                         }
                     })
-                    .response
                     .on_hover_text(t("Para vídeos privados, con restricción de edad o solo para miembros: yt-dlp usa la sesión de YouTube abierta en ese navegador. Si falla (Chrome en Windows suele bloquearlas), cierra el navegador o usa un archivo cookies.txt."));
                 ui.end_row();
                 ui.label(t("Archivo cookies.txt"));
@@ -437,21 +434,21 @@ impl App {
             ui.label(t("Formato de vídeo"));
             ui.horizontal(|ui| {
                 ui.add_enabled_ui(self.yt_video, |ui| {
-                    egui::ComboBox::from_id_salt("vcodec").selected_text(self.media.vcodec.label()).width(170.0).show_ui(ui, |ui| {
+                    kit::choice(ui, "vcodec", 170.0, self.media.vcodec.label(), tools::VCodec::ALL.map(|v| v.label()), |ui| {
                         for v in tools::VCodec::ALL {
                             let missing = self.has_ffmpeg && self.ff_missing.contains(&v);
                             let text = if missing { format!("{}  ⚠", v.label()) } else { v.label().to_string() };
                             ui.selectable_value(&mut self.media.vcodec, v, text).on_hover_text(v.hint());
                         }
                     });
-                    egui::ComboBox::from_id_salt("vheight").selected_text(format!("{}p", self.media.max_height)).width(70.0).show_ui(ui, |ui| {
+                    kit::choice(ui, "vheight", 70.0, format!("{}p", self.media.max_height), tools::HEIGHTS.map(|h| format!("{h}p")), |ui| {
                         for h in tools::HEIGHTS {
                             ui.selectable_value(&mut self.media.max_height, h, format!("{h}p"));
                         }
                     });
                     // the video bitrate (only when it is converted)
                     ui.add_enabled_ui(self.media.vcodec != tools::VCodec::Original, |ui| {
-                        egui::ComboBox::from_id_salt("vbitrate").selected_text(video_kbps_name(self.media.vbitrate)).width(90.0).show_ui(ui, |ui| {
+                        kit::choice(ui, "vbitrate", 90.0, video_kbps_name(self.media.vbitrate), tools::VIDEO_KBPS.map(video_kbps_name), |ui| {
                             for k in tools::VIDEO_KBPS {
                                 let r = ui.selectable_value(&mut self.media.vbitrate, k, video_kbps_name(k));
                                 if k == 0 {
@@ -459,7 +456,6 @@ impl App {
                                 }
                             }
                         })
-                        .response
                         .on_hover_text(t("Bitrate del vídeo: más alto = mejor imagen y archivo más grande. Como referencia: 1080p se ve bien con 5–8 Mbps en H.264 y la mitad en HEVC o AV1."));
                     });
                 });
@@ -476,7 +472,7 @@ impl App {
                         c.label().to_string()
                     }
                 };
-                egui::ComboBox::from_id_salt("vcont").selected_text(name(self.media.container)).width(170.0).show_ui(ui, |ui| {
+                kit::choice(ui, "vcont", 170.0, name(self.media.container), tools::Container::ALL.map(name), |ui| {
                     for c in tools::Container::ALL {
                         ui.selectable_value(&mut self.media.container, c, name(c)).on_hover_text(c.hint());
                     }
@@ -485,14 +481,14 @@ impl App {
             ui.end_row();
             ui.label(t("Formato de audio"));
             ui.horizontal(|ui| {
-                egui::ComboBox::from_id_salt("acodec").selected_text(self.media.acodec.label()).width(170.0).show_ui(ui, |ui| {
+                kit::choice(ui, "acodec", 170.0, self.media.acodec.label(), tools::ACodec::ALL.map(|a| a.label()), |ui| {
                     for a in tools::ACodec::ALL {
                         ui.selectable_value(&mut self.media.acodec, a, a.label()).on_hover_text(a.hint());
                     }
                 });
                 // the audio bitrate: automatic keeps the best quality for the format
                 let name = |k: u32| if k == 0 { t("Auto").to_string() } else { format!("{k} kbps") };
-                egui::ComboBox::from_id_salt("abitrate").selected_text(name(self.media.abitrate)).width(90.0).show_ui(ui, |ui| {
+                kit::choice(ui, "abitrate", 90.0, name(self.media.abitrate), tools::AUDIO_KBPS.map(name), |ui| {
                     for k in tools::AUDIO_KBPS {
                         let r = ui.selectable_value(&mut self.media.abitrate, k, name(k));
                         if k == 0 {
@@ -500,7 +496,6 @@ impl App {
                         }
                     }
                 })
-                .response
                 .on_hover_text(t("Bitrate del audio: más alto = mejor calidad y archivo más grande"));
             });
             ui.end_row();

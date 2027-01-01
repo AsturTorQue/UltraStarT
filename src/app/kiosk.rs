@@ -28,12 +28,14 @@ pub(super) enum KMenu {
     Grid,
     Records,
     Party,
+    /// what the songs picked at random have to be like
+    Random,
 }
 
 /// The menus in the order of the top bar.
-const MENUS: [KMenu; 9] = [KMenu::Songs, KMenu::List, KMenu::Players, KMenu::Rules, KMenu::Look, KMenu::Order, KMenu::Grid, KMenu::Records, KMenu::Party];
+const MENUS: [KMenu; 10] = [KMenu::Songs, KMenu::List, KMenu::Players, KMenu::Rules, KMenu::Look, KMenu::Order, KMenu::Grid, KMenu::Records, KMenu::Party, KMenu::Random];
 /// Place in the top bar of «Sorpréndeme» and «Salir» (after the menus).
-const BAR_SURPRISE: usize = 9;
+const BAR_SURPRISE: usize = MENUS.len();
 
 /// How the grid is ordered (and grouped).
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
@@ -139,11 +141,10 @@ struct KRow {
     head: f32,
 }
 
-/// «Sorpréndeme» running: it jumps from song to song, slower and slower, and stops on `target`.
+/// «Sorpréndeme» running: it jumps from song to song, slower and slower, and stops.
 struct Spin {
     start: Instant,
     next: Instant,
-    target: usize,
     done: Option<Instant>,
 }
 
@@ -182,10 +183,8 @@ pub(super) struct KioskView {
     pub sort: KSort,
     /// a title for each artist, year, genre…
     pub group: bool,
-    pub only_duets: bool,
-    pub only_video: bool,
-    /// only the songs marked with a star
-    pub only_favs: bool,
+    /// only the songs like this
+    pub only: super::randomrules::RandomRules,
     /// the grid: size of the covers (index in TILE_SIZES), title and artist under them, the
     /// little signs over them, and the panel of the chosen song (0 normal, 1 narrow, 2 hidden)
     pub tile: usize,
@@ -197,6 +196,8 @@ pub(super) struct KioskView {
     pub tile_text: bool,
     pub tile_icons: bool,
     pub panel: u8,
+    /// size of everything in the kiosk and while singing, over the automatic one (1 = as it is)
+    pub scale: f32,
     spin: Option<Spin>,
     seed: u64,
     /// minutes without touching anything before the screen saver (0: never)
@@ -250,9 +251,7 @@ impl Default for KioskView {
             info: None,
             sort: KSort::Artist,
             group: false,
-            only_duets: false,
-            only_video: false,
-            only_favs: false,
+            only: Default::default(),
             tile: TILE_NORMAL,
             per_row: 0,
             gap: 1,
@@ -260,6 +259,7 @@ impl Default for KioskView {
             tile_text: true,
             tile_icons: true,
             panel: 0,
+            scale: 1.0,
             spin: None,
             seed,
             saver_min: 2,
@@ -290,10 +290,9 @@ impl KioskView {
             tile_text: c.get("kiosko_textos") != Some("0"),
             tile_icons: c.get("kiosko_iconos") != Some("0"),
             panel: (c.get_f32("kiosko_panel", 0.0) as u8).min(2),
+            scale: c.get_f32("kiosko_tamano", 1.0).clamp(0.6, 1.6),
             group: c.get("kiosko_agrupar") == Some("1"),
-            only_duets: c.get("kiosko_duetos") == Some("1"),
-            only_video: c.get("kiosko_con_video") == Some("1"),
-            only_favs: c.get("kiosko_favoritas") == Some("1"),
+            only: super::randomrules::RandomRules::from_config(c, "kiosko"),
             saver_min: c.get_f32("salvapantallas_min", 2.0) as u32,
             saver_music: c.get("salvapantallas_musica") != Some("0"),
             ..Default::default()
@@ -303,17 +302,22 @@ impl KioskView {
     pub fn to_config(&self, c: &mut crate::config::Config) {
         c.set("kiosko_orden", self.sort.index());
         c.set("kiosko_agrupar", if self.group { "1" } else { "0" });
-        c.set("kiosko_duetos", if self.only_duets { "1" } else { "0" });
-        c.set("kiosko_con_video", if self.only_video { "1" } else { "0" });
-        c.set("kiosko_favoritas", if self.only_favs { "1" } else { "0" });
+        self.only.to_config(c, "kiosko");
         c.set("kiosko_portadas", self.tile);
         c.set("kiosko_por_fila", self.per_row);
         c.set("kiosko_separacion", self.gap);
         c.set("kiosko_textos", if self.tile_text { "1" } else { "0" });
         c.set("kiosko_iconos", if self.tile_icons { "1" } else { "0" });
         c.set("kiosko_panel", self.panel);
+        c.set("kiosko_tamano", format!("{:.1}", self.scale));
         c.set("salvapantallas_min", self.saver_min);
         c.set("salvapantallas_musica", if self.saver_music { "1" } else { "0" });
+    }
+
+    /// Where the last button of the bar («Salir») was drawn.
+    #[cfg(test)]
+    pub fn bar_place(&self, ctx: &egui::Context) -> Option<Rect> {
+        self.bar_ids.last().and_then(|id| ctx.read_response(*id)).map(|r| r.rect)
     }
 
     fn rand(&mut self) -> u64 {
@@ -404,16 +408,11 @@ pub(super) fn sort_songs<E: std::borrow::Borrow<SongEntry>>(v: &mut [E], sort: K
 /// A drop-down list to choose the order of the songs. True when it changes.
 pub(super) fn sort_combo(ui: &mut egui::Ui, id: &str, sort: &mut KSort) -> bool {
     let before = *sort;
-    egui::ComboBox::from_id_salt(id)
-        .selected_text(format!("↕ {}", sort.label()))
-        .width(170.0)
-        .height(320.0)
-        .show_ui(ui, |ui| {
+    kit::choice(ui, id, 120.0, format!("↕ {}", sort.label()), KSort::SHOWN.map(|s| format!("↕ {}", s.label())), |ui| {
             for s in KSort::SHOWN {
                 ui.selectable_value(sort, s, s.label());
             }
         })
-        .response
         .on_hover_text(t("Ordenar por"));
     *sort != before
 }
@@ -586,14 +585,19 @@ impl App {
     }
 
     /// «Sorpréndeme»: start spinning over the `n` songs shown.
-    fn kiosk_surprise(&mut self, n: usize) {
-        if n == 0 {
+    fn kiosk_surprise(&mut self, shown: &[SongEntry]) {
+        if shown.is_empty() {
             return;
         }
-        let target = (self.game.kv.rand() % n as u64) as usize;
+        if self.random_pool(shown).is_empty() {
+            // no song is like that: to the criteria, where it says so
+            self.game.kv.spin = None;
+            self.game.kv.menu = Some(KMenu::Random);
+            return;
+        }
         let now = Instant::now();
         self.game.kv.menu = None;
-        self.game.kv.spin = Some(Spin { start: now, next: now, target, done: None });
+        self.game.kv.spin = Some(Spin { start: now, next: now, done: None });
         self.game.clip.stop();
     }
 
@@ -668,13 +672,11 @@ impl App {
     fn kiosk_keys(&mut self, ctx: &egui::Context, shown: &[SongEntry]) {
         let pressed = |k: egui::Key| ctx.input(|i| i.key_pressed(k));
         let actions = std::mem::take(&mut self.game.kv.pad_actions);
-        // «Sorpréndeme» spinning: only Esc (stop now on its song)
+        // «Sorpréndeme» spinning: only Esc (stop now, on the song it is at)
         if let Some(sp) = &self.game.kv.spin {
             if sp.done.is_none() {
                 if pressed(egui::Key::Escape) {
-                    let target = sp.target;
                     self.game.kv.spin = None;
-                    self.kiosk_select(target);
                 }
                 return;
             }
@@ -839,7 +841,7 @@ impl App {
         }
         for b in actions {
             match b {
-                Btn::Y => self.kiosk_surprise(n),
+                Btn::Y => self.kiosk_surprise(shown),
                 Btn::Start => {
                     if self.game_can_start() {
                         self.game.kv.video = None;
@@ -919,39 +921,39 @@ impl App {
         let list = self.game_songs();
         let kv = &self.game.kv;
         let stats = &self.game.stats;
-        let v: Vec<SongEntry> = self
-            .game_filtered(&list)
-            .into_iter()
-            .filter(|e| (!kv.only_duets || e.duet) && (!kv.only_video || e.has_video) && (!kv.only_favs || stats.is_fav(e)))
-            .cloned()
-            .collect();
+        let found = self.game_filtered(&list);
+        let v: Vec<SongEntry> = self.songs_like(&kv.only, &found).into_iter().map(|i| found[i].clone()).collect();
         order_songs(v, kv.sort, kv.group, &|e: &SongEntry| stats.get(e).map(|s| (s.plays, s.last)).unwrap_or((0, 0)))
     }
 
     /// «Sorpréndeme» and the screen saver, every frame.
-    fn kiosk_tick(&mut self, ctx: &egui::Context, n: usize) -> bool {
+    fn kiosk_tick(&mut self, ctx: &egui::Context, shown: &[SongEntry]) -> bool {
+        let n = shown.len();
         let now = Instant::now();
         // --- the spin
         if let Some(mut sp) = self.game.kv.spin.take() {
             let el = sp.start.elapsed().as_secs_f32();
             let keep = match sp.done {
-                None if n == 0 => false,
-                None if el >= SPIN_S => {
-                    sp.done = Some(now);
-                    let target = sp.target.min(n - 1);
-                    self.kiosk_select(target);
-                    true
-                }
-                None => {
-                    if now >= sp.next {
-                        let mut i = (self.game.kv.rand() % n as u64) as usize;
-                        if i == self.game.kv.sel && n > 1 {
-                            i = (i + 1) % n;
+                None if now >= sp.next || el >= SPIN_S => {
+                    // it only goes through the songs that meet the criteria
+                    let pool = self.random_pool(shown);
+                    if pool.is_empty() {
+                        false
+                    } else {
+                        let mut k = (self.game.kv.rand() % pool.len() as u64) as usize;
+                        if el >= SPIN_S {
+                            sp.done = Some(now);
+                        } else if pool[k] == self.game.kv.sel {
+                            k = (k + 1) % pool.len();
                         }
-                        self.kiosk_select(i);
+                        self.kiosk_select(pool[k]);
                         let slow = (el / SPIN_S).powi(2);
                         sp.next = now + Duration::from_secs_f32(0.06 + slow * 0.36);
+                        ctx.request_repaint_after(Duration::from_millis(16));
+                        true
                     }
+                }
+                None => {
                     ctx.request_repaint_after(Duration::from_millis(16));
                     true
                 }
@@ -996,6 +998,176 @@ impl App {
         woke
     }
 
+    /// The bar on top: the search, the menus, «Sorpréndeme» and the way out. Always in one line:
+    /// when there is no room, the buttons are left with their icon only, the less used first.
+    fn kiosk_bar(&mut self, ui: &mut egui::Ui, shown: &[SongEntry]) {
+        let accent = self.th.accent;
+        let star = |on: bool| if on { " *" } else { "" };
+        let (filtered, random) = (self.game.kv.only.on(), self.game.random.on());
+        let n_list = self.game.playlist.len();
+        // what it opens, its whole text, the short one, the texts it can have (so it doesn't change
+        // width) and what it is for
+        let first = |s: &str| s.split(' ').next().unwrap_or(s).to_string();
+        let same = |s: &str| vec![s.to_string()];
+        let order_all = KSort::SHOWN.iter().map(|s| format!("↕ {} *", s.label())).collect();
+        let rules_all = super::game::Difficulty::SHOWN.iter().map(|d| format!("🎯 {}", d.label())).collect();
+        let players = format!("👥 {}", self.singers.len());
+        let azar = |on: bool| format!("⚙ {}{}", t("Azar"), star(on));
+        type Item = (Option<KMenu>, String, String, Vec<String>, &'static str);
+        let items: Vec<Item> = vec![
+            (Some(KMenu::Songs), t("📂 Canciones").into(), first(t("📂 Canciones")), same(t("📂 Canciones")), t("De qué carpeta salen las canciones")),
+            (Some(KMenu::List), tf("🎤 Lista ({})", &[n_list.to_string()]), format!("🎤 {n_list}"), vec![tf("🎤 Lista ({})", &["00".to_string()])], t("Las canciones elegidas para cantar seguidas")),
+            (Some(KMenu::Players), players.clone(), players.clone(), vec![players], t("Jugadores, sus nombres y micrófonos")),
+            (Some(KMenu::Rules), format!("🎯 {}", self.game.difficulty.label()), "🎯".into(), rules_all, t("Dificultad, sonido y salvapantallas")),
+            (Some(KMenu::Look), "🎨".into(), "🎨".into(), same("🎨"), t("Aspecto de la pantalla de canto")),
+            (Some(KMenu::Order), format!("↕ {}{}", self.game.kv.sort.label(), star(filtered)), format!("↕{}", star(filtered)), order_all, t("Ordenar, agrupar y filtrar las canciones")),
+            (Some(KMenu::Grid), t("🔲 Cuadrícula").into(), first(t("🔲 Cuadrícula")), same(t("🔲 Cuadrícula")), t("Cuántas portadas por fila, su tamaño y qué se ve en ellas")),
+            (Some(KMenu::Records), t("🏆 Récords").into(), first(t("🏆 Récords")), same(t("🏆 Récords")), t("Las más cantadas y las mejores puntuaciones")),
+            (Some(KMenu::Party), t("🎈 Fiesta").into(), first(t("🎈 Fiesta")), same(t("🎈 Fiesta")), t("Rondas por equipos")),
+            (Some(KMenu::Random), azar(random), format!("⚙{}", star(random)), vec![azar(true)], t("Cómo tienen que ser las canciones al azar: idioma, año, género…")),
+            (None, t("🎲 Sorpréndeme").into(), first(t("🎲 Sorpréndeme")), same(t("🎲 Sorpréndeme")), t("Elige una canción al azar (Y en el mando)")),
+            (None, t("✖ Salir del kiosko").into(), first(t("✖ Salir del kiosko")), same(t("✖ Salir del kiosko")), t("Vuelve a la pantalla normal del Modo Juego")),
+        ];
+        debug_assert_eq!(items.len(), BAR_SURPRISE + 2);
+        // the widths, and which ones have to be short (the last of `GIVE_WAY` is the last to lose its name)
+        const GIVE_WAY: [usize; 10] = [6, 7, 9, 8, 0, 5, 3, 1, 11, 10];
+        const SEARCH_W: f32 = 250.0;
+        let pad = 2.0 * ui.spacing().button_padding.x;
+        let gap = ui.spacing().item_spacing.x;
+        let measure = |s: &str, size: f32| ui.fonts(|f| f.layout_no_wrap(s.to_string(), FontId::proportional(size), Color32::WHITE).size().x);
+        let long: Vec<f32> = items.iter().map(|i| i.3.iter().map(|s| measure(s, 21.0)).fold(0.0, f32::max) + pad).collect();
+        let brief: Vec<f32> = items
+            .iter()
+            .map(|i| match i.0 {
+                Some(KMenu::Order | KMenu::Random) => measure("↕ *", 21.0) + pad,
+                _ => measure(&i.2, 21.0) + pad,
+            })
+            .collect();
+        let (title, title_short) = ("🎮 UltraStarT", "🎮");
+        let fixed = SEARCH_W + 20.0 + 16.0 + gap * (items.len() + 3) as f32 + 4.0;
+        let avail = ui.available_width() - fixed;
+        let mut short = vec![false; items.len()];
+        let mut small_title = false;
+        let total = |short: &[bool], small: bool| measure(if small { title_short } else { title }, 28.0) + (0..short.len()).map(|i| if short[i] { brief[i] } else { long[i] }).sum::<f32>();
+        if total(&short, small_title) > avail {
+            small_title = true;
+        }
+        for i in GIVE_WAY {
+            if total(&short, small_title) <= avail {
+                break;
+            }
+            short[i] = true;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(if small_title { title_short } else { title }).size(28.0).strong().color(accent));
+            ui.add_space(10.0);
+            let search = ui.add(egui::TextEdit::singleline(&mut self.game.filter).hint_text(t("🔍 Buscar por artista o título")).desired_width(SEARCH_W).font(FontId::proportional(20.0)).margin(egui::Margin::symmetric(10, 11)));
+            self.game.kv.search_id = Some(search.id);
+            if search.changed() {
+                self.kiosk_select(0);
+            }
+            ui.add_space(6.0);
+            let mut ids = vec![];
+            for (i, (menu, text, tiny, _, tip)) in items.iter().enumerate() {
+                let on = menu.is_some() && self.game.kv.menu == *menu;
+                let surprise = i == BAR_SURPRISE;
+                let fill = if on {
+                    accent.linear_multiply(0.7)
+                } else if surprise {
+                    accent.linear_multiply(0.55)
+                } else {
+                    Color32::from_rgb(34, 30, 50)
+                };
+                let col = if on || surprise { Color32::WHITE } else { Color32::from_gray(225) };
+                let (label, least) = if short[i] { (tiny, brief[i]) } else { (text, long[i]) };
+                let b = egui::Button::new(RichText::new(label).size(21.0).color(col)).fill(fill).corner_radius(10.0).min_size(Vec2::new(least, 48.0));
+                let mut tip = tip.to_string();
+                if short[i] {
+                    // its name isn't there to be read: it is said here
+                    tip = format!("{text}\n{tip}");
+                }
+                if surprise && random {
+                    tip = format!("{tip}\n{}", self.game.random.summary());
+                }
+                let r = ui.add_enabled(!surprise || !shown.is_empty(), b);
+                // it takes the focus when asked (the keys and the controller move along the bar)
+                if self.game.kv.focus_bar == Some(i) {
+                    r.request_focus();
+                    self.game.kv.focus_bar = None;
+                }
+                ids.push(r.id);
+                if short[i] && r.has_focus() && self.game.kv.menu.is_none() {
+                    r.show_tooltip_text(&tip);
+                }
+                if r.on_hover_text(tip).clicked() {
+                    match menu {
+                        Some(_) => {
+                            self.game.kv.menu = if on { None } else { *menu };
+                            self.game.kv.confirm_clear = false;
+                        }
+                        None if surprise => self.kiosk_surprise(shown),
+                        None => self.kiosk_ask_exit(ui.ctx()),
+                    }
+                }
+            }
+            self.game.kv.bar_ids = ids;
+        });
+    }
+
+    /// The strip at the bottom: how many songs, what the keys do, the size of the covers and the
+    /// volume. Always as high: a long text is cut instead of taking the room of the songs.
+    fn kiosk_foot(&mut self, ui: &mut egui::Ui, n: usize, sel: Option<&SongEntry>) {
+        let accent = self.th.accent;
+        let pad_used = self.game.pad.used;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // the volume, always at hand: big − and + on the right
+            let big = |txt: &str| egui::Button::new(RichText::new(txt).size(24.0).strong().color(Color32::WHITE)).fill(Color32::from_rgb(34, 30, 50)).corner_radius(10.0).min_size(Vec2::new(54.0, 46.0));
+            let mut vol = self.game.volume;
+            if ui.add(big("+")).on_hover_text(t("Más alto")).clicked() {
+                vol = (vol + 0.1).min(1.0);
+            }
+            ui.label(RichText::new(format!("{:.0} %", vol * 100.0)).size(20.0).strong().color(Color32::WHITE));
+            if ui.add(big("−")).on_hover_text(t("Más bajo")).clicked() {
+                vol = (vol - 0.1).max(0.0);
+            }
+            ui.label(RichText::new(if vol <= 0.0 { "🔈" } else if vol < 0.5 { "🔉" } else { "🔊" }).size(24.0).color(Color32::from_gray(200))).on_hover_text(t("Volumen de las canciones"));
+            if vol != self.game.volume {
+                self.game.volume = (vol * 20.0).round() / 20.0;
+                self.save_config();
+            }
+            ui.add_space(14.0);
+            // and the size of the covers
+            if ui.add(big("+")).on_hover_text(t("Portadas más grandes (Ctrl + rueda del ratón)")).clicked() {
+                self.kiosk_per_row(-1);
+            }
+            if ui.add(big("−")).on_hover_text(t("Portadas más pequeñas: caben más (Ctrl + rueda del ratón)")).clicked() {
+                self.kiosk_per_row(1);
+            }
+            ui.label(RichText::new("🔲").size(24.0).color(Color32::from_gray(200))).on_hover_text(t("Tamaño de las portadas"));
+            ui.add_space(12.0);
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let mut job = egui::text::LayoutJob::default();
+                let mut add = |s: &str, col: Color32| job.append(s, if job.is_empty() { 0.0 } else { 12.0 }, egui::TextFormat { font_id: FontId::proportional(16.0), color: col, ..Default::default() });
+                // without the panel on the right, the chosen song is named here
+                if let Some(e) = sel.filter(|_| self.game.kv.panel == 2) {
+                    add(&format!("🎵 {} — {}", e.artist, e.title), Color32::WHITE);
+                }
+                add(&tf("{} canciones", &[n.to_string()]), Color32::from_gray(215));
+                if self.game.kv.only.on() {
+                    add(&format!("({})", self.game.kv.only.summary()), accent);
+                }
+                let keys = if pad_used {
+                    t("🎮 Mando: A cantar o elegir · X añadir a la lista · Y sorpréndeme · Start cantar la lista · Select o ⏶: menús · B atrás · LB/RB pasar página o cambiar de menú")
+                } else {
+                    t("Flechas: elegir · ⏶ desde la primera fila: menús · Enter: cantar ya o abrir · Espacio: añadir a la lista o quitarla · Escribe para buscar · Esc: cerrar el menú, borrar la búsqueda o salir")
+                };
+                add(keys, Color32::from_gray(160));
+                job.wrap.max_rows = 2;
+                ui.add(egui::Label::new(job).wrap()).on_hover_text(keys);
+            });
+        });
+    }
+
     fn kiosk_draw(&mut self, ctx: &egui::Context) {
         self.game.kv.poll(ctx);
         let has_songs = !self.game_songs().is_empty();
@@ -1007,12 +1179,10 @@ impl App {
                     self.game.kv.goto = None;
                     self.kiosk_select(i);
                 }
-                None if !self.game.filter.is_empty() || self.game.kv.only_duets || self.game.kv.only_video || self.game.kv.only_favs => {
+                None if !self.game.filter.is_empty() || self.game.kv.only.on() => {
                     // hidden by the search or the filters: show everything and look again
                     self.game.filter.clear();
-                    self.game.kv.only_duets = false;
-                    self.game.kv.only_video = false;
-                    self.game.kv.only_favs = false;
+                    self.game.kv.only = Default::default();
                     ctx.request_repaint();
                 }
                 None => self.game.kv.goto = None,
@@ -1021,7 +1191,7 @@ impl App {
         if self.game.kv.sel >= shown.len() {
             self.game.kv.sel = shown.len().saturating_sub(1);
         }
-        let woke = self.kiosk_tick(ctx, shown.len());
+        let woke = self.kiosk_tick(ctx, &shown);
         if !woke {
             self.kiosk_keys(ctx, &shown);
         }
@@ -1051,107 +1221,9 @@ impl App {
         let dark = Color32::from_rgb(13, 11, 22);
         let menu_open = self.game.kv.menu.is_some() || self.game.kv.confirm_exit;
         // --- the menu bar
-        egui::TopBottomPanel::top("kiosk_top").frame(egui::Frame::new().fill(dark).inner_margin(egui::Margin::symmetric(20, 12))).show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("🎮 UltraStarT").size(28.0).strong().color(accent));
-                ui.add_space(10.0);
-                let search = ui.add(egui::TextEdit::singleline(&mut self.game.filter).hint_text(t("🔍 Buscar por artista o título")).desired_width(260.0).font(egui::TextStyle::Heading).margin(egui::Margin::symmetric(10, 8)));
-                self.game.kv.search_id = Some(search.id);
-                if search.changed() {
-                    self.kiosk_select(0);
-                }
-                ui.add_space(6.0);
-                let filtered = self.game.kv.only_duets || self.game.kv.only_video || self.game.kv.only_favs;
-                let menus = [
-                    (KMenu::Songs, t("📂 Canciones").to_string(), t("De qué carpeta salen las canciones")),
-                    (KMenu::List, tf("🎤 Lista ({})", &[self.game.playlist.len().to_string()]), t("Las canciones elegidas para cantar seguidas")),
-                    (KMenu::Players, format!("👥 {}", self.singers.len()), t("Jugadores, sus nombres y micrófonos")),
-                    (KMenu::Rules, format!("🎯 {}", self.game.difficulty.label()), t("Dificultad, sonido y salvapantallas")),
-                    (KMenu::Look, "🎨".to_string(), t("Aspecto de la pantalla de canto")),
-                    (KMenu::Order, format!("↕ {}{}", self.game.kv.sort.label(), if filtered { " *" } else { "" }), t("Ordenar, agrupar y filtrar las canciones")),
-                    (KMenu::Grid, t("🔲 Cuadrícula").to_string(), t("Cuántas portadas por fila, su tamaño y qué se ve en ellas")),
-                    (KMenu::Records, t("🏆 Récords").to_string(), t("Las más cantadas y las mejores puntuaciones")),
-                    (KMenu::Party, t("🎈 Fiesta").to_string(), t("Rondas por equipos")),
-                ];
-                let mut ids = vec![];
-                // a button of the bar: takes the focus when asked, and shows a ring when it has it
-                let mut bar = |ui: &mut egui::Ui, r: egui::Response, kv: &mut KioskView| -> egui::Response {
-                    if kv.focus_bar == Some(ids.len()) {
-                        r.request_focus();
-                        kv.focus_bar = None;
-                    }
-                    let _ = ui;
-                    ids.push(r.id);
-                    r
-                };
-                for (m, label, tip) in menus {
-                    let on = self.game.kv.menu == Some(m);
-                    let b = egui::Button::new(RichText::new(label).size(21.0).color(if on { Color32::WHITE } else { Color32::from_gray(225) }))
-                        .fill(if on { accent.linear_multiply(0.7) } else { Color32::from_rgb(34, 30, 50) })
-                        .corner_radius(10.0)
-                        .min_size(Vec2::new(0.0, 48.0));
-                    let r = ui.add(b).on_hover_text(tip);
-                    if bar(ui, r, &mut self.game.kv).clicked() {
-                        self.game.kv.menu = if on { None } else { Some(m) };
-                        self.game.kv.confirm_clear = false;
-                    }
-                }
-                let b = egui::Button::new(RichText::new(t("🎲 Sorpréndeme")).size(21.0).strong().color(Color32::WHITE)).fill(accent.linear_multiply(0.55)).corner_radius(10.0).min_size(Vec2::new(0.0, 48.0));
-                let r = ui.add_enabled(!shown.is_empty(), b).on_hover_text(t("Elige una canción al azar (Y en el mando)"));
-                if bar(ui, r, &mut self.game.kv).clicked() {
-                    self.kiosk_surprise(shown.len());
-                }
-                let r = ui.add(egui::Button::new(RichText::new(t("✖ Salir del kiosko")).size(19.0)).fill(Color32::from_rgb(34, 30, 50)).corner_radius(10.0).min_size(Vec2::new(0.0, 48.0))).on_hover_text(t("Vuelve a la pantalla normal del Modo Juego"));
-                if bar(ui, r, &mut self.game.kv).clicked() {
-                    self.kiosk_ask_exit(ctx);
-                }
-                debug_assert_eq!(ids.len(), BAR_SURPRISE + 2);
-                self.game.kv.bar_ids = ids;
-            });
-        });
+        egui::TopBottomPanel::top("kiosk_top").frame(egui::Frame::new().fill(dark).inner_margin(egui::Margin::symmetric(20, 12))).show(ctx, |ui| self.kiosk_bar(ui, &shown));
         // --- the keys
-        let pad_used = self.game.pad.used;
-        egui::TopBottomPanel::bottom("kiosk_keys").frame(egui::Frame::new().fill(dark).inner_margin(egui::Margin::symmetric(20, 10))).show(ctx, |ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // the volume, always at hand: big − and + on the right
-                let big = |txt: &str| egui::Button::new(RichText::new(txt).size(24.0).strong().color(Color32::WHITE)).fill(Color32::from_rgb(34, 30, 50)).corner_radius(10.0).min_size(Vec2::new(54.0, 46.0));
-                let mut vol = self.game.volume;
-                if ui.add(big("+")).on_hover_text(t("Más alto")).clicked() {
-                    vol = (vol + 0.1).min(1.0);
-                }
-                ui.label(RichText::new(format!("{:.0} %", vol * 100.0)).size(20.0).strong().color(Color32::WHITE));
-                if ui.add(big("−")).on_hover_text(t("Más bajo")).clicked() {
-                    vol = (vol - 0.1).max(0.0);
-                }
-                ui.label(RichText::new(if vol <= 0.0 { "🔈" } else if vol < 0.5 { "🔉" } else { "🔊" }).size(24.0).color(Color32::from_gray(200))).on_hover_text(t("Volumen de las canciones"));
-                if vol != self.game.volume {
-                    self.game.volume = (vol * 20.0).round() / 20.0;
-                    self.save_config();
-                }
-                ui.add_space(14.0);
-                // and the size of the covers
-                if ui.add(big("+")).on_hover_text(t("Portadas más grandes (Ctrl + rueda del ratón)")).clicked() {
-                    self.kiosk_per_row(-1);
-                }
-                if ui.add(big("−")).on_hover_text(t("Portadas más pequeñas: caben más (Ctrl + rueda del ratón)")).clicked() {
-                    self.kiosk_per_row(1);
-                }
-                ui.label(RichText::new("🔲").size(24.0).color(Color32::from_gray(200))).on_hover_text(t("Tamaño de las portadas"));
-                ui.add_space(12.0);
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
-                    // without the panel on the right, the chosen song is named here
-                    if let Some(e) = sel_e.as_ref().filter(|_| self.game.kv.panel == 2) {
-                        ui.label(RichText::new(format!("🎵 {} — {}", e.artist, e.title)).size(19.0).strong().color(Color32::WHITE));
-                    }
-                    ui.label(RichText::new(tf("{} canciones", &[shown.len().to_string()])).size(17.0).strong().color(Color32::from_gray(200)));
-                    ui.label(RichText::new("·").color(Color32::from_gray(120)));
-                    ui.label(RichText::new(t("Flechas: elegir · ⏶ desde la primera fila: menús · Enter: cantar ya o abrir · Espacio: añadir a la lista o quitarla · Escribe para buscar · Esc: cerrar el menú, borrar la búsqueda o salir")).size(17.0).color(Color32::from_gray(160)));
-                    if pad_used {
-                        ui.label(RichText::new(t("🎮 Mando: A cantar o elegir · X añadir a la lista · Y sorpréndeme · Start cantar la lista · Select o ⏶: menús · B atrás · LB/RB pasar página o cambiar de menú")).size(17.0).color(Color32::from_gray(160)));
-                    }
-                });
-            });
-        });
+        egui::TopBottomPanel::bottom("kiosk_keys").exact_height(66.0).frame(egui::Frame::new().fill(dark).inner_margin(egui::Margin::symmetric(20, 10))).show(ctx, |ui| self.kiosk_foot(ui, shown.len(), sel_e.as_ref()));
         // --- the preview of the chosen song
         let side_w = if self.game.kv.panel == 1 { (ctx.screen_rect().width() * 0.22).clamp(280.0, 400.0) } else { (ctx.screen_rect().width() * 0.34).clamp(320.0, 620.0) };
         if self.game.kv.panel == 2 {
@@ -1172,6 +1244,11 @@ impl App {
                 ui.add_space(40.0);
                 let msg = if !has_songs { t("No hay canciones con audio en esta carpeta. Elige otra arriba o añade .txt sueltos.") } else { t("Ninguna canción coincide con la búsqueda o los filtros.") };
                 ui.label(RichText::new(msg).size(20.0).color(Color32::from_gray(170)));
+                if has_songs && ui.add_enabled(!menu_open, egui::Button::new(t("Quitar filtros"))).clicked() {
+                    self.game.filter.clear();
+                    self.game.kv.only = Default::default();
+                    self.kiosk_reordered();
+                }
                 return;
             }
             let seen = !menu_open || (self.game.kv.menu == Some(KMenu::Grid) && !self.game.kv.confirm_exit);
@@ -1189,10 +1266,10 @@ impl App {
                 KMenu::Grid => t("🔲 Cuadrícula"),
                 KMenu::Records => t("🏆 Récords"),
                 KMenu::Party => t("🎈 Modo fiesta"),
+                KMenu::Random => t("🎲 Canciones al azar"),
             };
             let mut open = true;
-            let max_h = ctx.screen_rect().height() - 300.0;
-            let list = self.game_songs();
+            let max_h = (ctx.screen_rect().height() - 300.0).max(180.0);
             // wide and in the kiosk's own colours, with room between the options
             let menu_w = (ctx.screen_rect().width() * 0.66).clamp(860.0, 1280.0).min(ctx.screen_rect().width() - 40.0);
             // the grid's goes to one side: each change is seen on the covers at once
@@ -1236,9 +1313,7 @@ impl App {
                                 if ui.button(t("📂 Añadir .txt sueltos…")).on_hover_text(t("Canciones que no están en la biblioteca")).clicked() {
                                     self.game_add_files();
                                 }
-                                if ui.button(t("🎲 3 al azar")).on_hover_text(t("Añade tres canciones de la biblioteca al azar")).clicked() {
-                                    self.game_random3(&list);
-                                }
+                                self.random3_button(ui, &shown);
                             });
                         }
                         KMenu::List => {
@@ -1261,6 +1336,20 @@ impl App {
                         KMenu::Grid => self.kiosk_grid_ui(ui),
                         KMenu::Records => self.kiosk_records_ui(ui),
                         KMenu::Party => self.party_ui(ui, &shown),
+                        KMenu::Random => {
+                            self.random_rules_ui(ui, &shown);
+                            if self.game.kv.only.on() || !self.game.filter.is_empty() {
+                                ui.label(RichText::new(tf("La cuadrícula está filtrada: solo se sortea entre las {} canciones que se ven ahora.", &[shown.len().to_string()])).color(crate::theme::warn()));
+                            }
+                            ui.label(RichText::new(t("Valen para «🎲 Sorpréndeme», «🎲 3 al azar» y las rondas al azar de la fiesta.")).small().color(Color32::from_gray(160)));
+                            ui.horizontal_wrapped(|ui| {
+                                let b = egui::Button::new(RichText::new(t("🎲 Sorpréndeme")).size(24.0).strong().color(Color32::WHITE)).fill(accent.linear_multiply(0.7)).min_size(Vec2::new(260.0, 54.0));
+                                if ui.add_enabled(!self.random_pool(&shown).is_empty(), b).clicked() {
+                                    self.kiosk_surprise(&shown);
+                                }
+                                self.random3_button(ui, &shown);
+                            });
+                        }
                     }
                     // the arrows (or the controller) moved to another option: scroll so it is seen
                     let key = egui::Id::new("kiosk_menu_focus");
@@ -1288,7 +1377,7 @@ impl App {
         }
         // --- on top of everything: the spin's card and the screen saver
         if self.game.kv.spin.is_some() {
-            self.kiosk_spin_card(ctx, sel_e.as_ref(), shown.len());
+            self.kiosk_spin_card(ctx, sel_e.as_ref(), &shown);
         }
         if self.game.kv.confirm_exit {
             self.kiosk_exit_card(ctx);
@@ -1673,7 +1762,7 @@ impl App {
     }
 
     /// The card of «Sorpréndeme»: the song it is on, and once stopped, what to do with it.
-    fn kiosk_spin_card(&mut self, ctx: &egui::Context, e: Option<&SongEntry>, n: usize) {
+    fn kiosk_spin_card(&mut self, ctx: &egui::Context, e: Option<&SongEntry>, shown: &[SongEntry]) {
         let Some(e) = e else { return };
         let Some(done) = self.game.kv.spin.as_ref().map(|s| s.done) else { return };
         let accent = self.th.accent;
@@ -1684,6 +1773,9 @@ impl App {
                 ui.vertical_centered(|ui| {
                     let (head, col) = if done.is_some() { (t("¡Esta!"), GOLD) } else { (t("🎲 Eligiendo…"), Color32::WHITE) };
                     ui.label(RichText::new(head).size(34.0).strong().color(col));
+                    if self.game.random.on() {
+                        ui.label(RichText::new(self.game.random.summary()).size(17.0).color(Color32::from_gray(190)));
+                    }
                     ui.add_space(6.0);
                     // once chosen, the cover grows a little
                     let grow = done.map(|d| 1.0 + 0.05 * (1.0 - (d.elapsed().as_secs_f32() * 3.0).min(1.0))).unwrap_or(1.0);
@@ -1709,7 +1801,7 @@ impl App {
                                 self.kiosk_sing_now(e);
                             }
                             if ui.add(egui::Button::new(RichText::new(t("🎲 Otra")).size(22.0)).corner_radius(12.0).min_size(Vec2::new(0.0, 52.0))).clicked() {
-                                self.kiosk_surprise(n);
+                                self.kiosk_surprise(shown);
                             }
                             if ui.add(egui::Button::new(RichText::new(t("✖ Cerrar")).size(22.0)).corner_radius(12.0).min_size(Vec2::new(0.0, 52.0))).clicked() {
                                 self.game.kv.spin = None;
@@ -1796,11 +1888,8 @@ impl App {
         changed |= ui.checkbox(&mut self.game.kv.group, t("Agrupar: un título para cada artista, década, género, idioma…")).changed();
         ui.add_space(8.0);
         ui.label(RichText::new(t("Mostrar solo")).strong());
-        ui.horizontal_wrapped(|ui| {
-            changed |= ui.checkbox(&mut self.game.kv.only_duets, t("👥 Duetos")).changed();
-            changed |= ui.checkbox(&mut self.game.kv.only_video, t("🎬 Con vídeo")).changed();
-            changed |= ui.checkbox(&mut self.game.kv.only_favs, t("★ Favoritas")).changed();
-        });
+        let list = self.game_songs();
+        changed |= self.grid_rules_ui(ui, &list);
         if changed {
             self.kiosk_reordered();
         }
@@ -1823,6 +1912,22 @@ impl App {
     fn kiosk_grid_ui(&mut self, ui: &mut egui::Ui) {
         let dim = Color32::from_gray(160);
         let mut look = false;
+        ui.label(RichText::new(t("Tamaño de los textos y los menús")).strong());
+        ui.horizontal_wrapped(|ui| {
+            let now = self.game.kv.scale;
+            if ui.add_enabled(now > 0.6, egui::Button::new("−")).clicked() {
+                self.full_screen_scale(-1);
+            }
+            ui.label(RichText::new(format!("{:.0} %", now * 100.0)).strong());
+            if ui.add_enabled(now < 1.6, egui::Button::new("+")).clicked() {
+                self.full_screen_scale(1);
+            }
+            if ui.add_enabled(now != 1.0, egui::Button::new(t("Automático"))).clicked() {
+                self.full_screen_scale(0);
+            }
+        });
+        ui.label(RichText::new(t("Se adapta solo a la pantalla y a su escala. También con Ctrl + y Ctrl −, aquí y al cantar.")).small().color(dim));
+        ui.add_space(8.0);
         let kv = &mut self.game.kv;
         ui.label(RichText::new(t("Portadas por fila")).strong());
         let mut auto = kv.per_row == 0;
