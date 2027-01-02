@@ -249,6 +249,10 @@ pub fn apply(ctx: &egui::Context, th: &Theme) {
 /// Fonts of the system with Japanese and Korean letters (one covering both if there is one;
 /// on Windows one for each). (file bytes, index inside a .ttc collection)
 pub fn cjk_fonts() -> Vec<(Vec<u8>, u32)> {
+    // (the tests see only the fonts of the program, the same on every computer)
+    if cfg!(test) {
+        return vec![];
+    }
     let groups: Vec<Vec<std::path::PathBuf>> = if cfg!(windows) {
         let fonts = std::path::PathBuf::from(std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())).join("Fonts");
         let f = |names: &[&str]| names.iter().map(|n| fonts.join(n)).collect();
