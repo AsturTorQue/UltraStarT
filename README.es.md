@@ -25,23 +25,56 @@ ejercicios.
 
 ![El editor de notas con la canción de ejemplo](docs/es/editor.png)
 
+## Primeros pasos
+
+1. **Descárgalo** de [Releases](#descargas) y ábrelo: no hay que instalar nada.
+2. **Prepara el programa.** La primera vez te ofrece los programas gratuitos que le ayudan (ffmpeg, las IAs y
+   yt-dlp), cada uno con su botón. Puedes seguir sin ellos e instalarlos cuando quieras.
+3. **Haz el recorrido guiado**, que enseña cada zona, o sáltatelo: se repite desde **Ayuda**.
+4. **Crea una canción:** elige **«✨ Todo automático»** en la pantalla de inicio y abre un audio, un vídeo o un
+   enlace de YouTube. ¿Solo quieres curiosear? Pulsa **«Probar con el ejemplo»**.
+5. **Repasa** lo que ha encontrado (tecla **J**), guarda y **cántala** en el **🎮 Modo Juego**.
+
+El manual (F1) lo explica con calma en *Tu primera canción, paso a paso*.
+
 ## Capturas
+
+*Hechas con el programa recién instalado y sus opciones de fábrica, sin personalizar nada.*
 
 | | |
 |:---:|:---:|
-| ![Pantalla de inicio](docs/es/home.png) | ![Modo Juego: canciones, jugadores y dificultad](docs/es/game.png) |
-| **Inicio:** crear una canción o ir a cantar | **Modo Juego:** canciones, jugadores y dificultad |
-| ![Modo kiosko](docs/es/kiosk.png) | ![Dos jugadores, una fila cada uno, con efectos](docs/es/sing.png) |
-| **Modo kiosko:** rejilla de carátulas, favoritas ★, vista previa y ficha | **Cantando:** una fila por jugador, destellos, chispas y la valoración de cada frase |
-| ![Letra con banda oscura y color dorado](docs/es/sing2.png) | ![Aspecto de la pantalla de canto](docs/es/look.png) |
-| **Notas compartidas**, letra con banda oscura y dorado, y la racha 🔥 | **Aspecto de la pantalla**, a tu gusto |
-| ![Manual con buscador](docs/es/manual.png) | ![Separar instrumentos](docs/es/stems.png) |
-| **Manual de uso** con buscador, cómo funciona UltraStar y formas recomendadas de trabajar | **Separar instrumentos:** voz, batería, bajo, guitarra… en archivos aparte |
+| ![Preparar el programa](docs/es/setup.png) | ![Recorrido guiado](docs/es/tour.png) |
+| **La primera vez:** qué programas gratuitos conviene instalar | **Recorrido guiado:** qué es cada cosa, y pruébalo al momento |
+| ![Pantalla de inicio](docs/es/home.png) | ![Manual con buscador](docs/es/manual.png) |
+| **Inicio:** crear una canción o ir a cantar | **Manual de uso** con buscador, tu primera canción paso a paso y trucos para principiantes |
+| ![Modo Juego: canciones para elegir](docs/es/game.png) | ![Modo kiosko](docs/es/kiosk.png) |
+| **Modo Juego:** canciones, jugadores y dificultad | **Modo kiosko:** rejilla de carátulas, vista previa y ficha de cada canción |
+| ![Cantando: un jugador](docs/es/sing.png) | ![Cantando: dos jugadores, una fila cada uno](docs/es/sing2.png) |
+| **Cantando:** las notas se encienden al acertar y la letra se colorea | **Con dos jugadores:** una fila y una puntuación para cada uno |
+| ![Aspecto de la pantalla de canto](docs/es/look.png) | ![Separar instrumentos](docs/es/stems.png) |
+| **Aspecto de la pantalla:** todo lo que puedes cambiar después | **Separar instrumentos:** voz, batería, bajo, guitarra… en archivos aparte |
 | ![Entrenar la voz: la prueba](docs/es/voice.png) | ![Entrenar la voz: un ejercicio](docs/es/train.png) |
 | **Entrenar la voz:** hasta dónde llegas, aire, firmeza y afinación | **Ejercicios** con puntuación, nota a nota |
 
-*Las canciones de las capturas son inventadas y sus portadas están generadas para el ejemplo; la del
-editor es «Asturias, patria querida», tradicional, con una voz sintética.*
+*Las canciones de las capturas son inventadas y sus portadas están generadas para el ejemplo; la del editor y
+la que se canta es «Asturias, patria querida», tradicional, con una voz sintética. En «Separar instrumentos» la
+IA ya está instalada, y los resultados de «Entrenar la voz» son de muestra.*
+
+### Cómo viene de fábrica
+
+| | Al abrirlo por primera vez | Dónde se cambia |
+|---|---|---|
+| Idioma | El de tu sistema en Linux; español en Windows y macOS | Preferencias (`Ctrl+,`) |
+| Tamaño de la interfaz | Automático, según tu pantalla | Preferencias |
+| Tema | Neón | Preferencias |
+| Modo | Avanzado (todas las herramientas) | *Sencillo / Avanzado*, en la barra de arriba |
+| Al abrir un audio | «✋ Nada, lo hago yo» | Pantalla de inicio |
+| IAs | Ninguna instalada; se usan los métodos integrados | Ayuda → *Preparar el programa* |
+| Descargas de YouTube | Vídeo H.264 hasta 1080p en MP4 y audio MP3 | *Formatos*, en la pantalla de inicio |
+| Juego | Un jugador, dificultad Normal, desde el principio de la canción | Modo Juego |
+| Pantalla de canto | Una fila por jugador, letra al 125 % (170 % en el kiosko) | Modo Juego → *Aspecto de la pantalla* |
+
+Para volver a dejarlo así: **Archivo → 👤 Exportar o importar el perfil…** → restaurar las opciones predeterminadas.
 
 ## Qué hace
 
@@ -83,6 +116,8 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   con la voz o en A/B, se recalcula su tono y, si se canta antes o después, **«↔ Mover la frase»** la
   lleva a su sitio.
 - **Deshacer y rehacer** de verdad para cualquier cambio (notas, letra, BPM, GAP, datos de la canción).
+- **Paneles laterales plegables** (F7 el izquierdo, F8 el derecho, o la flecha de su borde) para
+  dejarle más sitio al mapa; la próxima vez se abren como los dejaste.
 - El mapa puede **seguir la reproducción** por páginas o de forma continua, o quedarse quieto.
 - **Comparar nota y audio:** gráfico del tono de la voz sobre las notas, comprobación de tonos que
   marca las notas dudosas para revisarlas una a una (y recuerda las ya revisadas), y tolerancia
@@ -287,12 +322,16 @@ editor es «Asturias, patria querida», tradicional, con una voz sintética.*
   barra de volumen. Si la entrada llega en mono (los dos lados iguales) lo avisa y explica cómo
   cambiarlo; en Windows, con un botón que abre su ajuste de grabación. También avisa si uno de los
   lados no recibe nada.
-- Seis temas de color: oscuro, claro, neón, océano, atardecer y alto contraste.
-- Manual de uso integrado (F1) con un capítulo que explica **cómo funcionan UltraStar y los archivos
+- Seis temas de color: neón (el de inicio), oscuro, claro, océano, atardecer y alto contraste.
+- Manual de uso integrado (F1), con buscador: **tu primera canción paso a paso**, **trucos y consejos
+  para principiantes**, un capítulo que explica **cómo funcionan UltraStar y los archivos
   `.txt`**, otro de **formas recomendadas de trabajar** (crear una
   canción, arreglar un `.txt`, cambiar el audio por otra versión…), ayuda con todos los atajos y un
-  recorrido guiado corto la primera vez, y un glosario **para los curiosos** que explica qué son
-  ffmpeg, yt-dlp, la CPU y la GPU, los modelos de IA locales, etc.
+  glosario **para los curiosos** que explica qué son ffmpeg, yt-dlp, la CPU y la GPU, los modelos de
+  IA locales, etc.
+- **Recorrido guiado** la primera vez (y siempre en **Ayuda**): señala cada zona del programa, explica
+  para qué sirve y deja probar algunas allí mismo con una canción de ejemplo.
+- **Cada modelo de IA explicado** donde se elige: qué hace bien, qué límites tiene y cuándo conviene.
 - Avisa cuando hay una versión nueva.
 - Canción de ejemplo (la tradicional «Asturias, patria querida», de dominio público) para probarlo
   todo sin tener ningún archivo propio.

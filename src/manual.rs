@@ -1,5 +1,7 @@
 //! User manual, one text per interface language (same order as `i18n::LANGS`).
-//! Format: "# " chapter, "## " section, "- " bullet, "> " line of a file, other lines are paragraphs.
+//! Format: "# " chapter, "## " section, "- " bullet, "> " line of a file,
+//! "💡 " tip, "⚠ " warning, "✔ " what should be seen; other lines are paragraphs. Every language has the same
+//! lines in the same order.
 
 const TEXTS: [&str; 6] = [
     include_str!("manual/es.txt"),
@@ -29,12 +31,23 @@ mod tests {
         }
     }
 
+    /// The same chapters, sections, steps and tips, in the same order, in every language.
     #[test]
-    fn every_language_has_the_main_chapters() {
-        let es = super::text(0).lines().filter(|l| l.starts_with("# ")).count();
+    fn every_language_says_the_same() {
+        let shape = |t: &str| -> Vec<String> {
+            let kind = |l: &str| ["# ", "## ", "> ", "💡 ", "⚠ ", "✔ "].iter().find(|m| l.starts_with(**m)).map(|m| m.to_string()).unwrap_or_else(|| {
+                let step = l.strip_prefix("- ").and_then(|b| b.split_once(". ")).map(|x| x.0).filter(|n| n.chars().all(|c| c.is_ascii_digit()));
+                step.map(|n| format!("- {n}")).unwrap_or_else(|| if l.starts_with("- ") { "- ".into() } else { "text".into() })
+            });
+            t.lines().filter(|l| !l.trim().is_empty()).map(kind).collect()
+        };
+        let es = shape(super::text(0));
+        assert!(es.iter().filter(|k| *k == "# ").count() >= 19);
         for (i, t) in super::TEXTS.iter().enumerate() {
-            let n = t.lines().filter(|l| l.starts_with("# ")).count();
-            assert!(n >= 10 && n + 1 >= es, "language {i} has {n} chapters");
+            let other = shape(t);
+            let at = es.iter().zip(&other).position(|(a, b)| a != b);
+            assert!(es == other, "language {i}: line {at:?} ({} and {})", es.len(), other.len());
+            assert!(!t.contains("[[") && !t.contains("@@"), "language {i}");
         }
     }
 }

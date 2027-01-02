@@ -2,6 +2,7 @@
 //! needs, the graphics card, and ffmpeg and yt-dlp. The sections go in a column on the left, like
 //! in the preferences.
 
+use super::aiabout;
 use super::installs::Install;
 use super::*;
 use crate::aimodels::{self, Fit, Memory};
@@ -159,18 +160,23 @@ impl App {
         ui.label(RichText::new(tab.title()).size(20.0).strong().color(self.th.accent));
         ui.label(RichText::new(tab.hint()).color(dim));
         ui.add_space(8.0);
+        kit::notice(ui, self.th.accent, |ui| {
+            ui.label(RichText::new(t("¿Qué elijo?")).strong());
+            ui.label(aiabout::which(tab));
+        });
+        ui.add_space(10.0);
         match tab {
             ToolsTab::Voice => {
-                self.tool_card(ui, "demucs", self.has_demucs, t("Separa la voz de la música. Equilibrado y probado. Unos 3 GB con PyTorch."));
-                self.tool_card(ui, "karaoke", self.has_karaoke, t("La voz más limpia, y también separa la voz principal de los coros. Usa el PyTorch de Demucs."));
+                self.tool_card(ui, "demucs", self.has_demucs);
+                self.tool_card(ui, "karaoke", self.has_karaoke);
             }
             ToolsTab::Pitch => {
-                self.tool_card(ui, "rmvpe", self.has_rmvpe, t("Detecta el tono de la voz con una IA entrenada con canto; aguanta bien la música de fondo. Unos 450 MB, no necesita PyTorch."));
-                self.tool_card(ui, "crepe", self.has_crepe, t("Detecta el tono de la voz con IA (más preciso). Poco más de espacio: usa el PyTorch de Demucs."));
+                self.tool_card(ui, "rmvpe", self.has_rmvpe);
+                self.tool_card(ui, "crepe", self.has_crepe);
             }
             ToolsTab::Lyrics => {
-                self.tool_card(ui, "whisper", self.has_whisper, t("Reconoce la letra cantada. Usa el PyTorch de Demucs."));
-                self.tool_card(ui, "whisperx", self.has_whisperx, t("Reconoce la letra con el momento exacto de cada palabra. Unos 2–3 GB, en su propia carpeta."));
+                self.tool_card(ui, "whisper", self.has_whisper);
+                self.tool_card(ui, "whisperx", self.has_whisperx);
             }
             ToolsTab::Card => return self.card_page(ui),
             ToolsTab::Deps => return self.deps_page(ui),
@@ -179,7 +185,7 @@ impl App {
     }
 
     /// One AI: its program above, its models under it.
-    fn tool_card(&mut self, ui: &mut egui::Ui, tool: &'static str, there: bool, help: &str) {
+    fn tool_card(&mut self, ui: &mut egui::Ui, tool: &'static str, there: bool) {
         kit::frame(&self.th).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -187,8 +193,8 @@ impl App {
                 kit::installed_pill(ui, there);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.install_button(ui, tool, there));
             });
-            ui.label(RichText::new(help).color(self.th.dim));
-            ui.add_space(4.0);
+            about_tool(ui, tool, self.th.dim);
+            ui.add_space(6.0);
             self.models_table(ui, tool, there);
         });
         ui.add_space(10.0);
@@ -270,6 +276,9 @@ impl App {
                     }
                 });
             });
+            // when to use it and what to expect, across the whole table
+            ui.add(egui::Label::new(RichText::new(aiabout::model(tool, m)).color(dim)).wrap());
+            ui.add_space(8.0);
         }
         if let Some(w) = add {
             self.queue_install(w);
@@ -333,9 +342,9 @@ impl App {
             let before = tools::ai_device();
             let mut d = before;
             let options = [
-                (tools::AiDevice::Auto, t("Automático"), t("La GPU si hay una compatible y tiene memoria libre; si no, el procesador")),
-                (tools::AiDevice::Gpu, t("GPU"), t("Siempre la GPU (si se queda sin memoria, se repite con el procesador)")),
-                (tools::AiDevice::Cpu, t("Procesador (CPU)"), t("Siempre el procesador: más lento, pero deja la GPU libre")),
+                (tools::AiDevice::Auto, t("Automático"), t("La GPU si hay una compatible y tiene memoria libre; si no, el procesador. Lo mejor para casi todos.")),
+                (tools::AiDevice::Gpu, t("GPU"), t("Siempre la GPU: lo más rápido, pero los modelos grandes piden mucha memoria. Si se queda sin ella, se repite con el procesador.")),
+                (tools::AiDevice::Cpu, t("Procesador (CPU)"), t("Siempre el procesador: funciona en cualquier ordenador y deja la GPU libre, pero los modelos grandes pueden tardar mucho.")),
             ];
             for (v, name, what) in options {
                 ui.add_enabled_ui(v != tools::AiDevice::Gpu || g.usable(), |ui| {
@@ -352,11 +361,23 @@ impl App {
             }
         });
         ui.add_space(10.0);
-        ui.label(
-            RichText::new(t("Al instalar, se pone el PyTorch de tu GPU: NVIDIA en Linux y Windows, y AMD recientes (Radeon RX 6000 o más nuevas) en Linux. Intel, Mac y AMD en Windows usan el procesador. WhisperX solo usa GPU NVIDIA; RMVPE y el separador rápido de coros van siempre con el procesador. Vulkan y VA-API no sirven para estas IAs."))
-                .size(12.0)
-                .color(dim),
-        );
+        kit::frame(&self.th).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(t("Qué puede usar cada GPU")).size(16.0).strong());
+            let rows = [
+                ("NVIDIA", t("Todas las IAs que usan GPU, en Windows y en Linux. Es la que da menos problemas.")),
+                ("AMD", t("Solo en Linux y con modelos recientes (Radeon RX 6000 o más nuevos). WhisperX va con el procesador. En Windows, todo va con el procesador.")),
+                (t("Intel y Mac"), t("Todo va con el procesador.")),
+                (t("Siempre con el procesador"), t("RMVPE y el modelo rápido de coros, tengas la GPU que tengas. Son ligeros y no lo notarás.")),
+            ];
+            for (name, what) in rows {
+                ui.add_space(4.0);
+                ui.label(RichText::new(name).strong());
+                ui.add(egui::Label::new(RichText::new(what).color(dim)).wrap());
+            }
+            ui.add_space(6.0);
+            ui.label(RichText::new(t("Al instalar una IA se pone la versión de PyTorch que va con tu GPU. Vulkan y VA-API no sirven para estas IAs.")).size(12.0).color(dim));
+        });
     }
 
     // ---- ffmpeg and yt-dlp (always in that order)
@@ -394,7 +415,7 @@ impl App {
         let dim = self.th.dim;
         let deps = self.deps.lock().ok().and_then(|d| d.clone());
         let latest = self.deps_latest.lock().ok().and_then(|d| d.clone());
-        for (i, (name, ok, what)) in [("ffmpeg", self.has_ffmpeg, t("Abre y convierte el audio y el vídeo.")), ("yt-dlp", self.has_ytdlp, t("Descarga de YouTube y otras webs."))].into_iter().enumerate() {
+        for (i, (name, ok)) in [("ffmpeg", self.has_ffmpeg), ("yt-dlp", self.has_ytdlp)].into_iter().enumerate() {
             let info = deps.as_ref().and_then(|d| d[i].clone());
             kit::frame(&self.th).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -409,7 +430,8 @@ impl App {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.install_button(ui, name, ok));
                 });
-                ui.label(RichText::new(what).color(dim));
+                about_tool(ui, name, dim);
+                ui.add_space(4.0);
                 // the newest one published, and whether the installed one is behind
                 ui.horizontal_wrapped(|ui| match latest.as_ref().map(|l| l[i].clone()) {
                     None => {
@@ -459,6 +481,20 @@ impl App {
         }
         ui.label(RichText::new(t("Todo se instala dentro de la carpeta de la aplicación, sin tocar el resto del sistema.")).size(12.0).color(dim));
         ui.label(RichText::new(tf("Carpeta: {}", &[tools::venv_dir().display().to_string()])).size(12.0).color(dim));
+    }
+}
+
+/// What a program does, what it is good for and its limits.
+fn about_tool(ui: &mut egui::Ui, tool: &str, dim: Color32) {
+    let a = aiabout::tool(tool);
+    ui.label(a.what);
+    for (col, title, text) in [(crate::theme::good(), t("✔ Bueno para:"), a.good), (crate::theme::warn(), t("⚠ Limitaciones:"), a.limits)] {
+        let mut job = egui::text::LayoutJob::default();
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        job.append(title, 0.0, egui::TextFormat::simple(font.clone(), col));
+        job.append(" ", 0.0, egui::TextFormat::simple(font.clone(), dim));
+        job.append(text, 0.0, egui::TextFormat::simple(font, dim));
+        ui.add(egui::Label::new(job).wrap());
     }
 }
 

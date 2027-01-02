@@ -75,6 +75,133 @@ pub(super) fn go(ui: &mut egui::Ui, th: &Theme, ready: bool, text: &str) -> bool
     ui.add_enabled(ready, b).clicked()
 }
 
+/// The main button of a box: as wide as it.
+pub(super) fn main_button(ui: &mut egui::Ui, th: &Theme, ready: bool, text: &str) -> egui::Response {
+    let b = egui::Button::new(RichText::new(text).size(at_least(ui, 14.5)).strong()).fill(th.accent.linear_multiply(0.5));
+    let size = Vec2::new(ui.available_width(), 34.0);
+    ui.add_enabled_ui(ready, |ui| ui.add_sized(size, b)).inner
+}
+
+/// Another button of a box, as wide as it too.
+pub(super) fn wide(ui: &mut egui::Ui, ready: bool, text: &str) -> egui::Response {
+    let size = Vec2::new(ui.available_width(), ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y);
+    ui.add_enabled_ui(ready, |ui| ui.add_sized(size, egui::Button::new(text))).inner
+}
+
+/// How wide the buttons of a box are: half of it, or all of it if one of their texts is longer.
+pub(super) fn tile_width<S: AsRef<str>>(ui: &egui::Ui, texts: impl IntoIterator<Item = S>) -> f32 {
+    let all = ui.available_width();
+    let half = ((all - ui.spacing().item_spacing.x) / 2.0).floor() - 1.0;
+    if fit(ui, texts).x <= half {
+        half
+    } else {
+        all
+    }
+}
+
+/// A button of that width.
+pub(super) fn tile(w: f32, text: &str) -> egui::Button<'_> {
+    egui::Button::new(text).min_size(Vec2::new(w, 0.0))
+}
+
+/// One of the buttons of `tiles`.
+pub(super) struct Tile<'a, A> {
+    act: A,
+    text: &'a str,
+    tip: &'a str,
+    ready: bool,
+    on: bool,
+}
+
+impl<'a, A> Tile<'a, A> {
+    pub(super) fn new(act: A, text: &'a str, tip: &'a str) -> Self {
+        Tile { act, text, tip, ready: true, on: false }
+    }
+
+    pub(super) fn ready(self, ready: bool) -> Self {
+        Tile { ready, ..self }
+    }
+
+    /// What is going on now.
+    pub(super) fn on(self, on: bool) -> Self {
+        Tile { on, ..self }
+    }
+}
+
+/// Buttons two by two, all of them as wide (those with a long text take the whole row). Returns
+/// what the one clicked does.
+pub(super) fn tiles<A: Copy>(ui: &mut egui::Ui, th: &Theme, list: &[Tile<A>]) -> Option<A> {
+    let all = ui.available_width();
+    let half = ((all - ui.spacing().item_spacing.x) / 2.0).floor();
+    let h = ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y;
+    let short = |ui: &egui::Ui, x: Option<&Tile<A>>| x.is_some_and(|x| fit(ui, [x.text]).x <= half);
+    let mut clicked = None;
+    let mut draw = |ui: &mut egui::Ui, x: &Tile<A>, w: f32| {
+        let b = egui::Button::new(x.text);
+        let b = if x.on { b.fill(th.accent.linear_multiply(0.5)) } else { b };
+        let r = ui.add_enabled_ui(x.ready, |ui| ui.add_sized([w, h], b)).inner;
+        if r.clicked() {
+            clicked = Some(x.act);
+        }
+        if !x.tip.is_empty() {
+            r.on_hover_text(x.tip).on_disabled_hover_text(x.tip);
+        }
+    };
+    let mut k = 0;
+    while k < list.len() {
+        if short(ui, list.get(k)) && short(ui, list.get(k + 1)) {
+            ui.horizontal(|ui| {
+                draw(ui, &list[k], half);
+                draw(ui, &list[k + 1], half);
+            });
+            k += 2;
+        } else {
+            draw(ui, &list[k], all);
+            k += 1;
+        }
+    }
+    clicked
+}
+
+/// One of a few options, side by side and as wide as the box (or one under another, if their
+/// texts don't fit). True when it changes.
+pub(super) fn segmented<V: PartialEq + Copy>(ui: &mut egui::Ui, current: &mut V, options: &[(V, &str)]) -> bool {
+    let before = *current;
+    egui::Frame::new().fill(ui.visuals().extreme_bg_color).corner_radius(6.0).inner_margin(egui::Margin::same(3)).show(ui, |ui| {
+        ui.spacing_mut().item_spacing = Vec2::new(3.0, 3.0);
+        let all = ui.available_width();
+        let each = ((all - 3.0 * (options.len() as f32 - 1.0)) / options.len() as f32).floor();
+        let h = ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y;
+        let mut draw = |ui: &mut egui::Ui, w: f32| {
+            for (v, text) in options {
+                if ui.add_sized([w, h], egui::SelectableLabel::new(*current == *v, *text)).clicked() {
+                    *current = *v;
+                }
+            }
+        };
+        if fit(ui, options.iter().map(|o| o.1)).x <= each {
+            ui.horizontal(|ui| draw(ui, each));
+        } else {
+            ui.vertical(|ui| draw(ui, all));
+        }
+    });
+    *current != before
+}
+
+/// Sizes of the panel beside the map: small texts that can be read and buttons that can be hit.
+pub(super) fn panel_style(ui: &mut egui::Ui) {
+    let style = ui.style_mut();
+    if let Some(f) = style.text_styles.get_mut(&egui::TextStyle::Small) {
+        f.size = f.size.max(11.5);
+    }
+    style.spacing.item_spacing = Vec2::new(8.0, 7.0);
+    style.spacing.button_padding = Vec2::new(9.0, 5.0);
+    style.spacing.slider_width = 150.0;
+    // names and values of a row at the same height
+    let text = ui.text_style_height(&egui::TextStyle::Button);
+    ui.spacing_mut().interact_size.y = text + 10.0;
+}
+
 /// A short state with its own soft background.
 pub(super) fn pill(ui: &mut egui::Ui, text: &str, col: Color32) {
     egui::Frame::new().fill(col.gamma_multiply(0.16)).corner_radius(9).inner_margin(egui::Margin::symmetric(9, 2)).show(ui, |ui| {

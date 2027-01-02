@@ -66,7 +66,12 @@ mod lyricfix;
 mod insttracks;
 mod installs;
 mod toolswin;
+mod aiabout;
+mod notepanel;
 mod kit;
+mod manualwin;
+mod foldpanels;
+mod guide;
 mod blockclone;
 mod lyricsdraft;
 #[cfg(test)]
@@ -403,13 +408,20 @@ pub struct App {
     preview: bool,
     preview_tex: Option<(PathBuf, egui::TextureHandle)>,
     tour: Option<usize>,
+    guide: guide::Guide,
     anchors: std::collections::HashMap<&'static str, egui::Rect>,
     manual_chapter: usize,
+    /// the section of that chapter to go to, when it has just been clicked
+    manual_jump: Option<usize>,
+    manual_size: f32,
     timbre: Timbre,
     tone_octave: i32,
     stereo_split: bool,
     pre_roll: f32,
     show_mixer: bool,
+    /// the panels at the sides of the editor, hidden to leave room for the map
+    left_folded: bool,
+    right_folded: bool,
     lyric_shift_phrase: bool,
     /// the phrase's lyrics being written in the note panel: (which phrase, text)
     phrase_text: Option<((u8, i32, usize), String)>,
@@ -588,7 +600,7 @@ impl App {
         crate::i18n::set_lang(config.get("idioma").and_then(crate::i18n::lang_from_code).unwrap_or_else(crate::i18n::system_lang));
         crate::song::set_notation(config.get("notacion").and_then(|k| crate::song::NOTATION_KEYS.iter().position(|x| *x == k)).unwrap_or(crate::song::NOTATION_AUTO));
         tools::set_ai_device(tools::AiDevice::from_key(config.get("ia_dispositivo").unwrap_or("")));
-        let theme_id = ThemeId::from_key(config.get("tema").unwrap_or("dark"));
+        let theme_id = ThemeId::from_key(config.get("tema").unwrap_or(""));
         let th = crate::theme::theme(theme_id);
         crate::theme::apply(&cc.egui_ctx, &th);
         // the normal font has no arrows (← → ↑ ↓ showed as boxes): take them from the
@@ -766,13 +778,18 @@ impl App {
             preview: false,
             preview_tex: None,
             tour: if config.get("recorrido_visto") == Some("1") || screenshot.is_some() { None } else { Some(0) },
+            guide: Default::default(),
             anchors: Default::default(),
             manual_chapter: 0,
+            manual_jump: None,
+            manual_size: manualwin::saved_size(&config),
             timbre: Timbre::from_key(config.get("sonido_tonos").unwrap_or("organo")),
             tone_octave: config.get("octava_tonos").and_then(|v| v.parse().ok()).unwrap_or(0),
             stereo_split: config.get("estereo_separado") == Some("1"),
             pre_roll: config.get_f32("antes_de_nota", 0.5),
             show_mixer: config.get("mezcla_abierta") == Some("1"),
+            left_folded: config.get("panel_izquierdo") == Some("0"),
+            right_folded: config.get("panel_derecho") == Some("0"),
             lyric_shift_phrase: false,
             phrase_text: None,
             mark_silent: true,
@@ -2369,6 +2386,9 @@ impl App {
             }
             return;
         }
+        if !self.show_setup && self.tour_keys(ctx) {
+            return;
+        }
         for e in &events {
             if let egui::Event::Key { key: Key::T, pressed, repeat: false, .. } = e {
                 if self.tap_mode && self.player.playing && !typing {
@@ -2378,6 +2398,14 @@ impl App {
                     } else if let Some(t0) = self.tap_start.take() {
                         self.tap_note(t0, pos.max(t0 + 0.05));
                     }
+                }
+            }
+        }
+        // (these don't write anything, so they work while typing the lyrics too)
+        if self.screen == Screen::Editor && !ctx.input(|i| i.pointer.any_down()) {
+            for (k, side) in [(Key::F7, foldpanels::Side::Left), (Key::F8, foldpanels::Side::Right)] {
+                if ctx.input(|i| i.key_pressed(k)) {
+                    self.fold_panel(side, !self.panel_folded(side));
                 }
             }
         }

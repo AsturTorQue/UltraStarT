@@ -8,10 +8,115 @@ Même si son but est de créer et d'éditer, UltraStarT est aussi un jeu de kara
 L'IA aide énormément, mais elle est loin d'être infaillible : testez chaque chanson en la chantant et corrigez-la avant de la publier sur un site de partage de chansons.
 
 # Commencer en 3 étapes
-- 1. Sur l'écran d'Accueil, créez un projet : «Nouveau depuis un fichier» ou «Nouveau depuis YouTube».
-- 2. Laissez cochée «À la création d'un projet, le préparer automatiquement». L'application isole la voix, retire les chœurs et trouve les notes et les paroles toute seule. Sinon, cliquez sur «✨ Commencer» à l'étape 1.
-- 3. Vérifiez les notes encadrées en orange avec le bouton «Suivante »» du panneau de droite, puis cliquez sur «💾 Enregistrer .txt».
-Copiez ensuite le dossier du projet dans le dossier des chansons d'UltraStar et chantez !
+- 1. Sur l'écran d'accueil, sélectionnez « ✨ Tout automatique » et choisissez « Nouveau depuis un fichier » ou « Nouveau depuis YouTube ».
+- 2. Attendez : l'app isole la voix, retire les chœurs, trouve les notes et place les paroles toute seule. L'avancement s'affiche en bas.
+- 3. Appuyez sur la touche J pour aller d'un endroit douteux à l'autre, corrigez-les et cliquez sur « 💾 Enregistrer .txt ».
+Cliquez ensuite sur « 🎮 Mode Jeu » et chantez-la, ou copiez le dossier du projet dans les chansons de votre UltraStar.
+💡 C'est votre première fois ? Le chapitre suivant explique la même chose calmement et dit ce que vous devriez voir à chaque moment.
+
+# Votre première chanson, pas à pas
+Un guide tranquille pour terminer votre première chanson sans connaître la musique. Chaque partie dit quoi faire, ce que vous devriez voir et quoi faire si ce n'est pas le cas.
+💡 Pour commencer, choisissez une chanson lente, courte, avec un seul chanteur et que vous connaissez par cœur. Vous apprendrez autant avec beaucoup moins de travail.
+## 1. Préparez le programme (une seule fois)
+- 1. Ouvrez Aide → « ⬇ Préparer le programme ».
+- 2. Installez ffmpeg, l'IA sur votre ordinateur (Demucs et Whisper) et RMVPE. Si vous voulez télécharger depuis YouTube, yt-dlp aussi.
+- 3. Ils occupent plusieurs Go et prennent un moment, mais s'installent en arrière-plan : vous pouvez continuer à utiliser le programme.
+✔ Vous devriez voir « ✔ installé » à côté de chacun.
+- Sans GPU compatible, tout fonctionne pareil, seulement plus lentement.
+## 2. Créez le projet
+- 1. Sur l'écran d'accueil, à côté de « À l'ouverture d'un audio : », sélectionnez « ✨ Tout automatique ».
+- 2. Choisissez « Nouveau depuis un fichier » ou « Nouveau depuis YouTube ».
+- 3. Attendez la fin. Cela peut prendre plusieurs minutes, selon votre ordinateur et les modèles choisis.
+✔ Vous devriez voir une carte pleine de barres avec des syllabes et une fine ligne orange, la vraie voix, qui les traverse.
+⚠ S'il y a très peu de notes, ou des notes partout, c'est presque toujours parce que la voix a été mal isolée. Voyez « Comment savoir si la voix est bonne » dans le chapitre de l'étape 1.
+## 3. Écoutez avant de toucher à quoi que ce soit
+- 1. Appuyez sur Espace et écoutez une fois toute la chanson en regardant la carte. Ne corrigez encore rien.
+- 2. Regardez une seule chose : chaque barre passe-t-elle sur la ligne de lecture juste quand sa syllabe est chantée ?
+- Tout est en avance ou en retard de la même durée : Édition → « 🎤 Notes et voix » → « 🎯 Ajuster le GAP sur la voix ».
+- Cela commence bien et se décale peu à peu : le tempo n'est pas exact. Voyez « Le tempo et le GAP, calmement » dans le chapitre de l'étape 2.
+💡 Corrigez toujours les temps avant les hauteurs. Si vous déplacez les notes une par une puis changez le GAP, vous aurez travaillé deux fois.
+## 4. Corrigez les paroles
+- 1. Allez à l'étape 3 et lisez les paroles. L'IA confond des mots : le plus fiable est de coller les vraies paroles, une phrase par ligne.
+- 2. Cliquez sur « ✂ Séparer les syllabes ». « Chanson » devient « chan-son » : deux syllabes, deux notes.
+- 3. Regardez le compteur de syllabes et de notes sous la zone de texte et cliquez sur « Placer les paroles sur les notes ».
+- 4. Si une syllabe s'étire sur plusieurs notes, ajoutez un « ~ » par note en plus. Si deux mots se chantent sur une seule note, reliez-les avec « _ ».
+✔ À la lecture, chaque syllabe devrait s'allumer juste quand elle est chantée.
+- Si les paroles vont bien puis se décalent soudain, sélectionnez la note où l'erreur commence et appuyez sur Alt+← ou Alt+→ jusqu'à ce que tout colle.
+## 5. Passez les notes en revue
+- 1. Appuyez sur J : le programme vous mène au premier endroit suspect et vous dit ce qui ne va pas.
+- 2. Écoutez-le avec E. Avec B, vous entendez d'abord la chanson, puis la note, puis les deux.
+- 3. Appuyez sur H pour appliquer la correction proposée, ou sur U si c'est déjà bon. J passe au suivant.
+- 4. Regardez le trait de couleur sous chaque note : vert, elle correspond à la voix ; jaune, à un demi-ton ; rouge, elle ne correspond pas ; gris, on n'y entend pas de voix.
+- 5. À la fin, ouvrez « 🎯 Vérification finale » et écoutez phrase par phrase.
+💡 Ne cherchez pas la perfection : une note courte en jaune se remarque à peine en chantant. Consacrez votre temps aux notes longues et au refrain.
+## 6. Remplissez les infos
+- 1. À l'étape 4, écrivez le titre, l'artiste, la langue, l'année et le genre, et choisissez la pochette.
+- 2. Placez la lecture au début du refrain et cliquez sur « 📍 Ici » dans l'aperçu : c'est ce qu'on entendra dans le menu du jeu.
+- 3. Si vous voulez des notes dorées, Édition → « 📝 Phrases et notes dorées » → « ⭐ Marquer les notes dorées automatiquement ».
+## 7. Enregistrez-la et chantez-la
+- 1. Enregistrez avec Ctrl+S. S'il manque quelque chose, une liste s'ouvre ; un clic sur un problème vous y emmène.
+- 2. Ouvrez « 🎮 Mode Jeu » et chantez-la en entier. Notez où vous vous perdez ou ratez sans raison.
+- 3. Revenez à l'éditeur et corrigez seulement cela.
+- 4. Quand elle vous plaît, cliquez sur « 🎤 Envoyer vers UltraStar » à l'étape 5 pour la copier dans votre jeu.
+✔ La chanson est prête quand l'étape 5 indique « ✔ Aucun problème », que presque tout est vert et que vous la chantez du début à la fin sans vous perdre.
+
+# Astuces et conseils pour débutants
+Ce qu'on apprend après avoir fait quelques chansons, pour que vous n'ayez pas à le découvrir tout seul.
+## Choisissez bien la chanson
+- Une voix claire et bien devant : si vous comprenez bien les paroles, l'IA aussi.
+- Un seul chanteur : les chœurs et les secondes voix causent le plus d'erreurs.
+- Version studio : en concert il y a du public, de l'écho et des changements de vitesse.
+- Rythme régulier : les chansons jouées sans métronome s'éloignent de la carte et doivent être ajustées par morceaux.
+- Bon audio : un fichier de qualité donne de meilleures notes qu'un fichier très compressé ou enregistré devant une enceinte.
+- Attention aux clips : ils ont parfois une introduction parlée ou une pause que la chanson d'origine n'a pas.
+⚠ Gardez pour plus tard le rap très rapide, les voix très saturées et les chansons avec des chœurs du début à la fin.
+## Travaillez moins
+- Ajustez un seul refrain et copiez-le sur les autres : marquez-le et utilisez Édition → « 🔁 Cloner un bloc (refrain…)… ».
+- Avec O, la phrase se répète sans arrêt ; baissez la vitesse à 0,5× pour entendre où commence chaque syllabe.
+- Ctrl+← et Ctrl+→ déplacent une note et toutes celles qui suivent : parfait quand quelque chose se décale à partir d'un point.
+- Tracez un cadre dans un espace vide de la carte pour prendre beaucoup de notes ; M les réunit et A les ajuste à la voix.
+- Beaucoup de notes en trop s'enlèvent d'un coup avec X : passez la souris dessus en gardant le bouton appuyé.
+- Ctrl+Z annule tout ce que vous faites. Essayez sans crainte.
+## Trouvez la bonne hauteur sans connaître la musique
+- Fiez-vous à la couleur : si le trait sous la note est vert, la hauteur est bonne, même si elle vous semble bizarre toute seule.
+- P met la note à la hauteur chantée par la voix. C'est la touche que vous utiliserez le plus.
+- Si la note et la voix sonnent « pareil, mais l'une plus aiguë », elles sont à une octave d'écart. Le score est presque toujours le même, mais c'est plus joli à la hauteur des notes voisines.
+- Si la voix glisse d'une hauteur à l'autre, mettez celle où elle reste le plus longtemps.
+- Le vibrato (la voix qui tremble) est une seule note, pas plusieurs petites : sélectionnez-les et appuyez sur M.
+- Mettez un casque et cochez la séparation stéréo dans « 🔊 Mixage » : la chanson dans une oreille et les notes dans l'autre.
+## Des paroles faciles à lire
+- Une ligne, c'est ce qu'on chante d'un souffle. Le programme prévient au-delà de 48 lettres, 24 notes ou 12 secondes.
+- Écrivez ce qui est chanté, pas ce que dit le livret : répétitions, « oh, oh » et mots coupés compris.
+- Coupez les phrases là où le chanteur respire : Édition → « 📝 Phrases et notes dorées » les place tout seul aux pauses de la voix.
+- Si les syllabes sont mal coupées, regardez la langue dans « Syllabes en ».
+- Avant de finir, lancez « 🔤 Vérifier l'orthographe » : les fautes se voient beaucoup sur une grande télé.
+## Notes dorées, libres et rap
+- Dorées (touche G) : elles valent le double. Mettez-en peu, sur des notes longues et fortes en émotion, comme la fin du refrain. Le programme prévient si elles dépassent 20 % de ce qui est chanté.
+- Libres (touche F) : elles ne comptent pas. Pour les cris, les rires, les passages parlés ou les chœurs qu'on veut faire lire.
+- Rap (touche R) : elles comptent pour le rythme et non pour la hauteur. À utiliser dans les parties récitées.
+## Erreurs typiques au début
+- Corriger note par note quand c'est toute la chanson qui est décalée : vérifiez d'abord le GAP et le tempo.
+- Laisser les notes collées : 1 ou 2 temps libres entre les syllabes laissent le temps de changer de note.
+- Trop allonger les notes : une note finit quand la voix ne tient plus la voyelle, pas quand l'écho s'éteint.
+- Accepter les paroles de l'IA sans les lire.
+- Changer le BPM alors que les notes sont déjà en place et cliquer sur « appliquer » : elles bougent toutes. Pour qu'elles restent en place, utilisez « sans déplacer les notes ».
+- Renommer les fichiers hors du programme : le .txt ne les trouve plus.
+- La croire terminée sans l'avoir chantée.
+## Pour mieux chanter et marquer plus
+- Commencez en Facile : jusqu'à 2 demi-tons d'écart comptent et il suffit de chanter 60 % de chaque note.
+- Tenez la note jusqu'à la fin de la barre : chaque petit morceau donne des points.
+- Pas besoin de chanter aussi aigu que l'artiste : descendez d'une octave et vous marquez pareil, sauf en difficulté Strict.
+- Approchez-vous du micro et augmentez son gain si la barre bouge à peine ; baissez-le si elle est toujours au maximum.
+- Si les enceintes sont très fortes, le micro entend la chanson au lieu de vous : baissez-les, éloignez-vous ou mettez un casque.
+- Votre ligne est toujours un peu en retard ? Augmentez « 🎤 Latence du micro » dans « 🔊 Mixage ».
+- Outils → « 🎓 Entraîner sa voix » vous dit quelles notes vous atteignez et quelles chansons vous vont.
+⚠ Les casques, enceintes et micros Bluetooth arrivent souvent en retard. Si rien ne se cale, essayez avec un câble.
+## Avant de la partager
+- Demandez à quelqu'un d'autre de la chanter : il verra des choses que vous ne voyez plus.
+- Ouvrez « 🔎 Vérifier la chanson » et laissez la liste sans problème grave.
+- Vérifiez que la pochette et la vidéo apparaissent, et que la vidéo va en même temps que l'audio.
+- Utilisez « Exporter le dossier » : cela crée « Artiste - Titre » avec tout le nécessaire.
+- La musique, les paroles et la vidéo appartiennent à quelqu'un : ne les partagez que si vous en avez l'autorisation.
 
 # Comment fonctionnent UltraStar et les fichiers .txt
 Si vous n'avez jamais vu ce genre de karaoké, commencez ici : c'est plus simple qu'il n'y paraît.
@@ -58,7 +163,7 @@ C'est du texte simple : on peut l'ouvrir avec le bloc-notes. Voici un exemple in
 - «: 10 3 4  el» est une note normale qui commence au temps 10, dure 3, a la hauteur 4 (Mi) et dit «el». À la montre : 2 secondes du GAP + 10 × 0,0625 = seconde 2,6.
 - La hauteur se compte en demi-tons : 0 est le Do central, 1 est Do#, 2 est Ré… et les nombres négatifs sont plus graves.
 - Le type est le premier signe : «:» normale, «*» dorée (compte double), «F» libre (sans points), «R» rap et «G» rap dorée (c'est le rythme qui compte, pas la hauteur).
-- L'espace en plus avant la syllabe sépare les mots : «Vuel» + «ve» se lit «Vuelve», et « el» commence un autre mot.
+- L'espace en plus avant la syllabe sépare les mots : «Vuel» + «ve» se lit «Vuelve», et « el» commence un autre mot.
 - Un «~» à la place d'une syllabe prolonge la précédente sur une autre note.
 - «- 26» termine la phrase : à ce temps, l'écran passe à la suivante. «E» est la fin.
 - Dans les duos, «P1» et «P2» séparent les notes de chaque chanteur.
@@ -73,51 +178,47 @@ Tout cela se corrige sans toucher au texte à la main : l'éditeur déplace les 
 # Façons de travailler recommandées
 Voici les façons qui donnent les meilleurs résultats. Choisissez celle qui ressemble le plus à ce que vous voulez faire.
 ## Avant tout : préparer le programme
-- Aide → « ⬇ Préparer le programme » (s'ouvre tout seul la première fois). Installez toujours ffmpeg ; pour créer des chansons, aussi Demucs + Whisper et RMVPE ; pour télécharger depuis YouTube, yt-dlp.
-- Les téléchargements se font en arrière-plan, en file d'attente : lancez-en plusieurs et continuez à travailler ; la progression s'affiche en bas. Dans les outils d'IA, chaque IA a une fiche avec ses modèles, la mémoire nécessaire à chacun (VRAM du GPU ou RAM de l'ordinateur) et un bouton pour les télécharger avant de vous en servir.
-- À l'étape 2, dans « Comment les notes sont détectées », choisissez RMVPE comme « Détection de la hauteur » : avec guitares et batterie, il est bien plus juste que la détection intégrée.
+- Aide → « ⬇ Préparer le programme » (s'ouvre tout seul la première fois). Installez toujours ffmpeg ; pour créer des chansons, aussi Demucs + Whisper et RMVPE ; pour télécharger depuis YouTube, yt-dlp.
+- Les téléchargements se font en arrière-plan, en file d'attente : lancez-en plusieurs et continuez à travailler ; la progression s'affiche en bas. Dans les outils d'IA, chaque IA a une fiche avec ses modèles, la mémoire nécessaire à chacun (VRAM du GPU ou RAM de l'ordinateur) et un bouton pour les télécharger avant de vous en servir. Chaque fiche explique à quoi convient chaque modèle, ses limites et lequel choisir.
+- À l'étape 2, dans « Comment les notes sont détectées », choisissez RMVPE comme « Détection de la hauteur » : avec guitares et batterie, il est bien plus juste que la détection intégrée.
 ## Créer une nouvelle chanson (le plus fiable)
-- 1. Accueil → « Nouveau depuis un fichier » ou « Nouveau depuis YouTube », avec « Tout automatique ».
-- 2. Étape 1 : isolez la voix avec l'IA (RoFormer donne la voix la plus propre). S'il y a des chœurs, cliquez sur « 👥 Séparer la voix principale et les chœurs ».
+- 1. Accueil → « Nouveau depuis un fichier » ou « Nouveau depuis YouTube », avec « Tout automatique ».
+- 2. Étape 1 : isolez la voix avec l'IA (RoFormer donne la voix la plus propre). S'il y a des chœurs, cliquez sur « 👥 Séparer la voix principale et les chœurs ».
 - 3. Étape 2 : analysez. Si le tempo sort au double ou à la moitié, corrigez-le avant de continuer.
-- 4. Étape 3 : collez les vraies paroles (ou « 🌐 Chercher des paroles synchronisées ») ; n'utilisez Whisper que si vous ne les avez pas. Découpez-les en syllabes, reliez les élisions avec « _ » et utilisez « ~ » pour prolonger une syllabe sur plusieurs notes.
-- Les syllabes se séparent avec « - » ou « · » (chan·son) ; le « l·l » catalan (col·lecció) reste une seule lettre.
-- Vous pouvez écrire les paroles dans la zone pendant que vous ajustez la carte : chaque ligne qui correspond à sa phrase (autant de syllabes que de notes) passe toute seule sur ses notes ; celles qui ne correspondent pas encore attendent dans la zone sans rien toucher d'autre. La zone est gardée avec la chanson : elle est toujours là quand vous fermez et rouvrez. Les lignes que vous n'avez pas touchées se mettent à jour seules si vous changez la carte.
-- Les lignes qui ne correspondent pas sont marquées dans la zone et listées en dessous, avec des boutons pour corriger chacune : « ➡ Utiliser N notes de plus » (par exemple, si vous écrivez « vo-lar ~ ~ ~ » parce que des notes « ~ » sont devenues des syllabes de la ligne suivante : la ligne prend ces notes et toutes les paroles après elle se décalent), « ⬅ Céder N notes », « Placer seulement sur sa phrase » et « 📍 Voir sur la carte ». Chaque bouton ne change que ce qu'il indique et Ctrl+Z annule.
-- Paroles en japonais ou en coréen : « 🔤 Paroles en japonais ou en coréen » apparaît, avec des boutons pour passer les paroles ou les notes en lettres latines (romaji, romanisation), déjà découpées en syllabes. Pour les kanji, un petit dictionnaire s'installe depuis là. Vérifiez le résultat : un ordinateur ne lit pas toujours bien le japonais.
-- 5. Édition → « 🔎 Révision rapide » (touche J) : chaque endroit suspect se corrige avec H ou s'accepte avec U.
-- 6. Édition → « 🎯 Vérification finale » : écoutez phrase par phrase ; là où apparaît « ↔ Déplacer la phrase », utilisez-le.
-- Si la chanson n'a ni vidéo ni image de fond, un fond animé créé par le programme s'affiche (16 différents : aurore, étoiles, confettis, lucioles, égaliseur, projecteurs, neige, feux d'artifice, tunnel…) ; il bat au rythme et ne consomme presque rien. Dans « Apparence » du jeu, vous pouvez en choisir un fixe, un dégradé fixe ou « Plutôt la pochette ».
+- 4. Étape 3 : collez les vraies paroles (ou « 🌐 Chercher des paroles synchronisées ») ; n'utilisez Whisper que si vous ne les avez pas. Découpez-les en syllabes, reliez les élisions avec « _ » et utilisez « ~ » pour prolonger une syllabe sur plusieurs notes.
+- 5. Édition → « 🔎 Révision rapide » (touche J) : chaque endroit suspect se corrige avec H ou s'accepte avec U.
+- 6. Édition → « 🎯 Vérification finale » : écoutez phrase par phrase ; là où apparaît « ↔ Déplacer la phrase », utilisez-le.
+- Si la chanson n'a ni vidéo ni image de fond, un fond animé créé par le programme s'affiche (16 différents : aurore, étoiles, confettis, lucioles, égaliseur, projecteurs, neige, feux d'artifice, tunnel…) ; il bat au rythme et ne consomme presque rien. Dans « Apparence » du jeu, vous pouvez en choisir un fixe, un dégradé fixe ou « Plutôt la pochette ».
 - 7. Enregistrez (Ctrl+S) : la vérification signale ce qui manque. Essayez-la en chantant dans le Mode Jeu avant de la partager.
 ## Corriger un .txt que vous avez déjà
-- 1. Accueil → « Ouvrir une chanson existante ». Cliquez sur « 🎤 Écouter la voix » pour colorer les notes (vert colle, rouge non).
-- 2. Si tout est en avance ou en retard : Édition → « 🎤 Notes et voix » → « 🎯 Régler le GAP avec la voix ».
-- 3. Si le timing est bon mais pas les hauteurs : étape 2 → « 🎵 Recalculer seulement les hauteurs ».
-- 4. Repassez avec « 🔎 Révision rapide » et « 🎯 Vérification finale », puis enregistrez.
+- 1. Accueil → « Ouvrir une chanson existante ». Cliquez sur « 🎤 Écouter la voix » pour colorer les notes (vert colle, rouge non).
+- 2. Si tout est en avance ou en retard : Édition → « 🎤 Notes et voix » → « 🎯 Régler le GAP avec la voix ».
+- 3. Si le timing est bon mais pas les hauteurs : étape 2 → « 🎵 Recalculer seulement les hauteurs ».
+- 4. Repassez avec « 🔎 Révision rapide » et « 🎯 Vérification finale », puis enregistrez.
 ## Remplacer l'audio par une autre version (originale, reprise, remaster)
-- 1. Fichier → « 🔁 Remplacer l'audio… ». Si c'est le même enregistrement, cliquez sur « ✔ Déplacer les notes ».
-- 2. Si c'est une autre version, cliquez sur « 🎤 Caler les notes sur la voix » : il cherche le GAP et le BPM avec lesquels vos notes collent à ce qui est chanté (et la tonalité, si elle change).
-- 3. Utilisez la « 🎯 Vérification finale » pour les phrases encore décalées ; placez à la main les parties que l'autre version n'a pas.
-- 4. Réglez la vidéo dans « ⛶ Aperçu » avec « Retard de la vidéo ».
+- 1. Fichier → « 🔁 Remplacer l'audio… ». Si c'est le même enregistrement, cliquez sur « ✔ Déplacer les notes ».
+- 2. Si c'est une autre version, cliquez sur « 🎤 Caler les notes sur la voix » : il cherche le GAP et le BPM avec lesquels vos notes collent à ce qui est chanté (et la tonalité, si elle change).
+- 3. Utilisez la « 🎯 Vérification finale » pour les phrases encore décalées ; placez à la main les parties que l'autre version n'a pas.
+- 4. Réglez la vidéo dans « ⛶ Aperçu » avec « Retard de la vidéo ».
 ## Seulement chanter
-- Cliquez sur « 🎮 Mode Jeu » sur l'écran d'accueil. Avec ffmpeg installé, les vidéos de fond s'affichent.
+- Cliquez sur « 🎮 Mode Jeu » sur l'écran d'accueil. Avec ffmpeg installé, les vidéos de fond s'affichent.
 - Chansons : un clic en choisit une et «▶ On chante !» ne chante que celle-là (ou double-cliquez dessus). Pour en chanter plusieurs à la suite, mettez-les dans la liste avec «+» et appuyez sur «▶ Chanter la liste».
-- Joueurs : choisissez combien vous êtes et, juste en dessous, le nom, la couleur et le micro de chacun. Chaque nouveau joueur reçoit un micro libre s'il y en a un ; le bouton pour tous les essayer montre lequel s'entend. Les joueurs retirés sont gardés : un clic sous « Ont déjà joué » les ramène avec leur nom, leur couleur et leur micro. «⚙», sur la fiche de chacun, règle le gain et la sensibilité de son micro.
+- Joueurs : choisissez combien vous êtes et, juste en dessous, le nom, la couleur et le micro de chacun. Chaque nouveau joueur reçoit un micro libre s'il y en a un ; le bouton pour tous les essayer montre lequel s'entend. Les joueurs retirés sont gardés : un clic sous « Ont déjà joué » les ramène avec leur nom, leur couleur et leur micro. «⚙», sur la fiche de chacun, règle le gain et la sensibilité de son micro.
 - Difficulté : Facile, Normal, Difficile, Strict ou Sandbox. Strict est comme Difficile, mais il faut aussi chanter dans la même octave que la voix de la chanson (dans les autres, l'octave n'a pas d'importance) : le programme la trouve en écoutant la chanson, même si le .txt est écrit dans une autre, et vous dit quand monter ou descendre d'une octave. En Sandbox, la hauteur n'a pas d'importance : toutes les notes comptent comme du rap et seul le rythme compte (ni records ni médailles). Les notes de rap de toute chanson sont aussi notées uniquement au rythme.
-- Mode kiosque : « ↕ Tri et filtres » trie (par dernières ajoutées, par exemple) et filtre par langue, années, genre, duos, favorites… pour que la grille n'affiche que ces chansons ; « 🔲 Grille » change le nombre de pochettes par ligne, l'espacement, ce qu'elles affichent et le panneau de droite. La taille se change aussi avec «−» et «+» en bas à droite ou avec Ctrl + molette, et le volume à côté agit tout de suite sur l'extrait en cours. Au kiosque, les paroles sont à 170 % ; cela se change dans le menu d'aspect de l'écran.
-- Sur une télé avec une forte mise à l'échelle de Windows, le kiosque et l'écran de chant s'ajustent tout seuls pour que tout tienne ; s'il manque de la place, les boutons du haut ne gardent que leur icône. Change-le avec Ctrl + et Ctrl −, ou dans « 🔲 Grille » → « Taille des textes et des menus ».
-- Chansons au hasard avec critères : « ⚙ Critères » (à côté de « 🎲 3 au hasard ») ou, dans le kiosque, « ⚙ Hasard » choisissent parmi quelles chansons on tire : une ou plusieurs langues, des années ou décennies, des genres, duos, avec vidéo, favorites, pas encore chantées ou ajoutées récemment. Ils valent aussi pour « 🎲 Surprends-moi » et les manches au hasard de la fête. Une chanson sans langue, année ou genre indiqué est exclue si tu demandes cette information.
+- Mode kiosque : « ↕ Tri et filtres » trie (par dernières ajoutées, par exemple) et filtre par langue, années, genre, duos, favorites… pour que la grille n'affiche que ces chansons ; « 🔲 Grille » change le nombre de pochettes par ligne, l'espacement, ce qu'elles affichent et le panneau de droite. La taille se change aussi avec «−» et «+» en bas à droite ou avec Ctrl + molette, et le volume à côté agit tout de suite sur l'extrait en cours. Au kiosque, les paroles sont à 170 % ; cela se change dans le menu d'aspect de l'écran.
+- Sur une télé avec une forte mise à l'échelle de Windows, le kiosque et l'écran de chant s'ajustent tout seuls pour que tout tienne ; s'il manque de la place, les boutons du haut ne gardent que leur icône. Change-le avec Ctrl + et Ctrl −, ou dans « 🔲 Grille » → « Taille des textes et des menus ».
+- Chansons au hasard avec critères : « ⚙ Critères » (à côté de « 🎲 3 au hasard ») ou, dans le kiosque, « ⚙ Hasard » choisissent parmi quelles chansons on tire : une ou plusieurs langues, des années ou décennies, des genres, duos, avec vidéo, favorites, pas encore chantées ou ajoutées récemment. Ils valent aussi pour « 🎲 Surprends-moi » et les manches au hasard de la fête. Une chanson sans langue, année ou genre indiqué est exclue si tu demandes cette information.
 ## Autres outils utiles
-- Outils → « 🎓 Entraîner sa voix » : un petit test indique les notes que vous atteignez, votre type de voix approximatif, la durée de votre souffle et si vous chantez stable et juste. Il y a aussi des exercices notés adaptés à votre voix, les chansons de votre bibliothèque qui vous vont le mieux, un accordeur avec piano, vos progrès et des conseils. Si cela fait mal ou si votre voix s'enroue, arrêtez : c'est une aide pour s'exercer, pas un médecin ni un professeur.
-- Outils → « 🎸 Séparer les instruments » : sort la voix, la batterie, la basse, la guitare… de n'importe quelle chanson en fichiers.
-- Outils → « 🎤 Configurer les micros » : le micro, le nom et la couleur de chaque joueur et le test du son, sans entrer dans le Mode Jeu.
-- Outils → « 📚 Gestionnaire de chansons » : toute votre collection dans un tableau, avec ce qui manque à chacune.
-- Fichier → « 👤 Exporter ou importer le profil » : une copie de vos réglages, statistiques et projets récents, ou pour les passer sur un autre ordinateur.
-- Fichier → « ✖ Fermer la chanson » : la retire de l'éditeur sans effacer ses fichiers (s'il y a des changements non enregistrés, il demande avant).
+- Outils → « 🎓 Entraîner sa voix » : un petit test indique les notes que vous atteignez, votre type de voix approximatif, la durée de votre souffle et si vous chantez stable et juste. Il y a aussi des exercices notés adaptés à votre voix, les chansons de votre bibliothèque qui vous vont le mieux, un accordeur avec piano, vos progrès et des conseils. Si cela fait mal ou si votre voix s'enroue, arrêtez : c'est une aide pour s'exercer, pas un médecin ni un professeur.
+- Outils → « 🎸 Séparer les instruments » : sort la voix, la batterie, la basse, la guitare… de n'importe quelle chanson en fichiers.
+- Outils → « 🎤 Configurer les micros » : le micro, le nom et la couleur de chaque joueur et le test du son, sans entrer dans le Mode Jeu.
+- Outils → « 📚 Gestionnaire de chansons » : toute votre collection dans un tableau, avec ce qui manque à chacune.
+- Fichier → « 👤 Exporter ou importer le profil » : une copie de vos réglages, statistiques et projets récents, ou pour les passer sur un autre ordinateur.
+- Fichier → « ✖ Fermer la chanson » : la retire de l'éditeur sans effacer ses fichiers (s'il y a des changements non enregistrés, il demande avant).
 ## Bonnes habitudes
 - Enregistrez souvent (Ctrl+S) ; Ctrl+Z annule n'importe quel changement.
 - Corrigez d'abord le timing (GAP, BPM, début de chaque phrase) puis les hauteurs : une bonne hauteur au mauvais endroit ne marque pas de points.
-- Écoutez au casque avec « Séparer en stéréo » (dans « 🔊 Mixage ») : la chanson dans une oreille et les tons dans l'autre.
+- Écoutez au casque avec « Séparer en stéréo » (dans « 🔊 Mixage ») : la chanson dans une oreille et les tons dans l'autre.
 - Mieux vaut une note un peu courte que trop longue, avec 1 ou 2 temps libres entre les syllabes.
 
 # Projets et bibliothèque
@@ -126,7 +227,7 @@ Chaque chanson a son propre dossier dans la bibliothèque (par défaut «UltraSt
 - Nouveau depuis YouTube : collez le lien. L'audio, la vidéo (sans son) et la pochette sont téléchargés séparément, dans le format choisi.
 - Ouvrir une chanson existante : ouvrez n'importe quel .txt UltraStar pour le corriger.
 - Bibliothèque : si vous choisissez le dossier de chansons d'UltraStar, vous verrez toutes vos chansons et les ouvrirez d'un clic.
-
+- Projets récents : ce que vous avez ouvert en dernier.
 ## Formats de téléchargement
 - Vidéo : H.264 (le plus compatible), HEVC (plus léger), VP9 ou AV1 (le plus moderne). «Sans conversion» la garde telle quelle.
 - Conteneur : Automatique, MP4, MKV (accepte tout) ou WebM.
@@ -138,22 +239,32 @@ Chaque chanson a son propre dossier dans la bibliothèque (par défaut «UltraSt
 La détection marche bien mieux avec la voix seule, sans instruments.
 - Isoler la voix — Rapide (intégré) : quelques secondes, rien à installer.
 - Isoler la voix — IA (Demucs) : bien meilleure qualité. S'installe une fois depuis Outils.
-- 👻 Instruments fantômes (dans « Isoler la voix ») : sépare la chanson en voix, basse, guitare, piano, batterie et reste, et dessine la hauteur de chacun sur la carte avec une ligne légère de sa couleur. Cela montre si une partie de la voix (chœurs, seconde voix) est partie dans un instrument ; dans ce cas, « 🎤 Utiliser comme voix » fait de cette piste la voix isolée. Rien ne change dans la chanson.
+- Le panneau de gauche a un bloc pour chaque chose : le bouton coloré est le principal, et un clic sur le titre d'un bloc le replie ou le déplie. « Étape précédente » et « Suivant » sont toujours en bas. Le panneau de droite marche pareil : choisissez une note pour voir ses données, comment elle sonne et tout ce que vous pouvez en faire ; sans note choisie, la vérification et le résumé de la chanson.
+- 👻 Instruments fantômes (à l'étape 1, replié : cliquez sur son titre) : sépare la chanson en voix, basse, guitare, piano, batterie et reste, et dessine la hauteur de chacun sur la carte avec une ligne légère de sa couleur. Cela montre si une partie de la voix (chœurs, seconde voix) est partie dans un instrument ; dans ce cas, « 🎤 Utiliser comme voix » fait de cette piste la voix isolée. Rien ne change dans la chanson.
 - Charger une piste vocale : si vous avez déjà la voix isolée par un autre programme.
-
+- Vous pouvez enregistrer la voix et l'instrumental (utile pour les pistes de karaoké ou « #VOCALS » / « #INSTRUMENTAL »).
 ## Chœurs et voix de fond
 S'il y a des chœurs, des harmonies ou une deuxième voix, l'application peut créer des notes à partir d'eux. Cliquez sur «👥 Séparer voix principale et chœurs».
 - Rapide (intégré) : suit la mélodie principale et écarte ce qui chante à d'autres hauteurs. Fonctionne sur la voix isolée.
 - IA (modèle karaoké) : modèles entraînés pour séparer la voix principale des chœurs. «Rapide» ou «Meilleure qualité».
 - «▶ Écouter les chœurs» permet de vérifier ce qui a été retiré. «Revenir à la voix complète» annule.
 - Dans la fenêtre de Mixage, vous réglez le volume des chœurs séparément.
+## Comment savoir si la voix est bonne
+- 1. Cochez « Écouter seulement la voix » et écoutez un refrain, là où il y a le plus d'instruments.
+- 2. Cherchez trois choses : que l'on comprenne les paroles, qu'il ne manque pas de morceaux et qu'on n'entende pas de mélodies d'autres instruments.
+✔ Un peu d'écho ou un coup de batterie très faible est normal : cela ne gêne pas pour trouver les notes.
+- La voix sonne métallique ou coupée : essayez un autre modèle. RoFormer la laisse en général plus propre que Demucs.
+- On entend des guitares ou des claviers : utilisez un modèle d'IA au lieu de l'isolation rapide.
+- On entend deux voix à la fois : utilisez « 👥 Séparer voix principale et chœurs ».
+- Il manque une partie de la voix : « Revenir à la voix complète » récupère ce qui a été retiré comme chœurs.
+💡 Cette étape décide presque de tout le reste. Dix minutes à chercher une voix propre en épargnent soixante à corriger des notes.
 
 # Étape 2 : Analyse et éditeur de notes
 Cliquez sur «🔍 Analyser l'audio». Le tempo (BPM), le début (GAP), la tonalité et les notes sont détectés.
 - BPM : la vitesse de la chanson. Si le tempo est doublé ou divisé par deux, utilisez «👏 Taper le rythme» ou «Tempo fixe».
 - GAP : le moment de l'audio (en millisecondes) où commence le temps 0.
 - «↻ Régénérer les notes» refait les notes avec d'autres réglages sans réanalyser.
-
+- Réglages avancés : étendue de la voix, note minimale, pause entre phrases… En général, inutile d'y toucher.
 ## Utiliser l'éditeur
 - Clic sur une note : la sélectionner. Glisser : la déplacer (temps et hauteur). Glisser le bord : l'allonger ou la raccourcir.
 - Double-clic dans un vide : créer une note. Glisser dans le vide : en sélectionner plusieurs. Ctrl+clic (ou Maj+clic) sur une note : l'ajouter à la sélection ou l'en retirer.
@@ -164,171 +275,271 @@ Cliquez sur «🔍 Analyser l'audio». Le tempo (BPM), le début (GAP), la tonal
 - La fine ligne orange est la hauteur réellement chantée : les notes doivent être dessus.
 - Molette : défiler. Ctrl + molette : zoom. Alt + molette : monter ou descendre.
 - Clavier : ← → déplacent la note d'un temps ; ↑ ↓ changent la hauteur. Si vous cliquez sur le bord d'une note (il devient jaune), ← → changent ce bord : celui de droite, où elle finit, celui de gauche, où elle commence. Clic au centre : ← → la déplacent de nouveau. Maj+← → changent toujours où elle finit.
-- Où finit une note : là où la voix cesse de tenir la voyelle ; on le voit car la ligne orange de hauteur s'arrête ou saute à une autre hauteur, ou car l'onde en haut baisse. La consonne finale (« -s », « -n ») ne compte pas. Entre deux syllabes à la suite, laissez 1 ou 2 temps libres ; à la fin d'une phrase, coupez là où le son s'éteint, sans la respiration ni l'écho. En cas de doute, mieux vaut un peu court que long : qui chante une note plus longue que la voix perd des points.
+- Où finit une note : là où la voix cesse de tenir la voyelle ; on le voit car la ligne orange de hauteur s'arrête ou saute à une autre hauteur, ou car l'onde en haut baisse. La consonne finale (« -s », « -n ») ne compte pas. Entre deux syllabes à la suite, laissez 1 ou 2 temps libres ; à la fin d'une phrase, coupez là où le son s'éteint, sans la respiration ni l'écho. En cas de doute, mieux vaut un peu court que long : qui chante une note plus longue que la voix perd des points.
+## Le tempo et le GAP, calmement
+- Imaginez une règle posée sur la chanson. Le GAP est l'endroit où vous placez le début de la règle et le BPM l'écart entre ses graduations.
+- Règle mal placée (GAP) : tout est en avance ou en retard de la même durée, du début à la fin. Cliquez sur « 🎯 Sur la voix ».
+- Graduations mal espacées (BPM) : cela commence bien et va de pire en pire. Utilisez « 👏 Taper le rythme », laissez « Tempo fixe » coché et analysez de nouveau.
+- Un #BPM de 240, 320 ou plus n'est pas une erreur : beaucoup de chansons utilisent un multiple du rythme réel pour placer les notes plus finement.
+- Si vous changez le BPM alors que les notes étaient bonnes, utilisez « sans déplacer les notes ».
+💡 Pour vérifier, écoutez le premier refrain et le dernier. Si les deux collent, le tempo est bon.
+## Trop de notes, ou pas assez ?
+- Trop (respirations, instruments, bruit) : augmentez « Filtre de fausses notes ». L'effet est immédiat.
+- Pas assez (voix faible, phrases courtes) : baissez-le.
+- Mauvaises hauteurs avec beaucoup de musique de fond : choisissez « IA pour le chant (RMVPE) » dans « Détection de la hauteur » et analysez de nouveau.
+- La chanson avait déjà de bonnes notes et seules les hauteurs sont fausses : utilisez « 🎵 Recalculer seulement les hauteurs », qui respecte les paroles et les temps.
+⚠ « 🔍 Analyser l'audio » et « ↻ Régénérer les notes » refont les notes. Si vous aviez déjà corrigé à la main, préférez les outils de vérification. En cas d'erreur, Ctrl+Z.
 
 # Choisir la bonne note
-- Les notes douteuses ont un bord orange. Dans le panneau de droite, «Suivante »» passe à la suivante et la joue.
+C'est la partie la plus importante. Il y a beaucoup d'aides :
+- Les notes douteuses ont un bord orange. Dans le panneau de droite, «Suivante »» passe à la suivante et la joue.
 - «Comparer avec l'audio» : «▶ Note + audio», «🎹 Note seule», «🎤 Audio seul» et «A/B Comparer» (audio, puis la note, puis les deux).
 - Cochez «Répéter» pour écouter en boucle pendant que vous essayez des hauteurs.
 - «Essayez d'autres hauteurs» : cliquez sur un nom de note pour y placer la note et l'entendre. La hauteur détectée a un bord vert.
 - «Utiliser la hauteur détectée» place la note sur la hauteur chantée.
 - Clic sur une touche du piano à gauche : la note de référence sonne.
-- « 🔊 Mixage » dans la barre de droite : volume de la chanson, de la voix isolée, des chœurs, des notes et du clic ; son des notes ; octave des notes ; et «Séparer en stéréo» pour entendre la chanson d'une oreille et les notes de l'autre (au casque).
+- « 🔊 Mixage » dans la barre de droite : volume de la chanson, de la voix isolée, des chœurs, des notes et du clic ; son des notes ; octave des notes ; et «Séparer en stéréo» pour entendre la chanson d'une oreille et les notes de l'autre (au casque).
 - Astuce : si la note sonne «pareil mais plus aigu ou plus grave», elle est décalée d'une octave : utilisez «+1 octave» ou «−1 octave».
 - Touches : E écoute la note avec l'audio, B fait la comparaison A/B, flèches haut/bas montent ou descendent d'un demi-ton.
-
 ## La note correspond-elle à la voix ? (pour ceux qui n'ont pas l'oreille juste)
 - En ouvrant un .txt avec son audio, le programme écoute la voix (ou cliquez sur «🎤 Écouter la voix» en haut à droite de la carte). Chaque note a un trait de couleur en dessous : vert = correspond à ce que chante la voix ; jaune = à un demi-ton ; rouge = ne correspond pas ; gris = pas de voix à cet endroit. Comme dans UltraStar, l'octave n'a pas d'importance.
 - À côté des notes fausses s'affiche le déplacement : «+2» = monte-la de 2 demi-tons, «−1» = baisse-la de 1. Avec la note sélectionnée, un cadre en pointillés montre où chante la voix.
 - Dans le panneau de la note, l'accordeur affiche une aiguille : dans la zone verte la note est juste. «✔ Mettre la hauteur de la voix» la place correctement.
 - Une note créée par double clic prend la hauteur chantée (décochez «Correspond à la voix ?» pour désactiver).
+## Corriger beaucoup de notes d'un coup
 - Étape 2 → «🎵 Recalculer seulement les hauteurs» : garde les paroles et le timing d'un .txt existant et donne à chaque note la hauteur de la voix (les notes sans voix claire ne changent pas ; annulable).
 - Étape 2 → «🎤 Score d'essai» : le score de quelqu'un chantant exactement comme la voix originale (Facile, Normal ou Difficile). S'il est bas, il liste les notes et phrases fausses.
 - Étape 2 → «Graphique de hauteur…» : enregistre une image PNG avec la courbe de la voix (bleue) sur les notes colorées.
 - Étape 2 → «🔧 Nettoyer les notes…» : supprime les notes fantômes, corrige les notes une octave trop haut ou trop bas et réunit une note tenue coupée par l'IA. Avant d'appliquer, elles ont un bord violet ; annulable.
-- Notes sans voix : une fois la voix écoutée, les notes où la voix ne chante pas apparaissent en rouge (souvent des faux positifs qui « mangent » une syllabe et décalent le reste de la phrase). « 🔇 Supprimer les notes sans voix » (étape 2 ou menu Édition) les enlève et leur syllabe passe à la note suivante de la phrase. Pour une seule note : clic droit → « Supprimer et passer sa syllabe à la suivante », ou Maj+Suppr.
-- Paroles de la phrase (panneau de la note) : écrivez la phrase avec des tirets entre les syllabes et appuyez sur « ✏ Répartir » ; « 🎤 Replacer avec la voix » replace les mêmes syllabes dans cette phrase seulement, avec la voix et les temps des mots de l'IA s'il y en a.
+- Notes sans voix : une fois la voix écoutée, les notes où la voix ne chante pas apparaissent en rouge (souvent des faux positifs qui « mangent » une syllabe et décalent le reste de la phrase). « 🔇 Supprimer les notes sans voix » (étape 2 ou menu Édition) les enlève et leur syllabe passe à la note suivante de la phrase. Pour une seule note : clic droit → « Supprimer et passer sa syllabe à la suivante », ou Maj+Suppr.
+## Déplacer les paroles
+- Paroles de la phrase (panneau de la note) : écrivez la phrase avec des tirets entre les syllabes et appuyez sur « ✏ Répartir » ; « 🎤 Replacer avec la voix » replace les mêmes syllabes dans cette phrase seulement, avec la voix et les temps des mots de l'IA s'il y en a.
 - Faire glisser une syllabe : faites glisser le texte au-dessus d'une note (ou la note avec Alt) sur une autre note ; si elle a déjà une syllabe, elles s'échangent.
-- 🔎 Révision rapide (Édition → Révision rapide, ou la touche J dans l'éditeur) : saute à l'endroit douteux suivant (note sans voix, note fantôme, notes superposées, chant coupé, octave ou hauteur différente…), le montre et vous pouvez l'écouter avec E ou B. H applique la correction proposée, U le marque comme bon et Maj+J revient au précédent. Dans le panneau de la note, « 💡 Astuces pour corriger » résume les raccourcis les plus utiles.
+## Vérifier vite et sélectionner
+- 🔎 Révision rapide (Édition → Révision rapide, ou la touche J dans l'éditeur) : saute à l'endroit douteux suivant (note sans voix, note fantôme, notes superposées, chant coupé, octave ou hauteur différente…), le montre et vous pouvez l'écouter avec E ou B. H applique la correction proposée, U le marque comme bon et Maj+J revient au précédent. Dans le panneau de la note, « 💡 Astuces pour corriger » résume les raccourcis les plus utiles.
 - Sélectionner beaucoup de notes : faites glisser un cadre sur un espace vide de la carte ; arrivé au bord, la carte défile seule et le cadre continue de grandir, vous pouvez donc prendre des notes qui ne tiennent pas à l'écran. Avec Maj (ou Ctrl) elles s'ajoutent à celles déjà marquées au lieu de les remplacer.
+## Copier, coller et cloner
 - Copier et coller des notes : sélectionnez-les et appuyez sur Ctrl+C (Ctrl+X pour couper) ; cliquez où les placer et appuyez sur Ctrl+V (les notes de ce passage sont remplacées). Ctrl+Maj+V ne colle que la mélodie (les hauteurs, dans l'ordre) sur les notes sélectionnées, sans changer leurs temps ni leurs paroles : pratique pour un refrain qui se répète. Ctrl+F recherche et remplace dans les paroles, même si le mot est coupé sur plusieurs notes. Dans Édition, vous pouvez aussi séparer un duo en deux chansons ou ajouter un autre .txt comme chanteur 2.
-- Coller loin : après avoir copié, cliquez dans un espace vide de la carte (même très loin, ou dans l'autre vue si la carte est divisée) ; un trait vert « 📋 Coller ici » apparaît et Ctrl+V met les notes juste là, comme une phrase à part. Si vous n'avez pas cliqué, elles vont sous le pointeur sur la carte, ou sur la ligne de lecture.
-- 🔁 Cloner un bloc (Édition, clic droit sur la carte, ou « Cloner ces lignes… » sous la zone des paroles) : prend un refrain déjà ajusté, en marquant ses notes sur la carte ou ses lignes dans la zone, et le copie avec ses notes, hauteurs, paroles et fins de phrase sur un autre endroit où il se répète. Il trouve seul les endroits avec les mêmes paroles, ou vous en choisissez un à la main. Chaque phrase copiée commence là où commençait la sienne ; celles qui ne tiennent pas restent comme avant et il vous dit lesquelles. Ctrl+Z annule. Vous pouvez aussi le placer avec « 📍 Cloner à partir de la ligne de lecture » : le bloc entier part de l'endroit où se trouve la ligne sur la carte, même s'il n'y a pas encore de notes ; ce qui se trouvait dans ce passage est remplacé. Si la copie dure plus que l'endroit, la fenêtre ne se ferme pas et l'explique : avec « 🔁 Remplacer aussi ce qu'elle recouvre » elle est placée entière et les notes qu'elle recouvre au début de la phrase suivante sont retirées, pour être identique à l'original. Le plus simple est de cloner tout le refrain d'un coup avec « Garder les écarts entre phrases ».
-- ⊟ Deux vues de la carte (bouton ⊟ en haut à droite de la carte, ou Affichage → « Diviser la carte en deux vues ») : la carte se partage en deux, haut et bas, chacune avec sa position et son zoom, pour voir deux parties de la chanson à la fois (un refrain et sa répétition). Seule celle du haut suit la lecture ; faites glisser le trait du milieu pour changer leur taille. Avec 📌 une vue reste immobile (elle ne suit pas la lecture et ne saute pas ; les sauts vont à l'autre). Quand vous clonez un bloc, la carte se divise seule : l'original épinglé en haut et la copie en bas, pour la vérifier et la corriger. En cliquant sur une ligne de la zone des paroles, la carte et la ligne de lecture vont à cette phrase ; avec la carte divisée, c'est la dernière vue cliquée qui y va, marquée d'un bord de couleur.
+- Coller loin : après avoir copié, cliquez dans un espace vide de la carte (même très loin, ou dans l'autre vue si la carte est divisée) ; un trait vert « 📋 Coller ici » apparaît et Ctrl+V met les notes juste là, comme une phrase à part. Si vous n'avez pas cliqué, elles vont sous le pointeur sur la carte, ou sur la ligne de lecture.
+- 🔁 Cloner un bloc (Édition, clic droit sur la carte, ou « Cloner ces lignes… » sous la zone des paroles) : prend un refrain déjà ajusté, en marquant ses notes sur la carte ou ses lignes dans la zone, et le copie avec ses notes, hauteurs, paroles et fins de phrase sur un autre endroit où il se répète. Il trouve seul les endroits avec les mêmes paroles, ou vous en choisissez un à la main. Chaque phrase copiée commence là où commençait la sienne ; celles qui ne tiennent pas restent comme avant et il vous dit lesquelles. Ctrl+Z annule. Vous pouvez aussi le placer avec « 📍 Cloner à partir de la ligne de lecture » : le bloc entier part de l'endroit où se trouve la ligne sur la carte, même s'il n'y a pas encore de notes ; ce qui se trouvait dans ce passage est remplacé. Si la copie dure plus que l'endroit, la fenêtre ne se ferme pas et l'explique : avec « 🔁 Remplacer aussi ce qu'elle recouvre » elle est placée entière et les notes qu'elle recouvre au début de la phrase suivante sont retirées, pour être identique à l'original. Le plus simple est de cloner tout le refrain d'un coup avec « Garder les écarts entre phrases ».
+## Mieux voir
+- ⊟ Deux vues de la carte (bouton ⊟ en haut à droite de la carte, ou Affichage → « Diviser la carte en deux vues ») : la carte se partage en deux, haut et bas, chacune avec sa position et son zoom, pour voir deux parties de la chanson à la fois (un refrain et sa répétition). Seule celle du haut suit la lecture ; faites glisser le trait du milieu pour changer leur taille. Avec 📌 une vue reste immobile (elle ne suit pas la lecture et ne saute pas ; les sauts vont à l'autre). Quand vous clonez un bloc, la carte se divise seule : l'original épinglé en haut et la copie en bas, pour la vérifier et la corriger. En cliquant sur une ligne de la zone des paroles, la carte et la ligne de lecture vont à cette phrase ; avec la carte divisée, c'est la dernière vue cliquée qui y va, marquée d'un bord de couleur.
 - Pendant la lecture, près du curseur s'affiche la note écrite face à ce que chante la voix à cet instant, en vert si elle correspond.
 
 # Étape 3 : Paroles
 - Collez les paroles : une phrase par ligne.
 - «✂ Séparer les syllabes» les découpe. Vérifiez les tirets si besoin.
-- Deux mots chantés sur une seule note (synalèphe) : reliez-les par un tiret bas, « de_a » ou « tem-ps_a-près ». La note dit « de a », et c'est ainsi que le jeu l'affiche.
+- Les syllabes se séparent avec « - » ou « · » (chan·son) ; le « l·l » catalan (col·lecció) reste une seule lettre.
+- Vous pouvez écrire les paroles dans la zone pendant que vous ajustez la carte : chaque ligne qui correspond à sa phrase (autant de syllabes que de notes) passe toute seule sur ses notes ; celles qui ne correspondent pas encore attendent dans la zone sans rien toucher d'autre. La zone est gardée avec la chanson : elle est toujours là quand vous fermez et rouvrez. Les lignes que vous n'avez pas touchées se mettent à jour seules si vous changez la carte.
+- Les lignes qui ne correspondent pas sont marquées dans la zone et listées en dessous, avec des boutons pour corriger chacune : « ➡ Utiliser N notes de plus » (par exemple, si vous écrivez « vo-lar ~ ~ ~ » parce que des notes « ~ » sont devenues des syllabes de la ligne suivante : la ligne prend ces notes et toutes les paroles après elle se décalent), « ⬅ Céder N notes », « Placer seulement sur sa phrase » et « 📍 Voir sur la carte ». Chaque bouton ne change que ce qu'il indique et Ctrl+Z annule.
+- Paroles en japonais ou en coréen : « 🔤 Paroles en japonais ou en coréen » apparaît, avec des boutons pour passer les paroles ou les notes en lettres latines (romaji, romanisation), déjà découpées en syllabes. Pour les kanji, un petit dictionnaire s'installe depuis là. Vérifiez le résultat : un ordinateur ne lit pas toujours bien le japonais.
+- Deux mots chantés sur une seule note (synalèphe) : reliez-les par un tiret bas, « de_a » ou « tem-ps_a-près ». La note dit « de a », et c'est ainsi que le jeu l'affiche.
 - «Placer les paroles sur les notes» répartit les syllabes dans l'ordre.
 - Reconnaître les paroles (Whisper) : écrit les paroles à partir de la voix, avec le moment de chaque mot. Puis «Placer les paroles selon le temps».
 - Mode tapotement : pendant la lecture, maintenez la touche T pendant chaque syllabe.
 - Une note avec «~» prolonge la syllabe précédente.
 - Outils → «📝 Transcrire l'audio en texte…» : extrait le texte de n'importe quel audio ou vidéo sans créer de chanson (isole la voix avec Demucs et la reconnaît avec Whisper). Copier ou enregistrer en .txt, .srt ou .lrc.
+## Un exemple complet
+- 1. Collez la phrase : « Reviens encore à la maison ».
+- 2. Cliquez sur « ✂ Séparer les syllabes » et vérifiez les tirets : « Re-viens en-core à la mai-son ».
+- 3. Écoutez : « core à » se chante d'un seul coup. Écrivez « Re-viens en-core_à la mai-son ».
+- 4. « Son » s'étire sur trois notes : finissez la ligne par « mai-son ~ ~ ».
+- 5. Comptez : 7 syllabes et 2 prolongations font 9 notes. Si la phrase de la carte en a 9, tout se place du premier coup.
+## Si les paroles ne correspondent pas aux notes
+- Trop de syllabes : il manque sans doute une note, ou deux mots se chantent ensemble et il faut les relier avec « _ ».
+- Trop de notes : il y a une syllabe étirée (ajoutez « ~ ») ou une fausse note à supprimer.
+- Tout est décalé d'une note à partir d'un point : sélectionnez la note où cela commence et appuyez sur Alt+← ou Alt+→.
+- Une seule phrase est fausse : écrivez-la dans le panneau de droite, dans les paroles de la phrase, sans toucher au reste.
+💡 Avancez phrase par phrase, du début à la fin. Une erreur au début décale tout ce qui suit et on croit qu'il y en a beaucoup.
 
 # Étape 4 : Infos de la chanson
-Titre, artiste, langue, genre, année, pochette, fond et vidéo.
-- Décalage vidéo : si la vidéo est en avance ou en retard sur l'audio.
-- Duo : pour les chansons à deux chanteurs.
-- ⏱ Repères de la chanson : définissez où commence l'audio (#START), où il se termine (#END), le début des notes (#GAP), l'aperçu et le medley. Placez la lecture au bon moment et appuyez sur « 📍 Ici ». « Déplacer toutes les notes » corrige si tout est en avance ou en retard.
+Ici vous mettez le titre, l'artiste, la langue, le genre, l'année, la pochette, le fond et la vidéo. Cela paraît une formalité, mais c'est ce qui permet ensuite de chercher, trier et filtrer vos chansons.
+## Les infos
+- Titre et artiste : écrivez-les comme sur le disque. Ils sont obligatoires : sans eux, la chanson s'affiche mal dans les jeux.
+- Langue : enregistrée en anglais (Spanish, English…), comme dans les autres jeux. La reconnaissance des paroles, l'orthographe et les filtres l'utilisent.
+- Genre, édition et auteur : avec « ▾ » vous choisissez l'un de ceux que vos chansons utilisent déjà ; vous n'aurez pas « Pop » et « pop » séparément.
+- Année : celle de la chanson, pas celle de la compilation d'où elle vient. Elle sert à filtrer par décennie.
+## Pochette, fond et vidéo
+- La pochette se voit dans le menu du jeu. De préférence carrée et de bonne résolution.
+- Le fond sert s'il n'y a pas de vidéo. S'il n'y a ni l'un ni l'autre, le Mode Jeu affiche un fond animé.
+- Décalage de la vidéo : les secondes d'avance ou de retard par rapport à l'audio. « 🎯 Calculer tout seul » le trouve en comparant les sons.
+## Les repères de la chanson
+- Placez la lecture au bon moment et cliquez sur « 📍 Ici » pour ce que vous voulez fixer.
+- Où commence l'audio (#START) et où il se termine (#END) : pour sauter une longue introduction ou une fin avec des applaudissements.
+- Le début des notes (#GAP) : « Déplacer toutes les notes » corrige si tout est en avance ou en retard.
+- Aperçu et medley : le passage qui s'entend dans le menu et celui qu'on chante dans les medleys.
+💡 Placez l'aperçu quelques secondes avant le refrain : c'est ce qui aide à reconnaître la chanson.
+## Duos
+- Cochez que c'est un duo et mettez le nom de chaque chanteur. Choisissez ensuite lequel vous éditez : les notes que vous créez ou trouvez seront les siennes.
+- « 👥 Depuis deux pistes… » trouve les notes de chacun dans sa propre piste de voix.
 
 # Étape 5 : Enregistrer et chanter
-- «💾 Enregistrer .txt» l'enregistre dans le dossier du projet.
-- «Exporter le dossier» crée «Artiste - Titre» avec tout le nécessaire.
-- Pour chanter, copiez le dossier dans le dossier «songs» d'UltraStar Deluxe (ou Vocaluxe / Performous).
+## Enregistrer
+- « 💾 Enregistrer .txt » (ou Ctrl+S) l'enregistre dans le dossier du projet.
+- Format classique : le plus compatible ; dans le doute, choisissez celui-ci. Format 1.1.0 : le nouveau, avec la voix et l'instrumental à part.
+- « ✔ Aucun problème » : il n'y a pas d'erreur. S'il y en a, cliquez sur « 🔎 Vérifier » et vous irez à chacune.
+- Un avertissement n'empêche pas d'enregistrer : vous pouvez continuer un autre jour.
+## La chanter ici même
+- « 🎮 Mode Jeu », sur l'écran d'accueil : pas besoin d'installer un autre programme.
+- « ⛶ Aperçu » montre le résultat en plein écran sans quitter l'éditeur.
+## L'emmener dans un autre jeu
+- « 🎤 Envoyer vers UltraStar » copie la chanson et ses fichiers dans le dossier de chansons de votre jeu.
+- « Exporter le dossier » crée « Artiste - Titre » où vous voulez : pratique pour l'emporter sur une clé USB ou un autre ordinateur.
+- Vous pouvez aussi copier le dossier à la main dans le dossier « songs » d'UltraStar Deluxe (ou celui de Vocaluxe ou Performous).
+- Si le jeu était déjà ouvert, actualisez la liste des chansons ou rouvrez-le.
+⚠ Copiez toujours le dossier entier. Le .txt seul, sans son audio, ne produit aucun son.
 
 # MIDI, micro, aperçu et envoi vers UltraStar
 ## Partir d'un MIDI
-- Fichier → « 🎹 Importer un MIDI… » (ou le bouton de l'écran d'accueil et de l'étape 2). Les fichiers .mid, .midi et karaoké .kar fonctionnent.
+- Fichier → « 🎹 Importer un MIDI… » (ou le bouton de l'écran d'accueil et de l'étape 2). Les fichiers .mid, .midi et karaoké .kar fonctionnent.
 - Choisissez la piste avec la mélodie chantée : l'appli marque celle qui ressemble à la voix. Avec des accords, la note la plus aiguë est gardée.
-- « Utiliser le tempo du MIDI » place les notes avec le tempo du fichier. Sinon, le BPM et le GAP de l'audio sont utilisés ; réglez le « Décalage » ou appuyez sur « Aligner sur la voix de l'audio ».
-- « Transposer » monte ou baisse tout en demi-tons. Avec un .kar, vous pouvez aussi utiliser ses paroles.
-- Ensuite, modifiez comme d'habitude. Fichier → « Exporter les notes en MIDI… » enregistre vos notes en MIDI.
+- « Utiliser le tempo du MIDI » place les notes avec le tempo du fichier. Sinon, le BPM et le GAP de l'audio sont utilisés ; réglez le « Décalage » ou appuyez sur « Aligner sur la voix de l'audio ».
+- « Transposer » monte ou baisse tout en demi-tons. Avec un .kar, vous pouvez aussi utiliser ses paroles.
+- Ensuite, modifiez comme d'habitude. Fichier → « Exporter les notes en MIDI… » enregistre vos notes en MIDI.
 ## Comparer avec un autre .txt (fantôme)
-- Fichier → « 👻 Comparer avec un autre .txt (fantôme)… » dessine une autre chanson UltraStar sur la carte, transparente, par-dessus la vôtre. Utile pour recaler une chanson aux notes proches (autre version, autre auteur…).
-- Dans la fenêtre « Fantôme », déplacez-le dans le temps (secondes) et en hauteur (demi-tons ou octaves) sans toucher votre chanson. « ✋ Déplacer à la souris » permet de le glisser directement sur la carte.
-- « Aligner le début » place sa première note au début de votre chanson et « 📍 Au curseur » au curseur de lecture. Vous pouvez le masquer, masquer ses paroles ou le rendre plus ou moins visible.
-- « Transférer dans votre chanson » : quand le fantôme est calé, « ⬇ Cette phrase » transfère la phrase au curseur (ou la suivante) et place le curseur sur la prochaine, pour avancer phrase par phrase ; « ⬇ Toutes les notes » les transfère toutes et « 🎵 Seulement les hauteurs » donne à vos notes sélectionnées (ou à toutes) la hauteur du fantôme sans changer leurs temps ni leurs paroles. Vos notes de ce passage sont remplacées ; Ctrl+Z l'annule.
+- Fichier → « 👻 Comparer avec un autre .txt (fantôme)… » dessine une autre chanson UltraStar sur la carte, transparente, par-dessus la vôtre. Utile pour recaler une chanson aux notes proches (autre version, autre auteur…).
+- Dans la fenêtre « Fantôme », déplacez-le dans le temps (secondes) et en hauteur (demi-tons ou octaves) sans toucher votre chanson. « ✋ Déplacer à la souris » permet de le glisser directement sur la carte.
+- « Aligner le début » place sa première note au début de votre chanson et « 📍 Au curseur » au curseur de lecture. Vous pouvez le masquer, masquer ses paroles ou le rendre plus ou moins visible.
+- « Transférer dans votre chanson » : quand le fantôme est calé, « ⬇ Cette phrase » transfère la phrase au curseur (ou la suivante) et place le curseur sur la prochaine, pour avancer phrase par phrase ; « ⬇ Toutes les notes » les transfère toutes et « 🎵 Seulement les hauteurs » donne à vos notes sélectionnées (ou à toutes) la hauteur du fantôme sans changer leurs temps ni leurs paroles. Vos notes de ce passage sont remplacées ; Ctrl+Z l'annule.
 ## Chanter avec le micro
-- Appuyez sur « 🎤 Chanter » en bas et lancez la chanson. Votre hauteur apparaît en ligne verte (juste) ou rouge (faux) sur les notes.
+- Appuyez sur « 🎤 Chanter » en bas et lancez la chanson. Votre hauteur apparaît en ligne verte (juste) ou rouge (faux) sur les notes.
 - La petite barre verte sous chaque note montre à quel point vous l'avez réussie, avec un score sur 10000.
 - L'octave n'a pas d'importance : un homme peut chanter une chanson de femme.
-- Dans « 🔊 Mixage », réglez la « Latence du micro » si votre ligne est toujours en retard, et la « Tolérance au chant » (Strict, Normal, Facile).
+- Dans « 🔊 Mixage », réglez la « Latence du micro » si votre ligne est toujours en retard, et la « Tolérance au chant » (Strict, Normal, Facile).
 - Plusieurs joueurs, comme dans UltraStar : en Mode Jeu, jusqu'à 6, chacun avec son nom, son micro et sa couleur (et dans un duo, quel chanteur il fait). Chacun apparaît dans sa couleur sur les notes et a son score.
 ## Aperçu plein écran
-- « ⛶ Aperçu » montre la chanson comme un karaoké : fond, notes, paroles qui se colorent et votre hauteur si vous chantez.
+- « ⛶ Aperçu » montre la chanson comme un karaoké : fond, notes, paroles qui se colorent et votre hauteur si vous chantez.
 - Espace : lecture ou pause. Flèches : 5 secondes en arrière ou en avant. M : micro. Échap : quitter.
 ## Envoyer vers UltraStar
-- À l'étape 5, « 🎤 Envoyer vers UltraStar » enregistre et copie la chanson (txt, audio, vidéo et images) dans le dossier des chansons d'UltraStar.
-- Le dossier est trouvé automatiquement ; sinon, ou si vous en utilisez un autre, appuyez sur « Changer… ».
+- À l'étape 5, « 🎤 Envoyer vers UltraStar » enregistre et copie la chanson (txt, audio, vidéo et images) dans le dossier des chansons d'UltraStar.
+- Le dossier est trouvé automatiquement ; sinon, ou si vous en utilisez un autre, appuyez sur « Changer… ».
 - Ouvrez ensuite UltraStar et actualisez la liste des chansons.
 ## Visite guidée
-- Une courte visite s'affiche la première fois. Vous pouvez la revoir dans Aide → « 🧭 Voir la visite guidée ».
+- Une courte visite s'affiche la première fois. Avancez avec les boutons, avec ← et → ou en cliquant sur les petits traits du haut ; à certains endroits, vous pouvez essayer ce qu'elle explique. Échap la ferme. Vous pouvez la revoir dans Aide → « 🗺 Voir la visite guidée ».
 
 # Annuler, vérifier, GAP automatique, duos et bibliothèque
 ## Annuler et rétablir
 - Ctrl+Z annule et Ctrl+Y rétablit n'importe quelle modification : notes, paroles, BPM, GAP, repères et infos de la chanson.
-- Édition → « 📜 Historique des modifications » montre chaque étape ; cliquez sur l'une pour y revenir. Vous pouvez aller et venir sans rien perdre.
+- Édition → « 📜 Historique des modifications » montre chaque étape ; cliquez sur l'une pour y revenir. Vous pouvez aller et venir sans rien perdre.
 ## Vérifier avant d'enregistrer
-- À l'enregistrement, si quelque chose cloche, « 🔎 Vérifier la chanson » s'ouvre : notes qui se chevauchent, syllabes vides, phrases trop longues, infos ou fichiers manquants.
-- Cliquez sur un problème pour aller à la note. « 🔧 Corriger » le règle automatiquement (et peut être annulé). Vous pouvez aussi « Enregistrer quand même ».
+- À l'enregistrement, si quelque chose cloche, « 🔎 Vérifier la chanson » s'ouvre : notes qui se chevauchent, syllabes vides, phrases trop longues, infos ou fichiers manquants.
+- Cliquez sur un problème pour aller à la note. « 🔧 Corriger » le règle automatiquement (et peut être annulé). Vous pouvez aussi « Enregistrer quand même ».
 ## GAP automatique
-- « 🎯 Sur la voix » (étape 2, Repères ou menu Édition) écoute où chante la voix et déplace toutes les notes pour qu'elles tombent pile là.
+- « 🎯 Sur la voix » (étape 2, Repères ou menu Édition) écoute où chante la voix et déplace toutes les notes pour qu'elles tombent pile là.
 - S'il n'y a pas encore de notes, le GAP est placé là où la voix commence à chanter.
 ## Duo depuis deux pistes vocales
-- Étape 4 → « 👥 Depuis deux pistes… ». Choisissez d'où vient chaque chanteur : la voix principale et les chœurs séparés, l'audio d'origine ou un autre fichier.
+- Étape 4 → « 👥 Depuis deux pistes… ». Choisissez d'où vient chaque chanteur : la voix principale et les chœurs séparés, l'audio d'origine ou un autre fichier.
 - Les notes de chacun sont tirées de sa piste avec le BPM et le GAP actuels.
 ## Vérifier toute la bibliothèque
-- Outils → « 🔧 Vérifier et corriger la bibliothèque… » vérifie toutes les chansons du dossier.
-- Cochez celles que vous voulez et appuyez sur « Corriger » : une copie de l'original est conservée (.txt.bak) et vous pouvez la restaurer.
+- Outils → « 🔧 Vérifier et corriger la bibliothèque… » vérifie toutes les chansons du dossier.
+- Cochez celles que vous voulez et appuyez sur « Corriger » : une copie de l'original est conservée (.txt.bak) et vous pouvez la restaurer.
 ## Édition plus confortable
-- Le mixage (volumes, son des tons, stéréo, micro) est dans la barre de droite : le bouton « 🔊 Mixage » l'affiche ou le masque.
-- Sur l'écran d'accueil, vous choisissez ce qui se passe à l'ouverture d'un audio : « Rien, je m'en occupe », « Seulement les notes » ou « Tout automatique ».
-- Si des notes apparaissent là où personne ne chante, augmentez le « Filtre de fausses notes » de l'étape 2 ; s'il manque des notes, baissez-le. Effet immédiat.
-- Si les paroles commencent trop tôt, sélectionnez la note et appuyez sur « Après ⏵ » (Alt+→) : cette syllabe et les suivantes passent à la note suivante. « ⏴ Avant » (Alt+←) fait l'inverse.
-- « ✂ Couper ici » (K) coupe la note sur la ligne de lecture ; « Fusionner » (M) avec une seule note la joint à la suivante.
-- « 🔁 Répéter la phrase » (touche O) rejoue en boucle la phrase de la note sélectionnée : idéal pour ajuster les notes ou répéter.
-- Vitesse (à côté de « Répéter la phrase ») : choisissez 0,5× ou 0,75× pour entendre lentement la hauteur de chaque note, ou 1,5×–2× pour survoler. Seule la vitesse change, pas la hauteur.
-- Hauteur de la carte (en haut à droite de la carte des notes) : « ↕ Notes utilisées » agrandit la carte aux hauteurs de la chanson et « ↕ Toute la carte » montre de Do2 à Do7. Le curseur « Hauteur » (ou Ctrl + Maj + molette) règle à la main et Alt + molette monte ou descend.
+- Le mixage (volumes, son des tons, stéréo, micro) est dans la barre de droite : le bouton « 🔊 Mixage » l'affiche ou le masque.
+- Masquer les panneaux latéraux : cliquez sur la flèche entre chaque panneau et la carte, ou appuyez sur F7 (gauche) et F8 (droite), pour laisser plus de place aux notes. Une bande étroite reste au bord ; cliquez dessus pour faire revenir le panneau. C'est aussi dans le menu Affichage, et le choix est gardé pour la prochaine fois.
+- Sur l'écran d'accueil, vous choisissez ce qui se passe à l'ouverture d'un audio : « Rien, je m'en occupe », « Seulement les notes » ou « Tout automatique ».
+- Si des notes apparaissent là où personne ne chante, augmentez le « Filtre de fausses notes » de l'étape 2 ; s'il manque des notes, baissez-le. Effet immédiat.
+- Si les paroles commencent trop tôt, sélectionnez la note et appuyez sur « Après ⏵ » (Alt+→) : cette syllabe et les suivantes passent à la note suivante. « ⏴ Avant » (Alt+←) fait l'inverse.
+- « ✂ Couper ici » (K) coupe la note sur la ligne de lecture ; « Fusionner » (M) avec une seule note la joint à la suivante.
+- « 🔁 Répéter la phrase » (touche O) rejoue en boucle la phrase de la note sélectionnée : idéal pour ajuster les notes ou répéter.
+- Vitesse (à côté de « Répéter la phrase ») : choisissez 0,5× ou 0,75× pour entendre lentement la hauteur de chaque note, ou 1,5×–2× pour survoler. Seule la vitesse change, pas la hauteur.
+- Hauteur de la carte (en haut à droite de la carte des notes) : « ↕ Notes utilisées » agrandit la carte aux hauteurs de la chanson et « ↕ Toute la carte » montre de Do2 à Do7. Le curseur « Hauteur » (ou Ctrl + Maj + molette) règle à la main et Alt + molette monte ou descend.
 - Chaque minute, une copie de sécurité des modifications non enregistrées est conservée. Si l'appli se ferme brutalement, elle propose de récupérer la chanson à la réouverture.
 - Si vous fermez la fenêtre avec des modifications non enregistrées, elle demande s'il faut les enregistrer.
-
 ## Corriger ce que le mode automatique a produit
 - 🎯 Ajuster à la voix (touche A) : allonge, raccourcit ou déplace les notes sélectionnées pour couvrir exactement ce que chante la voix.
 - ✖ Pinceau gomme (touche X, en bas) : maintenez le bouton de la souris et passez sur les notes en trop pour les supprimer d'un coup.
 - Fusionner le vibrato : fusionne en une seule note les notes courtes consécutives de même hauteur qui apparaissent avec le vibrato (avec plusieurs notes sélectionnées, ou toute la chanson depuis le menu Éditer).
-- 🔍 Vérifier phrase par phrase (barre de droite) : écoutez chaque phrase et appuyez sur « Accepter et continuer » ou « Refaire cette phrase » avec une autre sensibilité ; les syllabes sont conservées.
+- 🔍 Vérifier phrase par phrase (barre de droite) : écoutez chaque phrase et appuyez sur « Accepter et continuer » ou « Refaire cette phrase » avec une autre sensibilité ; les syllabes sont conservées.
 - Mots de Whisper : les mots reconnus par Whisper s'affichent sur l'onde, pour voir si une syllabe est décalée (se désactive dans les Préférences).
 - Phrase +8va / Phrase −8va : monte ou baisse d'une octave toute la phrase de la note sélectionnée.
-
 ## Paroles d'internet, glisser des fichiers, vidéo et nouvelles versions
-- 🌐 Chercher des paroles synchronisées (étape 3) : cherche sur LRCLIB, une base de données publique. Si les paroles ont des temps, chaque ligne se place seule sur les notes chantées à ce moment. « Caler sur le début de la voix » corrige un audio qui commence plus tôt ou plus tard ; « Décaler » déplace tous les temps à la main. La recherche se fait par artiste et titre (rien d'autre n'est envoyé).
+- 🌐 Chercher des paroles synchronisées (étape 3) : cherche sur LRCLIB, une base de données publique. Si les paroles ont des temps, chaque ligne se place seule sur les notes chantées à ce moment. « Caler sur le début de la voix » corrige un audio qui commence plus tôt ou plus tard ; « Décaler » déplace tous les temps à la main. La recherche se fait par artiste et titre (rien d'autre n'est envoyé).
 - Glissez un audio ou une vidéo sur la fenêtre pour créer un projet, un .txt pour ouvrir une chanson ou un MIDI pour l'importer.
 - L'aperçu plein écran affiche la vidéo de la chanson (ffmpeg nécessaire). En bas, réglez le décalage de la vidéo (#VIDEOGAP) en la regardant, ou avec les touches , et . (±0,05 s).
-- « 🎯 Calculer tout seul » (à côté du décalage de la vidéo) compare le son de la vidéo avec l'audio de la chanson et règle le décalage tout seul. Très utile avec les vidéos de fans (AMV). Si la vidéo a une autre version de la musique, réglez-le à la main.
+- « 🎯 Calculer tout seul » (à côté du décalage de la vidéo) compare le son de la vidéo avec l'audio de la chanson et règle le décalage tout seul. Très utile avec les vidéos de fans (AMV). Si la vidéo a une autre version de la musique, réglez-le à la main.
 - Au démarrage, l'app vérifie sur GitHub s'il existe une nouvelle version publiée et vous prévient sur l'écran d'accueil. Désactivable dans le menu Aide.
-
 ## Bibliothèque, orthographe, difficulté et corrections automatiques
-- Bibliothèque (accueil) : filtrez par genre, langue, édition, année, chansons avec des fichiers manquants ou un ancien encodage. Cochez-en plusieurs et appuyez sur « 🏷 Modifier les données… » pour changer genre, langue, édition, année ou auteur d'un coup (une copie .txt.bak est conservée).
-- Au-dessus de la liste : la recherche, l'ordre (aussi par dernières ajoutées), « Filtres » et « En choisir plusieurs ». Dans « ⋯ Options », vous pouvez changer de dossier, l'ouvrir, actualiser la liste ou enregistrer le recueil en PDF.
-- « 📄 Recueil PDF… » enregistre la liste des chansons affichées, triée par artiste, pour l'imprimer ou la partager.
-- La ✖ à côté d'une chanson (dans la bibliothèque ou dans « Projets récents ») la retire de la liste ou supprime ses fichiers, au choix. La suppression les envoie dans la corbeille du système, d'où vous pouvez les récupérer ; si un dossier ne contient que cette chanson, tout le dossier part. « Réafficher les retirées » les remet dans la liste.
-- Les anciens .txt en Windows-1252/Latin-1 ou aux accents abîmés (« canciÃ³n ») sont lus correctement et enregistrés en UTF-8.
-- Si vous ouvrez un .txt sans son audio ni sa vidéo mais avec des liens YouTube dans le texte (par exemple « #VIDEO:4U1aaTW8rzE », un lien complet ou « v=…,co=… »), « ⬇ Télécharger ce qui manque » est proposé avec yt-dlp. C'est enregistré à côté de la chanson ; enregistrez ensuite le .txt. Si vous fermez la fenêtre, elle reste accessible à l'étape 1. Si le texte contient un fond (« bg= ») ou des recadrages (« co-crop », « bg-resize »…), vous pouvez aussi cocher le téléchargement du fond et le recadrage des images (facultatif, avec ffmpeg).
-- 🔤 Vérifier l'orthographe (étape 3 ou menu Éditer) : souligne en rouge les mots absents du dictionnaire de la langue de la chanson. Le dictionnaire est téléchargé la première fois. « ➕ Il est correct » l'ajoute à vos mots.
+- Bibliothèque (accueil) : filtrez par genre, langue, édition, année, chansons avec des fichiers manquants ou un ancien encodage. Cochez-en plusieurs et appuyez sur « 🏷 Modifier les données… » pour changer genre, langue, édition, année ou auteur d'un coup (une copie .txt.bak est conservée).
+- Au-dessus de la liste : la recherche, l'ordre (aussi par dernières ajoutées), « Filtres » et « En choisir plusieurs ». Dans « ⋯ Options », vous pouvez changer de dossier, l'ouvrir, actualiser la liste ou enregistrer le recueil en PDF.
+- « 📄 Recueil PDF… » enregistre la liste des chansons affichées, triée par artiste, pour l'imprimer ou la partager.
+- La ✖ à côté d'une chanson (dans la bibliothèque ou dans « Projets récents ») la retire de la liste ou supprime ses fichiers, au choix. La suppression les envoie dans la corbeille du système, d'où vous pouvez les récupérer ; si un dossier ne contient que cette chanson, tout le dossier part. « Réafficher les retirées » les remet dans la liste.
+- Les anciens .txt en Windows-1252/Latin-1 ou aux accents abîmés (« canciÃ³n ») sont lus correctement et enregistrés en UTF-8.
+- Si vous ouvrez un .txt sans son audio ni sa vidéo mais avec des liens YouTube dans le texte (par exemple « #VIDEO:4U1aaTW8rzE », un lien complet ou « v=…,co=… »), « ⬇ Télécharger ce qui manque » est proposé avec yt-dlp. C'est enregistré à côté de la chanson ; enregistrez ensuite le .txt. Si vous fermez la fenêtre, elle reste accessible à l'étape 1. Si le texte contient un fond (« bg= ») ou des recadrages (« co-crop », « bg-resize »…), vous pouvez aussi cocher le téléchargement du fond et le recadrage des images (facultatif, avec ffmpeg).
+- 🔤 Vérifier l'orthographe (étape 3 ou menu Éditer) : souligne en rouge les mots absents du dictionnaire de la langue de la chanson. Le dictionnaire est téléchargé la première fois. « ➕ Il est correct » l'ajoute à vos mots.
 - 🔎 Vérifier affiche la difficulté (syllabes par seconde, tessiture et sauts) et signale les phrases presque impossibles à chanter, les espaces mal placés, les longues pauses dans une phrase et les notes dorées trop nombreuses ; presque tout se corrige en un clic.
-- Menu Éditer : « Placer les sauts de phrase sur les pauses de la voix » et « ⭐ Marquer les notes dorées automatiquement ».
+- Menu Éditer : « Placer les sauts de phrase sur les pauses de la voix » et « ⭐ Marquer les notes dorées automatiquement ».
 
 # Outils installés
 Tout s'installe dans le dossier de l'application, sans droits administrateur.
 - Outils d'IA (Demucs, Whisper et le séparateur de chœurs) : plusieurs Go.
 - yt-dlp : pour télécharger depuis YouTube (environ 35 Mo).
 - ffmpeg : pour convertir vidéo et audio (environ 80 Mo).
-- IA supplémentaire (facultatif, dans Outils → Outils d'IA) : CREPE détecte la hauteur de la voix avec l'IA, plus précis avec de la musique ; choisissez-le dans « Détection de la hauteur » à l'étape 2 (tiny est rapide, full est le plus précis ; RMVPE fait de même avec une IA entraînée sur le chant, souvent plus juste sur les voix chantées). WhisperX reconnaît les paroles avec le moment exact de chaque mot ; activez-le à l'étape 3 avec « Utiliser WhisperX ».
+- Whisper a des modèles de différentes tailles : « small » est un bon équilibre ; « medium » et « large » sont plus justes mais plus lents.
+- IA supplémentaire (facultatif, dans Outils → Outils d'IA) : CREPE détecte la hauteur de la voix avec l'IA, plus précis avec de la musique ; choisissez-le dans « Détection de la hauteur » à l'étape 2 (tiny est rapide, full est le plus précis ; RMVPE fait de même avec une IA entraînée sur le chant, souvent plus juste sur les voix chantées). WhisperX reconnaît les paroles avec le moment exact de chaque mot ; activez-le à l'étape 3 avec « Utiliser WhisperX ».
 
 # Problèmes fréquents
-- Aucun son : vérifiez le volume «Chanson» dans la barre du bas ou dans la fenêtre de Mixage.
-- Toutes les notes sont décalées : vérifiez le GAP, ou le BPM si elles dérivent peu à peu.
-- Tempo doublé ou divisé : utilisez «👏 Taper le rythme» ou un «Tempo fixe».
-- Notes en trop là où il y a des chœurs : séparez les chœurs (étape 1) et réanalysez.
-- Notes une octave trop haut ou trop bas : sélectionnez-les et utilisez «+1 octave» ou «−1 octave».
-- YouTube ne télécharge pas : dans Outils → Outils d'IA, ouvrez «Dépendances» et cliquez sur «Mettre à jour» pour yt-dlp.
-- Mettre à jour : dans la même fenêtre, chaque IA, yt-dlp et ffmpeg ont leur bouton «Mettre à jour». Les modèles d'IA n'ont pas besoin de mise à jour.
+Cherchez ce qui vous arrive : après chaque problème viennent la cause la plus fréquente et la solution.
+## En créant une chanson
+- Très peu de notes : la voix a été mal isolée ou le filtre est trop strict. Écoutez la voix seule à l'étape 1 et baissez « Filtre de fausses notes » à l'étape 2.
+- Des notes là où personne ne chante : augmentez « Filtre de fausses notes », ou supprimez celles en rouge avec « 🔇 Supprimer les notes sans voix ».
+- Des notes en trop là où il y a des chœurs : séparez les chœurs à l'étape 1 et analysez de nouveau.
+- Le tempo sort au double ou à la moitié : utilisez « 👏 Taper le rythme » ou un « Tempo fixe » et analysez de nouveau.
+- Les paroles reconnues n'ont pas de sens : indiquez la langue à l'étape 4, choisissez un modèle plus grand ou collez les vraies paroles.
+- C'est très long : sans GPU, c'est normal. Essayez un modèle plus petit, fermez d'autres programmes et laissez-le travailler.
+## En écoutant et en éditant
+- Aucun son : vérifiez le volume de la chanson dans la barre du bas ou dans « 🔊 Mixage », et que l'écoute de la voix seule n'est pas cochée.
+- Toutes les notes sont en avance ou en retard : c'est le GAP. Édition → « 🎤 Notes et voix » → « 🎯 Ajuster le GAP sur la voix ».
+- Les notes se décalent peu à peu : c'est le BPM, ou vous avez mis une autre version de la chanson. Essayez « 🎤 Caler les notes sur la voix ».
+- Des notes sont une octave trop haut ou trop bas : sélectionnez-les et utilisez « +1 octave » ou « −1 octave ».
+- Vous ne trouvez pas un bouton cité par le manuel : vous êtes sans doute en mode « Simple ». Passez en « Avancé » en haut.
+- Vous avez abîmé quelque chose : Ctrl+Z, autant de fois qu'il le faut. Dans Édition → « 📜 Historique des modifications… », vous revenez à n'importe quel moment.
+## En chantant
+- On n'entend pas le micro : Outils → « 🎤 Configurer les micros… », choisissez le micro et testez-le. Vérifiez aussi que le système l'autorise pour ce programme.
+- Vous chantez bien et rien ne compte : le micro arrive sans doute en retard. Réglez « 🎤 Latence du micro » et évitez le Bluetooth.
+- Des points sans chanter : le micro entend les enceintes. Baissez le volume ou la sensibilité.
+- La vidéo de fond ne se voit pas : installez ffmpeg.
+## Installer et télécharger
+- YouTube ne télécharge pas : dans Outils → Outils d'IA, ouvrez « Dépendances » et mettez yt-dlp à jour. YouTube change souvent et cela suffit presque toujours.
+- La vidéo est privée, a une limite d'âge ou donne l'erreur 403 : voyez les options avancées de la carte YouTube.
+- Une vidéo ne se convertit pas dans un format : cliquez sur « Installer ffmpeg complet ».
+- Mettre à jour : dans cette même fenêtre, chaque IA, yt-dlp et ffmpeg ont leur bouton. Les modèles d'IA n'ont pas besoin de mise à jour.
+💡 Rien de tout cela ne marche ? Aide → « 🐞 Rapport de débogage » prépare un texte avec les données du programme pour signaler le problème.
 
 # Glossaire
-- Note normale : chantée et notée.
-- Note dorée : rapporte plus de points.
-- Note libre (freestyle) : non notée.
-- Rap : noté sur le rythme, pas sur la hauteur.
-- Phrase : un groupe de notes affichées ensemble.
+Les mots du programme et de ce manuel, expliqués en une ligne.
+## Les notes
+- Note normale : chantée et comptée.
+- Note dorée : vaut le double. À mettre sur des notes longues ou importantes.
+- Note libre (freestyle) : ne compte pas ; pour les cris ou les passages parlés.
+- Rap : compte pour le rythme, pas pour la hauteur.
+- Note fantôme : une fausse note que la détection a mise là où l'on ne chante pas.
+- Hauteur : si une note est aiguë ou grave. Sur la carte, plus haut veut dire plus aigu.
+- Demi-ton : le plus petit écart entre deux notes (Do → Do#).
+- Octave : 12 demi-tons. La même note, plus aiguë ou plus grave.
+- Vibrato : quand la voix tremble un peu autour d'une note longue. C'est une seule note.
+## Le rythme
 - Temps (beat) : l'unité de temps du .txt.
-- Demi-ton : le plus petit écart entre deux notes. Une octave fait 12 demi-tons.
+- BPM : la vitesse. Plus il est élevé, plus les temps sont courts.
+- GAP : le moment de l'audio où commence le temps 0.
+- Métronome : le clic qui marque le rythme, pour vérifier que le tempo est bon.
+## Les paroles
+- Syllabe : le morceau de mot qui va sur chaque note.
+- Phrase : les notes affichées ensemble à l'écran. « Fin de phrase » coupe la ligne.
+- Synalèphe : deux mots chantés sur une seule note, comme « tu as ». On les relie avec « _ ».
+- Prolongation (~) : une note de plus pour la syllabe précédente.
+## La chanson
+- Voix isolée : la piste avec seulement la voix, sans instruments.
+- Instrumental : le contraire, la musique sans la voix.
+- Chœurs : les voix de fond qui accompagnent la principale.
+- Duo : une chanson à deux chanteurs, chacun avec ses notes.
+- Aperçu : le passage qui s'entend en parcourant le menu. C'est aussi l'écran qui montre le résultat.
+- Medley : un pot-pourri ; on ne chante qu'un passage de chaque chanson.
+- Mode kiosque : le plein écran pour les fêtes, pensé pour la manette ou pour être utilisé de loin.
 
 # Pour les curieux : programmes et mots techniques
 Rien de tout cela n'est nécessaire pour créer des chansons ou chanter : c'est pour qui veut savoir ce qu'il y a derrière.
 ## L'ordinateur
-- CPU (processeur) : le « cerveau » général de l'ordinateur. Il fait de tout, mais petit à petit : les IA fonctionnent avec lui, seulement plus lentement.
+- CPU (processeur) : le « cerveau » général de l'ordinateur. Il fait de tout, mais petit à petit : les IA fonctionnent avec lui, seulement plus lentement.
 - GPU (la puce graphique, intégrée au processeur ou sur une carte à part) : une puce faite pour réaliser des milliers de petits calculs à la fois. Elle a été créée pour les jeux, mais les IA font justement ce genre de calculs, donc avec elle elles vont bien plus vite.
 - VRAM : la mémoire propre du GPU. Si une IA n'y tient pas, l'app recommence avec le processeur.
 - CUDA : le système de NVIDIA qui permet aux programmes d'utiliser ses cartes pour autre chose que l'affichage. C'est le plus répandu pour l'IA.
@@ -336,24 +547,24 @@ Rien de tout cela n'est nécessaire pour créer des chansons ou chanter : c'est 
 - Vulkan, VA-API, DirectX, Metal : des systèmes pour dessiner à l'écran ou lire la vidéo avec le GPU. L'app les utilise pour dessiner sa fenêtre, mais ils ne servent pas aux IA audio.
 - Threads et cœurs : un processeur a plusieurs cœurs et peut faire plusieurs tâches à la fois. Plus de threads dans Demucs va plus vite, mais utilise plus de mémoire.
 ## Programmes utilisés par l'app
-- ffmpeg : le « couteau suisse » de l'audio et de la vidéo, libre et gratuit. Il lit presque tous les formats et convertit de l'un à l'autre (par exemple une vidéo YouTube en mp3 et mp4).
+- ffmpeg : le « couteau suisse » de l'audio et de la vidéo, libre et gratuit. Il lit presque tous les formats et convertit de l'un à l'autre (par exemple une vidéo YouTube en mp3 et mp4).
 - yt-dlp : un programme libre qui télécharge l'audio et la vidéo de YouTube et de centaines d'autres sites. YouTube change souvent, c'est pourquoi il faut parfois le mettre à jour.
 - Python : un langage de programmation très utilisé en IA. Demucs, Whisper et CREPE sont écrits avec.
-- Environnement Python (venv) : un dossier avec son propre Python et ses bibliothèques, séparé du reste du système. Ainsi ce que l'app installe n'abîme rien sur ton ordinateur et s'efface sans laisser de trace.
+- Environnement Python (venv) : un dossier avec son propre Python et ses bibliothèques, séparé du reste du système. Ainsi ce que l'app installe n'abîme rien sur votre ordinateur et s'efface sans laisser de trace.
 - uv et pip : les programmes qui téléchargent et installent les bibliothèques Python. uv est plus récent et bien plus rapide.
 - PyTorch : la bibliothèque sur laquelle tournent Demucs, Whisper et CREPE. Il en existe une version pour chaque type de GPU (NVIDIA, AMD ou processeur seul), et l'app choisit la tienne.
 ## Intelligence artificielle
-- Modèle d'IA : un fichier avec ce qu'un réseau de neurones a « appris » en écoutant des milliers de chansons ou des heures de voix. Ce n'est pas un programme en soi : le programme le charge et l'utilise.
-- Modèle local : un modèle qui tourne sur ton propre ordinateur, sans internet et sans envoyer ta musique nulle part. Toutes les IA d'UltraStarT sont locales ; elles ne se téléchargent que la première fois.
-- Entraîner et inférer : entraîner, c'est apprendre au modèle (ses auteurs l'ont fait, avec d'énormes ordinateurs) ; inférer, c'est l'utiliser, ce que fait ton ordinateur.
+- Modèle d'IA : un fichier avec ce qu'un réseau de neurones a « appris » en écoutant des milliers de chansons ou des heures de voix. Ce n'est pas un programme en soi : le programme le charge et l'utilise.
+- Modèle local : un modèle qui tourne sur votre propre ordinateur, sans internet et sans envoyer votre musique nulle part. Toutes les IA d'UltraStarT sont locales ; elles ne se téléchargent que la première fois.
+- Entraîner et inférer : entraîner, c'est apprendre au modèle (ses auteurs l'ont fait, avec d'énormes ordinateurs) ; inférer, c'est l'utiliser, ce que fait votre ordinateur.
 - Demucs (de Meta) : sépare une chanson en voix, batterie, basse et le reste.
 - RoFormer (avec audio-separator) : une autre famille de modèles pour séparer la voix ; elle la laisse en général plus propre et sait aussi séparer la voix principale des chœurs.
-- Whisper (d'OpenAI) : reconnaît ce qui est dit ou chanté et l'écrit. Ses modèles vont de « tiny » (rapide, plus d'erreurs) à « large » (lent, plus juste).
+- Whisper (d'OpenAI) : reconnaît ce qui est dit ou chanté et l'écrit. Ses modèles vont de « tiny » (rapide, plus d'erreurs) à « large » (lent, plus juste).
 - WhisperX : Whisper plus une seconde étape qui trouve le moment exact de chaque mot.
 - CREPE et RMVPE : détectent la hauteur (la note) de la voix à chaque instant. RMVPE est entraîné sur des voix chantées.
-- Hallucination : quand une IA invente quelque chose qui n'existe pas, comme Whisper qui écrit « Sous-titres par… » sur un silence. L'app retire les plus connues.
+- Hallucination : quand une IA invente quelque chose qui n'existe pas, comme Whisper qui écrit « Sous-titres par… » sur un silence. L'app retire les plus connues.
 ## Audio et vidéo
-- Format et codec : le format est « l'emballage » du fichier (mp3, ogg, m4a, mp4, webm…) et le codec la façon dont le contenu est compressé.
+- Format et codec : le format est « l'emballage » du fichier (mp3, ogg, m4a, mp4, webm…) et le codec la façon dont le contenu est compressé.
 - WAV : audio non compressé. Il prend beaucoup de place mais ne perd pas en qualité ; l'app l'utilise en interne.
 - Fréquence d'échantillonnage : combien de fois par seconde le son est mesuré (44 100 ou 48 000, c'est normal).
 - Piste (stem) : chaque partie séparée d'une chanson : voix, batterie, basse, instruments…

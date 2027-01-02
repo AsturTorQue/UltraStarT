@@ -712,9 +712,14 @@ impl App {
             slider(ui, &mut self.vol_voice, t("🎤 Voz"), t("Volumen de la voz aislada (súbela y baja la canción para oír solo al cantante)"));
         }
         slider(ui, &mut self.vol_notes, t("🎹 Tonos"), t("Volumen del tono de las notas: súbelo o bájalo para compararlo con lo que canta la voz"));
-        let b = egui::Button::new(t("🔊 Mezcla")).fill(if self.show_mixer { self.th.accent.linear_multiply(0.5) } else { self.th.panel });
+        // (with that panel hidden, it isn't in sight)
+        let mixing = self.show_mixer && !self.panel_folded(foldpanels::Side::Right);
+        let b = egui::Button::new(t("🔊 Mezcla")).fill(if mixing { self.th.accent.linear_multiply(0.5) } else { self.th.panel });
         if !self.simple && ui.add(b).on_hover_text(t("Muestra u oculta la mezcla en la barra de la derecha")).clicked() {
-            self.show_mixer = !self.show_mixer;
+            self.show_mixer = !mixing;
+            if self.show_mixer {
+                self.fold_panel(foldpanels::Side::Right, false);
+            }
             self.save_config();
         }
         if changed {
@@ -722,115 +727,73 @@ impl App {
         }
     }
 
-    /// Every listening control, shown as a foldable block at the top of the right-hand bar.
+    /// Every listening control (the box it is in folds).
     pub(super) fn mixer_panel(&mut self, ui: &mut egui::Ui) {
+        let dim = self.th.dim;
         let mut changed = false;
-        let head = egui::Button::new(RichText::new(format!("{}  {}", if self.show_mixer { "⏷" } else { "⏵" }, t("🔊 Mezcla y comparación de tono"))).strong()).frame(false);
-        if ui.add(head).on_hover_text(t("Ajusta qué se oye para comparar el tono de cada nota con la voz.")).clicked() {
-            self.show_mixer = !self.show_mixer;
-            self.save_config();
-        }
-        if !self.show_mixer {
-            ui.separator();
-            return;
-        }
         let mut karaoke_changed = false;
-        {
-            ui.spacing_mut().slider_width = (ui.available_width() - 120.0).clamp(70.0, 200.0);
-            egui::Grid::new("mixer").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                let mut row = |ui: &mut egui::Ui, label: &str, v: &mut f32, enabled: bool| {
-                    ui.label(label);
-                    let r = ui.add_enabled(enabled, egui::Slider::new(v, 0.0..=1.0).custom_formatter(|x, _| format!("{:.0} %", x * 100.0)));
-                    if r.drag_stopped() || (r.changed() && !r.dragged()) {
-                        changed = true;
-                    }
-                    ui.end_row();
-                };
-                row(ui, t("🎵 Canción"), &mut self.vol_audio, true);
-                ui.label(t("Karaoke"));
-                ui.horizontal(|ui| {
-                    let has_music = self.instrumental.is_some();
-                    let tip = t("Quita la voz y deja sonar solo la música, para cantar encima. Usa la música que sale al aislar la voz (paso 1).");
-                    if ui.add_enabled(has_music, egui::Checkbox::new(&mut self.karaoke, t("Solo música (sin voz)"))).on_hover_text(tip).on_disabled_hover_text(tip).changed() {
-                        karaoke_changed = true;
-                    }
-                    if !has_music && self.audio.is_some() && ui.add_enabled(!self.busy(), egui::Button::new(t("🎤 Aislar voz")).small()).on_hover_text(tip).clicked() {
-                        self.start_isolation();
-                    }
-                });
-                ui.end_row();
-                let has_voice = self.vocal.is_some();
-                row(ui, t("🎤 Voz aislada"), &mut self.vol_voice, has_voice);
-                if self.backing.is_some() {
-                    row(ui, t("👥 Coros"), &mut self.vol_backing, true);
-                }
-                row(ui, t("🎹 Tonos de las notas"), &mut self.vol_notes, true);
-                row(ui, t("Metrónomo"), &mut self.vol_click, true);
+        // each name over its control; the figure goes after the bar
+        ui.spacing_mut().slider_width = (ui.available_width() - 74.0).max(80.0);
+        let name = |ui: &mut egui::Ui, text: &str| {
+            ui.label(RichText::new(text).color(dim));
+        };
+        let mut volume = |ui: &mut egui::Ui, label: &str, v: &mut f32, enabled: bool| {
+            name(ui, label);
+            let r = ui.add_enabled(enabled, egui::Slider::new(v, 0.0..=1.0).custom_formatter(|x, _| format!("{:.0} %", x * 100.0)));
+            if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                changed = true;
+            }
+        };
+        volume(ui, t("🎵 Canción"), &mut self.vol_audio, true);
+        ui.horizontal_wrapped(|ui| {
+            let has_music = self.instrumental.is_some();
+            let tip = t("Quita la voz y deja sonar solo la música, para cantar encima. Usa la música que sale al aislar la voz (paso 1).");
+            if ui.add_enabled(has_music, egui::Checkbox::new(&mut self.karaoke, t("Solo música (sin voz)"))).on_hover_text(tip).on_disabled_hover_text(tip).changed() {
+                karaoke_changed = true;
+            }
+            if !has_music && self.audio.is_some() && ui.add_enabled(!self.busy(), egui::Button::new(t("🎤 Aislar voz"))).on_hover_text(tip).clicked() {
+                self.start_isolation();
+            }
+        });
+        let has_voice = self.vocal.is_some();
+        volume(ui, t("🎤 Voz aislada"), &mut self.vol_voice, has_voice);
+        if self.backing.is_some() {
+            volume(ui, t("👥 Coros"), &mut self.vol_backing, true);
+        }
+        volume(ui, t("🎹 Tonos de las notas"), &mut self.vol_notes, true);
+        volume(ui, t("Metrónomo"), &mut self.vol_click, true);
 
-                ui.label(t("Sonido de los tonos"));
-                kit::choice(ui, "timbre", 100.0, self.timbre.label(), Timbre::ALL.map(|x| x.label()), |ui| {
-                    for tb in Timbre::ALL {
-                        if ui.selectable_value(&mut self.timbre, tb, tb.label()).changed() {
-                            changed = true;
-                        }
-                    }
-                });
-                ui.end_row();
-
-                ui.label(t("Octava de los tonos"));
-                ui.horizontal(|ui| {
-                    for o in -2..=2 {
-                        let txt = if o > 0 { format!("+{o}") } else { o.to_string() };
-                        if ui.selectable_value(&mut self.tone_octave, o, txt).changed() {
-                            changed = true;
-                        }
-                    }
-                })
-                .response
-                .on_hover_text(t("Solo cambia cómo suenan los tonos (no las notas): útil para comparar con voces graves o agudas"));
-                ui.end_row();
-
-                ui.label(t("Antes de la nota"));
-                ui.add(egui::Slider::new(&mut self.pre_roll, 0.0..=2.0).custom_formatter(|x, _| format!("{x:.1} s")))
-                    .on_hover_text(t("Cuánto audio suena antes de la nota al escucharla, para tener contexto"));
-                ui.end_row();
-
-                ui.label(t("🎤 Retardo del micrófono"));
-                if ui
-                    .add(egui::Slider::new(&mut self.mic_latency_ms, 0.0..=500.0).custom_formatter(|x, _| format!("{x:.0} ms")))
-                    .on_hover_text(t("Si tu tono aparece siempre un poco tarde respecto a las notas, sube este valor"))
-                    .changed()
-                {
+        name(ui, t("Sonido de los tonos"));
+        kit::choice(ui, "timbre", 100.0, self.timbre.label(), Timbre::ALL.map(|x| x.label()), |ui| {
+            for tb in Timbre::ALL {
+                if ui.selectable_value(&mut self.timbre, tb, tb.label()).changed() {
                     changed = true;
                 }
-                ui.end_row();
+            }
+        });
+        let tip = t("Solo cambia cómo suenan los tonos (no las notas): útil para comparar con voces graves o agudas");
+        ui.label(RichText::new(t("Octava de los tonos")).color(dim)).on_hover_text(tip);
+        changed |= kit::segmented(ui, &mut self.tone_octave, &[(-2, "-2"), (-1, "-1"), (0, "0"), (1, "+1"), (2, "+2")]);
 
-                ui.label(t("Margen al cantar"));
-                ui.horizontal(|ui| {
-                    for (v, l) in [(0.5f32, t("Estricto")), (1.0, t("Normal")), (2.0, t("Fácil"))] {
-                        if ui.selectable_value(&mut self.sing_tolerance, v, l).changed() {
-                            changed = true;
-                        }
-                    }
-                })
-                .response
-                .on_hover_text(t("Cuántos semitonos puedes desviarte para que la nota cuente como acertada"));
-                ui.end_row();
-            });
-            ui.add_space(4.0);
-            if ui
-                .checkbox(&mut self.stereo_split, t("Separar en estéreo: canción a la izquierda, tonos a la derecha"))
-                .on_hover_text(t("Con auriculares oyes cada cosa por un oído y es más fácil notar si el tono coincide"))
-                .changed()
-            {
-                changed = true;
-            }
-            if self.vocal.is_some() && ui.checkbox(&mut self.listen_vocal, t("Silenciar la canción y oír solo la voz")).changed() {
-                changed = true;
-            }
-            ui.label(RichText::new(t("E: escuchar la nota con el audio · B: audio, tono y juntos · flechas arriba y abajo: subir o bajar un semitono · clic en el teclado: tono de referencia")).small().color(self.th.dim));
-            ui.separator();
+        name(ui, t("Antes de la nota"));
+        ui.add(egui::Slider::new(&mut self.pre_roll, 0.0..=2.0).custom_formatter(|x, _| format!("{x:.1} s")))
+            .on_hover_text(t("Cuánto audio suena antes de la nota al escucharla, para tener contexto"));
+        name(ui, t("🎤 Retardo del micrófono"));
+        changed |= ui
+            .add(egui::Slider::new(&mut self.mic_latency_ms, 0.0..=500.0).custom_formatter(|x, _| format!("{x:.0} ms")))
+            .on_hover_text(t("Si tu tono aparece siempre un poco tarde respecto a las notas, sube este valor"))
+            .changed();
+        ui.label(RichText::new(t("Margen al cantar")).color(dim)).on_hover_text(t("Cuántos semitonos puedes desviarte para que la nota cuente como acertada"));
+        changed |= kit::segmented(ui, &mut self.sing_tolerance, &[(0.5f32, t("Estricto")), (1.0, t("Normal")), (2.0, t("Fácil"))]);
+
+        changed |= ui
+            .checkbox(&mut self.stereo_split, t("Separar en estéreo: canción a la izquierda, tonos a la derecha"))
+            .on_hover_text(t("Con auriculares oyes cada cosa por un oído y es más fácil notar si el tono coincide"))
+            .changed();
+        if self.vocal.is_some() {
+            changed |= ui.checkbox(&mut self.listen_vocal, t("Silenciar la canción y oír solo la voz")).changed();
         }
+        ui.add(egui::Label::new(RichText::new(t("E: escuchar la nota con el audio · B: audio, tono y juntos · flechas arriba y abajo: subir o bajar un semitono · clic en el teclado: tono de referencia")).small().color(dim)).wrap());
         if changed || karaoke_changed {
             if karaoke_changed {
                 self.status = if self.karaoke { t("Karaoke: suena solo la música, sin la voz").into() } else { t("Karaoke apagado: vuelve a sonar la canción completa").into() };
@@ -845,25 +808,17 @@ impl App {
         if sel.is_empty() {
             return;
         }
-        ui.add_space(6.0);
-        ui.label(RichText::new(t("Comparar con el audio")).strong());
-        ui.horizontal_wrapped(|ui| {
-            let active = |m: Listen, s: &Self| s.audition.as_ref().map(|a| a.mode == m && !a.notes.is_empty()).unwrap_or(false);
-            for (m, label, tip) in [
-                (Listen::Both, t("▶ Nota + audio"), t("La nota suena sobre la canción (tecla E)")),
-                (Listen::ToneOnly, t("🎹 Solo tono"), t("Solo el tono de la nota")),
-                (Listen::AudioOnly, t("🎤 Solo audio"), t("Solo la canción en ese momento")),
-                (Listen::Alternate, t("A/B Comparar"), t("Primero el audio, después el tono y luego los dos juntos (tecla B)")),
-            ] {
-                let mut b = egui::Button::new(label);
-                if active(m, self) {
-                    b = b.fill(self.th.accent.linear_multiply(0.5));
-                }
-                if ui.add(b).on_hover_text(tip).clicked() {
-                    self.audition_selected(m);
-                }
-            }
-        });
+        let active = |m: Listen| self.audition.as_ref().is_some_and(|a| a.mode == m && !a.notes.is_empty());
+        let list = [
+            (Listen::Both, t("▶ Nota + audio"), t("La nota suena sobre la canción (tecla E)")),
+            (Listen::Alternate, t("A/B Comparar"), t("Primero el audio, después el tono y luego los dos juntos (tecla B)")),
+            (Listen::ToneOnly, t("🎹 Solo tono"), t("Solo el tono de la nota")),
+            (Listen::AudioOnly, t("🎤 Solo audio"), t("Solo la canción en ese momento")),
+        ]
+        .map(|(m, text, tip)| kit::Tile::new(m, text, tip).on(active(m)));
+        if let Some(m) = kit::tiles(ui, &self.th, &list) {
+            self.audition_selected(m);
+        }
         // the pinned stretch
         let dim = self.th.dim;
         if let Some(span) = self.listen_span {
@@ -887,8 +842,8 @@ impl App {
         let pitch = self.song.notes[i].pitch;
         // what the voice really sings there (in the octave of the note)
         let detected = self.note_voice_at(i).map(|m| pitchcheck::fold_near(m, (pitch + 60) as f32));
-        ui.horizontal(|ui| {
-            ui.label(t("Nota"));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(t("Nota")).color(dim));
             ui.label(RichText::new(song::midi_name(pitch + 60)).strong());
             if let Some(m) = detected {
                 let near = m.round() as i32;
@@ -900,7 +855,10 @@ impl App {
         ui.label(RichText::new(t("Prueba otros tonos (clic para elegir):")).color(self.th.dim));
         let mut pick = None;
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
+            // five in each row
+            ui.spacing_mut().item_spacing = Vec2::splat(4.0);
+            ui.spacing_mut().button_padding.x = 2.0;
+            let w = ((ui.available_width() - 4.0 * 4.0) / 5.0).floor() - 0.5;
             for d in -4..=4 {
                 let p = pitch + d;
                 let mut text = RichText::new(song::midi_name(p + 60));
@@ -908,7 +866,7 @@ impl App {
                     text = text.strong();
                 }
                 let is_detected = detected.map(|m| m.round() as i32 - 60 == p).unwrap_or(false);
-                let mut b = egui::Button::new(text).min_size(Vec2::new(40.0, 22.0));
+                let mut b = egui::Button::new(text).min_size(Vec2::new(w, 24.0));
                 if d == 0 {
                     b = b.fill(self.th.accent.linear_multiply(0.5));
                 } else if is_detected {
@@ -928,20 +886,10 @@ impl App {
                 self.set_selected_pitch(p);
             }
         }
-        ui.horizontal(|ui| {
-            if ui.button(t("−1 semitono")).clicked() {
-                self.set_selected_pitch(pitch - 1);
-            }
-            if ui.button(t("+1 semitono")).clicked() {
-                self.set_selected_pitch(pitch + 1);
-            }
-            if ui.button(t("−1 octava")).clicked() {
-                self.set_selected_pitch(pitch - 12);
-            }
-            if ui.button(t("+1 octava")).clicked() {
-                self.set_selected_pitch(pitch + 12);
-            }
-        });
+        let list = [(-1, t("−1 semitono")), (1, t("+1 semitono")), (-12, t("−1 octava")), (12, t("+1 octava"))].map(|(d, text)| kit::Tile::new(d, text, ""));
+        if let Some(d) = kit::tiles(ui, &self.th, &list) {
+            self.set_selected_pitch(pitch + d);
+        }
     }
 }
 

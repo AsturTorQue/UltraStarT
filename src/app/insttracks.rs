@@ -132,19 +132,15 @@ impl App {
         }
     }
 
-    /// In «Aislar la voz»: separate the instruments and choose which ones are seen.
+    /// «Instrumentos fantasma»: separate the instruments and choose which ones are seen.
     pub(super) fn inst_ghosts_ui(&mut self, ui: &mut egui::Ui) {
-        let dim = self.th.dim;
-        ui.separator();
-        ui.label(RichText::new(t("👻 Instrumentos fantasma")).strong());
-        ui.add(egui::Label::new(RichText::new(t("Separa la canción en voz, bajo, guitarra, piano, batería y resto, y pinta el tono de cada uno en el mapa con líneas tenues. Sirve para ver si parte de la voz (coros, una segunda voz…) se fue a un instrumento. No cambia nada de la canción.")).small().color(dim)).wrap());
         if !self.has_demucs {
             ui.label(RichText::new(t("Necesita Demucs (herramientas de IA).")).small().color(crate::theme::warn()));
         }
         let can = self.audio.is_some() && !self.busy() && self.has_demucs;
         let have = self.inst_ghosts_here().is_some();
         let label = if have { t("↻ Separar los instrumentos otra vez") } else { t("👻 Separar instrumentos y verlos en el mapa") };
-        if ui.add_enabled(can, egui::Button::new(label)).on_hover_text(t("Usa el modelo de Demucs de 6 pistas; la primera vez lo descarga y tarda unos minutos")).clicked() {
+        if kit::wide(ui, can, label).on_hover_text(t("Usa el modelo de Demucs de 6 pistas; la primera vez lo descarga y tarda unos minutos")).clicked() {
             self.start_inst_ghosts();
         }
         if !have {

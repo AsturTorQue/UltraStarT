@@ -452,75 +452,68 @@ impl App {
         self.status = tf("Frase rehecha: {} notas (antes {})", &[count.to_string(), line.len().to_string()]);
     }
 
-    /// Block in the right-hand bar: walk through the phrases one by one.
+    /// Box in the right-hand bar: walk through the phrases one by one.
     pub(super) fn phrase_review_panel(&mut self, ui: &mut egui::Ui) {
-        let lines = self.song.lines(self.active_player);
-        if lines.is_empty() {
+        if self.song.lines(self.active_player).is_empty() {
             return;
         }
-        ui.add_space(6.0);
-        let head = format!("{}  {}", if self.phrase_review.on { "⏷" } else { "⏵" }, t("🔍 Revisar frase a frase"));
-        if ui.add(egui::Button::new(RichText::new(head).strong()).frame(false)).on_hover_text(t("Recorre las frases una a una: escúchalas, acéptalas o rehazlas con otra sensibilidad")).clicked() {
-            self.phrase_review.on = !self.phrase_review.on;
-            if self.phrase_review.on {
+        let mut open = self.phrase_review.on;
+        let hint = t("Recorre las frases una a una: escúchalas, acéptalas o rehazlas con otra sensibilidad");
+        if super::ui::open_card(ui, t("🔍 Revisar frase a frase"), Some(hint), self.th.dim, &mut open, |ui| self.phrase_review_steps(ui)) {
+            self.phrase_review.on = open;
+            if open {
                 let k = self.phrase_review.index;
                 self.go_to_phrase(k);
             }
         }
-        if !self.phrase_review.on {
-            return;
+    }
+
+    fn phrase_review_steps(&mut self, ui: &mut egui::Ui) {
+        #[derive(Clone, Copy)]
+        enum Step {
+            Go(usize),
+            Listen,
+            Redo,
+            Fit,
+            Octave(i32),
         }
-        let k = self.phrase_review.index.min(lines.len() - 1);
+        let lines = self.song.lines(self.active_player);
+        let Some(last) = lines.len().checked_sub(1) else { return };
+        let k = self.phrase_review.index.min(last);
         let text: String = lines[k].iter().map(|&i| self.song.notes[i].text.as_str()).collect::<String>().replace('~', "");
         ui.label(RichText::new(tf("Frase {} de {}", &[(k + 1).to_string(), lines.len().to_string()])).color(self.th.dim));
         ui.label(RichText::new(format!("«{}»", text.trim())).strong());
-        let mut go: Option<usize> = None;
-        let mut redo = false;
-        let mut listen = false;
-        ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(k > 0, egui::Button::new(t("« Anterior"))).clicked() {
-                go = Some(k - 1);
+        let mut go = kit::main_button(ui, &self.th, k < last, t("✔ Aceptar y seguir")).clicked().then_some(Step::Go(k + 1));
+        let list = [
+            kit::Tile::new(Step::Go(k.saturating_sub(1)), t("« Anterior"), "").ready(k > 0),
+            kit::Tile::new(Step::Listen, t("▶ Escuchar"), t("Repite esta frase en bucle")),
+        ];
+        go = go.or(kit::tiles(ui, &self.th, &list));
+        ui.label(RichText::new(t("Sensibilidad")).color(self.th.dim));
+        ui.spacing_mut().slider_width = ui.available_width();
+        ui.add(egui::Slider::new(&mut self.phrase_review.strictness, 0.0..=1.0).show_value(false))
+            .on_hover_text(t("A la derecha, más estricta (menos notas); a la izquierda, detecta más"));
+        let list = [
+            kit::Tile::new(Step::Redo, t("↻ Rehacer esta frase"), t("Vuelve a sacar las notas de esta frase con la sensibilidad elegida; las sílabas se conservan")),
+            kit::Tile::new(Step::Octave(1), t("Octava +1"), ""),
+            kit::Tile::new(Step::Octave(-1), t("Octava −1"), ""),
+            kit::Tile::new(Step::Fit, t("🎯 Ajustar a la voz"), t("Ajusta el inicio y el final de cada nota de la frase a lo que canta la voz")),
+        ];
+        match go.or(kit::tiles(ui, &self.th, &list)) {
+            Some(Step::Go(n)) => {
+                self.safety.loop_range = None;
+                self.go_to_phrase(n);
             }
-            if ui.button(t("▶ Escuchar")).on_hover_text(t("Repite esta frase en bucle")).clicked() {
-                listen = true;
+            Some(Step::Listen) => {
+                let k = self.phrase_review.index;
+                self.go_to_phrase(k);
+                self.safety.loop_range = None;
+                self.toggle_loop();
             }
-            if ui.add_enabled(k + 1 < lines.len(), egui::Button::new(RichText::new(t("✔ Aceptar y seguir")).strong())).clicked() {
-                go = Some(k + 1);
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label(t("Sensibilidad"));
-            ui.add(egui::Slider::new(&mut self.phrase_review.strictness, 0.0..=1.0).show_value(false))
-                .on_hover_text(t("A la derecha, más estricta (menos notas); a la izquierda, detecta más"));
-        });
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(t("↻ Rehacer esta frase")).on_hover_text(t("Vuelve a sacar las notas de esta frase con la sensibilidad elegida; las sílabas se conservan")).clicked() {
-                redo = true;
-            }
-            if ui.button(t("🎯 Ajustar a la voz")).on_hover_text(t("Ajusta el inicio y el final de cada nota de la frase a lo que canta la voz")).clicked() {
-                self.fit_selected_to_voice();
-            }
-        });
-        ui.horizontal(|ui| {
-            if ui.button(t("Octava +1")).clicked() {
-                self.phrase_octave(1);
-            }
-            if ui.button(t("Octava −1")).clicked() {
-                self.phrase_octave(-1);
-            }
-        });
-        if let Some(n) = go {
-            self.safety.loop_range = None;
-            self.go_to_phrase(n);
-        }
-        if redo {
-            self.redo_phrase();
-        }
-        if listen {
-            let k = self.phrase_review.index;
-            self.go_to_phrase(k);
-            self.safety.loop_range = None;
-            self.toggle_loop();
+            Some(Step::Redo) => self.redo_phrase(),
+            Some(Step::Fit) => self.fit_selected_to_voice(),
+            Some(Step::Octave(d)) => self.phrase_octave(d),
+            None => {}
         }
     }
 

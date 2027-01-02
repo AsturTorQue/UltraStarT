@@ -1131,110 +1131,6 @@ impl App {
         }
     }
 
-    // ================================================================ guided tour
-
-    pub(super) fn anchor(&mut self, key: &'static str, r: Rect) {
-        self.anchors.insert(key, r);
-    }
-
-    pub(super) fn start_tour(&mut self) {
-        self.show_manual = false;
-        self.tour = Some(if self.screen == Screen::Home { 0 } else { HOME_STEPS });
-    }
-
-    pub(super) fn tour_overlay(&mut self, ctx: &egui::Context) {
-        let Some(step) = self.tour else { return };
-        let Some(&(key, title, body)) = TOUR.get(step) else {
-            self.finish_tour();
-            return;
-        };
-        // the editor part needs the editor: open the sample song if nothing is loaded
-        if step >= HOME_STEPS && self.screen == Screen::Home {
-            if self.audio.is_none() && self.song.notes.is_empty() {
-                self.load_demo();
-            }
-            self.screen = Screen::Editor;
-        }
-        let screen = ctx.screen_rect();
-        let target = if key.is_empty() { None } else { self.anchors.get(key).copied() };
-        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("tour_dim")));
-        let shade = Color32::from_black_alpha(150);
-        match target {
-            Some(r) => {
-                let r = r.expand(4.0).intersect(screen);
-                painter.rect_filled(Rect::from_min_max(screen.min, Pos2::new(screen.max.x, r.min.y)), 0.0, shade);
-                painter.rect_filled(Rect::from_min_max(Pos2::new(screen.min.x, r.max.y), screen.max), 0.0, shade);
-                painter.rect_filled(Rect::from_min_max(Pos2::new(screen.min.x, r.min.y), Pos2::new(r.min.x, r.max.y)), 0.0, shade);
-                painter.rect_filled(Rect::from_min_max(Pos2::new(r.max.x, r.min.y), Pos2::new(screen.max.x, r.max.y)), 0.0, shade);
-                painter.rect_stroke(r, 8.0, Stroke::new(3.0_f32, self.th.accent), StrokeKind::Outside);
-            }
-            None => {
-                painter.rect_filled(screen, 0.0, shade);
-            }
-        }
-        let card_w = 380.0;
-        let pos = match target {
-            Some(r) => {
-                let below = r.max.y + 14.0;
-                let x = (r.center().x - card_w / 2.0).clamp(screen.min.x + 10.0, (screen.max.x - card_w - 10.0).max(screen.min.x + 10.0));
-                if below + 220.0 < screen.max.y {
-                    Pos2::new(x, below)
-                } else if r.min.y - 230.0 > screen.min.y {
-                    Pos2::new(x, r.min.y - 230.0)
-                } else if r.max.x + card_w + 20.0 < screen.max.x {
-                    Pos2::new(r.max.x + 14.0, (r.center().y - 100.0).max(screen.min.y + 10.0))
-                } else {
-                    Pos2::new((r.min.x - card_w - 14.0).max(screen.min.x + 10.0), (r.center().y - 100.0).max(screen.min.y + 10.0))
-                }
-            }
-            None => screen.center() - Vec2::new(card_w / 2.0, 110.0),
-        };
-        let total = TOUR.len();
-        let mut next = None;
-        egui::Area::new(egui::Id::new("tour_card")).order(egui::Order::Tooltip).fixed_pos(pos).show(ctx, |ui| {
-            egui::Frame::new().fill(self.th.window).stroke(Stroke::new(2.0_f32, self.th.accent)).corner_radius(10.0).inner_margin(14.0).show(ui, |ui| {
-                ui.set_width(card_w - 28.0);
-                ui.label(RichText::new(tf("{} de {}", &[(step + 1).to_string(), total.to_string()])).small().color(self.th.dim));
-                ui.label(RichText::new(t(title)).size(18.0).strong().color(self.th.accent));
-                ui.add_space(4.0);
-                ui.label(t(body));
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if step > 0 && ui.button(t("« Anterior")).clicked() {
-                        next = Some(Some(step - 1));
-                    }
-                    let last = step + 1 >= total;
-                    let label = if last { t("¡A crear!") } else { t("Siguiente »") };
-                    if ui.add(egui::Button::new(RichText::new(label).strong()).fill(self.th.accent.linear_multiply(0.6))).clicked() {
-                        next = Some(if last { None } else { Some(step + 1) });
-                    }
-                    if !last && ui.button(t("Saltar el recorrido")).clicked() {
-                        next = Some(None);
-                    }
-                });
-            });
-        });
-        if ctx.input(|i| i.key_pressed(Key::Escape)) {
-            next = Some(None);
-        }
-        match next {
-            Some(Some(s)) => {
-                if s < HOME_STEPS && self.screen != Screen::Home {
-                    self.screen = Screen::Home;
-                }
-                self.tour = Some(s);
-            }
-            Some(None) => self.finish_tour(),
-            None => {}
-        }
-    }
-
-    fn finish_tour(&mut self) {
-        self.tour = None;
-        self.config.set("recorrido_visto", "1");
-        self.config.save();
-    }
-
     // ================================================================ files
 
     /// Copy everything the song needs into `<base>/<Artist - Title>/`. With `adopt` the
@@ -1310,28 +1206,6 @@ impl App {
         }
     }
 }
-
-/// Steps of the guided tour: (place to highlight, title, text). The first ones are on the
-/// start screen, the rest in the editor.
-pub(super) const HOME_STEPS: usize = 7;
-pub(super) const TOUR: [(&str, &str, &str); 16] = [
-    ("", "¡Bienvenido a UltraStarT!", "En un minuto te enseño cómo convertir cualquier canción en un karaoke para UltraStar. Puedes saltarte el recorrido cuando quieras y volver a verlo desde Ayuda."),
-    ("", "También es un karaoke", "Aunque está pensada para crear y editar canciones, UltraStarT es también un juego de karaoke: pulsa «Cantar», hasta 6 jugadores con su micrófono, y compite por la puntuación en la vista previa a pantalla completa."),
-    ("home_file", "Empieza con una canción", "Elige un audio o un vídeo de tu equipo. Se crea un proyecto: una carpeta con todo lo de esa canción."),
-    ("home_yt", "O desde YouTube", "Pega un enlace y se descargan el audio, el vídeo y la portada, en los formatos que elijas."),
-    ("home_open", "Canciones que ya tienes", "Abre un .txt de UltraStar para corregirlo, o prueba con el ejemplo. Desde el menú Archivo también puedes importar un MIDI."),
-    ("home_auto", "Que lo haga la app", "Con esta casilla marcada, al crear un proyecto se aísla la voz, se quitan los coros y se sacan las notas y la letra solas. El manual está aquí al lado."),
-    ("home_library", "Tu biblioteca", "Aquí aparecen todas tus canciones. Si eliges la carpeta de canciones de UltraStar, verás también las que ya tienes."),
-    ("steps", "Cinco pasos", "Arriba ves los pasos: audio y voz, análisis, letra, datos y guardar. Cada uno se marca con ✔ cuando está hecho."),
-    ("left", "El paso actual", "A la izquierda están los botones del paso en el que estás, con una explicación. Abajo, «Siguiente» te lleva al próximo."),
-    ("editor", "El editor de notas", "Cada barra es una nota: su altura es el tono y su largo, la duración. La línea naranja es lo que canta la voz de verdad. Arrastra para mover, doble clic para crear."),
-    ("right", "Elegir la nota correcta", "Al seleccionar una nota puedes escucharla junto al audio, probar otros tonos con un clic y saltar a las notas marcadas para revisar."),
-    ("transport", "Escuchar y cantar", "Reproduce, ajusta el volumen de la canción y de los tonos, abre la mezcla y pulsa «Cantar» para probar con tu micrófono y ver tu puntuación."),
-    ("menu", "Más herramientas", "En los menús tienes la vista previa a pantalla completa, importar o exportar MIDI, enviar la canción a UltraStar y el manual (F1)."),
-    ("save", "Guardar y cantar", "En el último paso guardas el .txt y, con «Enviar a UltraStar», la canción se copia directamente a tu carpeta de canciones."),
-    ("", "La IA ayuda, pero no es infalible", "La IA ahorra muchísimo trabajo, pero está lejos de acertar siempre: notas, ritmo y letra pueden tener fallos. Prueba cada canción cantándola y ajústala antes de subirla a cualquier web para compartir canciones."),
-    ("", "¡Listo!", "Ya sabes lo básico. Crea tu primer proyecto y, si te atascas, pulsa F1 para abrir el manual."),
-];
 
 /// `c` moved towards white by `f` (0 = as it is, 1 = white).
 fn lighten(c: Color32, f: f32) -> Color32 {

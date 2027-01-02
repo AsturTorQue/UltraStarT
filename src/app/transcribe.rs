@@ -231,7 +231,7 @@ impl App {
                 ui.horizontal(|ui| {
                     kit::choice(ui, "tr_model", 220.0, self.whisper_model.clone(), tools::WHISPER_MODELS, |ui| {
                         for m in tools::WHISPER_MODELS {
-                            ui.selectable_value(&mut self.whisper_model, m.to_string(), m);
+                            ui.selectable_value(&mut self.whisper_model, m.to_string(), m).on_hover_text(aiabout::model("whisper", m));
                         }
                     });
                     if self.has_whisperx {

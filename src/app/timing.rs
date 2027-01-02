@@ -29,32 +29,33 @@ impl App {
         let here_txt = format!("{:.2} s", here);
         let mut changed = false;
         let mut seek_to: Option<f64> = None;
-        egui::Grid::new("timing").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+        let dim = self.th.dim;
+        // (in two columns they didn't fit, and went down over the next row)
+        ui.vertical(|ui| {
             // --- #START
-            ui.label(t("Inicio del audio")).on_hover_text(t("#START: UltraStar se salta todo lo anterior. Útil para intros largas o silencios al principio."));
-            ui.horizontal(|ui| {
+            ui.label(RichText::new(t("Inicio del audio")).color(dim)).on_hover_text(t("#START: UltraStar se salta todo lo anterior. Útil para intros largas o silencios al principio."));
+            ui.horizontal_wrapped(|ui| {
                 changed |= ui
                     .add(egui::DragValue::new(&mut self.song.start).speed(0.05).range(0.0..=dur).max_decimals(2).suffix(" s"))
                     .changed();
-                if ui.small_button(t("📍 Aquí")).on_hover_text(here_txt.clone()).clicked() {
+                if ui.button(t("📍 Aquí")).on_hover_text(here_txt.clone()).clicked() {
                     self.song.start = (here * 100.0).round() / 100.0;
                     changed = true;
                 }
                 if self.song.start > 0.0 {
-                    if ui.small_button("▶").on_hover_text(t("Ir a este momento")).clicked() {
+                    if ui.button("▶").on_hover_text(t("Ir a este momento")).clicked() {
                         seek_to = Some(self.song.start);
                     }
-                    if ui.small_button(t("Quitar")).clicked() {
+                    if ui.button("✖").on_hover_text(t("Quitar")).clicked() {
                         self.song.start = 0.0;
                         changed = true;
                     }
                 }
             });
-            ui.end_row();
 
             // --- #END (stored in ms, shown in seconds)
-            ui.label(t("Fin de la canción")).on_hover_text(t("#END: la canción termina aquí aunque el audio siga (por ejemplo, para cortar un final largo)."));
-            ui.horizontal(|ui| {
+            ui.label(RichText::new(t("Fin de la canción")).color(dim)).on_hover_text(t("#END: la canción termina aquí aunque el audio siga (por ejemplo, para cortar un final largo)."));
+            ui.horizontal_wrapped(|ui| {
                 let mut secs = self.song.end / 1000.0;
                 let r = ui.add(
                     egui::DragValue::new(&mut secs)
@@ -67,31 +68,30 @@ impl App {
                     self.song.end = (secs * 1000.0).round();
                     changed = true;
                 }
-                if ui.small_button(t("📍 Aquí")).on_hover_text(here_txt.clone()).clicked() {
+                if ui.button(t("📍 Aquí")).on_hover_text(here_txt.clone()).clicked() {
                     self.song.end = (here * 1000.0).round();
                     changed = true;
                 }
                 if self.song.end > 0.0 {
-                    if ui.small_button("▶").on_hover_text(t("Escuchar los 5 segundos antes del final")).clicked() {
+                    if ui.button("▶").on_hover_text(t("Escuchar los 5 segundos antes del final")).clicked() {
                         seek_to = Some((self.song.end / 1000.0 - 5.0).max(0.0));
                     }
-                    if ui.small_button(t("Quitar")).clicked() {
+                    if ui.button("✖").on_hover_text(t("Quitar")).clicked() {
                         self.song.end = 0.0;
                         changed = true;
                     }
                 }
             });
-            ui.end_row();
 
             // --- #GAP
-            ui.label(t("Comienzo de las notas")).on_hover_text(t("#GAP: momento del audio donde cae el pulso 0. Cambiarlo mueve todas las notas a la vez."));
-            ui.horizontal(|ui| {
+            ui.label(RichText::new(t("Comienzo de las notas")).color(dim)).on_hover_text(t("#GAP: momento del audio donde cae el pulso 0. Cambiarlo mueve todas las notas a la vez."));
+            ui.horizontal_wrapped(|ui| {
                 changed |= ui
                     .add(egui::DragValue::new(&mut self.song.gap).speed(5.0).range(-10000.0..=600000.0).max_decimals(0).suffix(" ms"))
                     .changed();
                 let first = self.first_note_beat();
                 if ui
-                    .add_enabled(first.is_some(), egui::Button::new(t("📍 Primera nota aquí")).small())
+                    .add_enabled(first.is_some(), egui::Button::new(t("📍 Primera nota aquí")))
                     .on_hover_text(t("Mueve todas las notas para que la primera empiece en la posición actual"))
                     .clicked()
                 {
@@ -102,46 +102,43 @@ impl App {
                     }
                 }
                 if ui
-                    .add_enabled(!self.busy(), egui::Button::new(t("🎯 Con la voz")).small())
+                    .add_enabled(!self.busy(), egui::Button::new(t("🎯 Con la voz")))
                     .on_hover_text(t("Escucha dónde canta la voz y mueve el GAP para que las notas caigan justo ahí"))
                     .clicked()
                 {
                     self.auto_gap();
                 }
             });
-            ui.end_row();
 
-            ui.label(t("Mover todas las notas")).on_hover_text(t("Si todo suena adelantado o retrasado respecto a la voz, corrígelo aquí (cambia el GAP)"));
-            ui.horizontal(|ui| {
+            ui.label(RichText::new(t("Mover todas las notas")).color(dim)).on_hover_text(t("Si todo suena adelantado o retrasado respecto a la voz, corrígelo aquí (cambia el GAP)"));
+            ui.horizontal_wrapped(|ui| {
                 for (ms, l) in [(-100.0, "−100"), (-10.0, "−10"), (10.0, "+10"), (100.0, "+100")] {
-                    if ui.small_button(l).clicked() {
+                    if ui.button(l).clicked() {
                         self.song.gap += ms;
                         changed = true;
                     }
                 }
                 ui.label(RichText::new("ms").color(self.th.dim));
             });
-            ui.end_row();
 
             // --- #PREVIEWSTART
-            ui.label(t("Vista previa desde")).on_hover_text(t("#PREVIEWSTART: lo que suena en la lista de canciones de UltraStar al elegirla"));
-            ui.horizontal(|ui| {
+            ui.label(RichText::new(t("Vista previa desde")).color(dim)).on_hover_text(t("#PREVIEWSTART: lo que suena en la lista de canciones de UltraStar al elegirla"));
+            ui.horizontal_wrapped(|ui| {
                 changed |= ui
                     .add(egui::DragValue::new(&mut self.song.preview_start).speed(0.5).range(0.0..=dur).max_decimals(1).suffix(" s"))
                     .changed();
-                if ui.small_button(t("📍 Aquí")).on_hover_text(here_txt.clone()).clicked() {
+                if ui.button(t("📍 Aquí")).on_hover_text(here_txt.clone()).clicked() {
                     self.song.preview_start = (here * 10.0).round() / 10.0;
                     changed = true;
                 }
-                if self.song.preview_start > 0.0 && ui.small_button("▶").on_hover_text(t("Ir a este momento")).clicked() {
+                if self.song.preview_start > 0.0 && ui.button("▶").on_hover_text(t("Ir a este momento")).clicked() {
                     seek_to = Some(self.song.preview_start);
                 }
             });
-            ui.end_row();
 
             // --- medley
-            ui.label(t("Medley")).on_hover_text(t("#MEDLEYSTARTBEAT / #MEDLEYENDBEAT: la parte más conocida, para el modo medley de UltraStar"));
-            ui.horizontal(|ui| {
+            ui.label(RichText::new(t("Medley")).color(dim)).on_hover_text(t("#MEDLEYSTARTBEAT / #MEDLEYENDBEAT: la parte más conocida, para el modo medley de UltraStar"));
+            ui.horizontal_wrapped(|ui| {
                 let mut on = self.song.medley_start.is_some();
                 if ui.checkbox(&mut on, "").changed() {
                     if on {
@@ -166,18 +163,18 @@ impl App {
                 if let (Some(a), Some(b)) = (self.song.medley_start.as_mut(), self.song.medley_end.as_mut()) {
                     ui.label(t("pulso"));
                     changed |= ui.add(egui::DragValue::new(a)).changed();
-                    if ui.small_button("📍").on_hover_text(t("Empieza aquí")).clicked() {
+                    if ui.button("📍").on_hover_text(t("Empieza aquí")).clicked() {
                         *a = here_beat;
                         changed = true;
                     }
                     ui.label(t("a"));
                     changed |= ui.add(egui::DragValue::new(b)).changed();
-                    if ui.small_button("📍").on_hover_text(t("Termina aquí")).clicked() {
+                    if ui.button("📍").on_hover_text(t("Termina aquí")).clicked() {
                         *b = here_beat;
                         changed = true;
                     }
                     if let Some((s, e)) = sel {
-                        if ui.small_button(t("= selección")).on_hover_text(t("Usar las notas seleccionadas")).clicked() {
+                        if ui.button(t("= selección")).on_hover_text(t("Usar las notas seleccionadas")).clicked() {
                             *a = s;
                             *b = e;
                             changed = true;
@@ -185,7 +182,6 @@ impl App {
                     }
                 }
             });
-            ui.end_row();
         });
 
         // sanity checks in plain words

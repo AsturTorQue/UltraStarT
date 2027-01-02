@@ -342,4 +342,205 @@ fn the_log_has_the_signs_of_the_progress_bars() {
     for c in "áéíóúñç█▏▎▍▌▋▊▉━╸╺─│✔".chars() {
         assert!(ctx.fonts(|f| f.has_glyph(&egui::FontId::monospace(13.0), c)), "{c}");
     }
+    // and those of all the texts, in every language, and of the manual
+    let texts = crate::i18n_table::TABLE.iter().flat_map(|r| r.iter().copied()).chain((0..6).map(crate::manual::text));
+    let missing: BTreeSet<char> = texts.flat_map(str::chars).filter(|c| !c.is_control() && *c != '\u{fe0f}' && !ctx.fonts(|f| f.has_glyph(&egui::FontId::proportional(15.0), *c))).collect();
+    assert!(missing.is_empty(), "{missing:?}");
+    for c in manualwin::CHAPTERS.iter().flat_map(|c| c.0.chars()).chain(guide::TOUR.iter().flat_map(|s| s.icon.chars())).chain("💡👉⚠✔›→←↑↓◀▶−▾".chars()) {
+        assert!(ctx.fonts(|f| f.has_glyph(&egui::FontId::proportional(15.0), c)), "{c}");
+    }
+}
+
+#[test]
+fn neon_is_the_first_theme_and_a_chosen_one_stays() {
+    let (_g, a) = start();
+    assert!(a.theme_id == ThemeId::Neon);
+    let file = crate::config::config_dir().join("ajustes.txt");
+    files::write_whole(&file, "idioma=es\nformatos_v2=1\navisar_versiones=0\ntema=dark\n").unwrap();
+    assert!(App::new(&eframe::CreationContext::_new_kittest(egui::Context::default()), None, None).theme_id == ThemeId::Dark);
+}
+
+#[test]
+fn the_panel_on_the_right_keeps_its_width_with_everything_open() {
+    let (_g, mut a) = start();
+    a.open_txt_path(song_file("Panel derecho", TWO));
+    a.audio = Some(sound());
+    (a.vocal, a.backing) = (Some(sound()), Some(sound()));
+    a.screen = Screen::Editor;
+    a.song.duet = true;
+    (a.show_mixer, a.phrase_review.on) = (true, true);
+    for simple in [false, true] {
+        a.simple = simple;
+        for chosen in [vec![], vec![0], vec![0, 1]] {
+            a.selected = chosen.iter().copied().collect();
+            let ctx = egui::Context::default();
+            let mut edge = 0.0;
+            for _ in 0..5 {
+                let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0))), ..Default::default() };
+                let _ = ctx.run(input, |ctx| {
+                    a.right_panel(ctx);
+                    edge = 1280.0 - ctx.available_rect().right();
+                });
+            }
+            assert!((edge - notepanel::RIGHT_W - foldpanels::STRIP_W).abs() < 20.0, "{chosen:?}, simple {simple}: {edge}");
+        }
+    }
+    // looking at it changes nothing
+    assert!(!a.unsaved());
+}
+
+#[test]
+fn the_panel_on_the_left_keeps_its_width_in_every_step() {
+    let (_g, mut a) = start();
+    a.open_txt_path(song_file("Panel", TWO));
+    a.audio = Some(sound());
+    a.screen = Screen::Editor;
+    a.song.duet = true;
+    (a.song.start, a.song.end, a.song.preview_start) = (100.0, 200_000.0, 50.0);
+    (a.song.medley_start, a.song.medley_end) = (Some(1000), Some(2000));
+    for simple in [false, true] {
+        a.simple = simple;
+        for step in 0..home::STEPS.len() {
+            a.step = step;
+            let ctx = egui::Context::default();
+            let mut edge = 0.0;
+            for _ in 0..5 {
+                let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0))), ..Default::default() };
+                let _ = ctx.run(input, |ctx| {
+                    a.left_panel(ctx);
+                    edge = ctx.available_rect().left();
+                });
+            }
+            // (something that didn't fit pushed the map to the right)
+            assert!((edge - ui::LEFT_W - foldpanels::STRIP_W).abs() < 20.0, "step {}, simple {simple}: {edge}", step + 1);
+        }
+    }
+}
+
+#[test]
+fn the_side_panels_fold_and_stay_folded() {
+    let (_g, mut a) = start();
+    a.open_txt_path(song_file("Plegar", TWO));
+    a.screen = Screen::Editor;
+    a.tour = None;
+    let ctx = egui::Context::default();
+    let room = |a: &mut App| {
+        let mut r = egui::Rect::NOTHING;
+        for _ in 0..3 {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0))), ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                a.left_panel(ctx);
+                a.right_panel(ctx);
+                r = ctx.available_rect();
+            });
+        }
+        r
+    };
+    let open = room(&mut a);
+    a.fold_panel(foldpanels::Side::Left, true);
+    let one = room(&mut a);
+    assert!(one.left() < 40.0 && (one.right() - open.right()).abs() < 1.0, "{one:?}");
+    a.fold_panel(foldpanels::Side::Right, true);
+    let both = room(&mut a);
+    assert!(both.width() > 1280.0 - 2.0 * foldpanels::FOLDED_W - 10.0, "{both:?}");
+    // the next time it opens as it was left
+    let b = App::new(&eframe::CreationContext::_new_kittest(egui::Context::default()), None, None);
+    assert!(b.left_folded && b.right_folded);
+    // the guided tour shows them, without changing what was chosen
+    a.tour = Some(0);
+    assert!(!a.panel_folded(foldpanels::Side::Left) && a.left_folded);
+    a.tour = None;
+    a.fold_panel(foldpanels::Side::Left, false);
+    a.fold_panel(foldpanels::Side::Right, false);
+    assert!((room(&mut a).width() - open.width()).abs() < 1.0);
+    assert!(!a.unsaved());
+}
+
+/// One frame of the start screen or the editor, with the guided tour over it.
+fn tour_frame(a: &mut App, ctx: &egui::Context, size: Vec2, press: Option<Key>) {
+    let events = press.map(|key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }).into_iter().collect();
+    let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, size)), events, ..Default::default() };
+    let _ = ctx.run(input, |ctx| {
+        a.anchors.clear();
+        a.handle_keys(ctx);
+        a.top_bar(ctx);
+        if a.screen == Screen::Home {
+            a.home(ctx);
+        } else {
+            a.steps_bar(ctx);
+            a.bottom_bar(ctx);
+            a.left_panel(ctx);
+            a.right_panel(ctx);
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let r = ui.available_rect_before_wrap();
+                a.anchor("editor", r);
+                a.editor_panes(ui);
+            });
+        }
+        a.tour_overlay(ctx);
+    });
+}
+
+#[test]
+fn the_guided_tour_goes_through_every_part() {
+    for size in [Vec2::new(1280.0, 720.0), Vec2::new(900.0, 600.0)] {
+        let (_g, mut a) = start();
+        a.show_setup = false;
+        a.step = 2;
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(Pos2::ZERO, size);
+        a.start_tour();
+        for i in 0..guide::TOUR.len() {
+            assert_eq!(a.tour, Some(i));
+            for _ in 0..40 {
+                tour_frame(&mut a, &ctx, size, None);
+            }
+            // what it talks about is in sight, and the whole card too
+            let key = guide::TOUR[i].key;
+            if !key.is_empty() {
+                let r = a.anchors.get(key).unwrap_or_else(|| panic!("{key}"));
+                assert!(r.intersect(screen).height() >= r.height().min(30.0), "{key}: {r:?}");
+            }
+            let card = ctx.memory(|m| m.area_rect(egui::Id::new("tour_card").with(i))).unwrap();
+            assert!(screen.contains_rect(card), "{key}: {card:?}");
+            if i + 1 < guide::TOUR.len() {
+                tour_frame(&mut a, &ctx, size, Some(Key::ArrowRight));
+            }
+        }
+        // the sample song was for the tour: it goes away with it
+        assert!(a.guide.demo);
+        tour_frame(&mut a, &ctx, size, Some(Key::Enter));
+        assert!(a.tour.is_none() && a.screen == Screen::Home && a.audio.is_none() && !a.unsaved() && a.safety.recovery.is_none());
+    }
+}
+
+#[test]
+fn the_guided_tour_leaves_an_open_song_alone() {
+    let (_g, mut a) = start();
+    a.show_setup = false;
+    a.open_txt_path(song_file("Mia", TWO));
+    a.screen = Screen::Editor;
+    a.step = 2;
+    let ctx = egui::Context::default();
+    let size = Vec2::new(1280.0, 720.0);
+    let before = a.song.clone();
+    a.start_tour();
+    let first = a.tour.unwrap();
+    assert!(first > 0 && !a.guide.demo);
+    // keys that change notes do nothing meanwhile, in any part
+    for i in first..guide::TOUR.len() {
+        for k in [Key::Delete, Key::ArrowUp, Key::H, Key::T] {
+            tour_frame(&mut a, &ctx, size, Some(k));
+        }
+        assert_eq!(a.tour, Some(i));
+        if i + 1 < guide::TOUR.len() {
+            tour_frame(&mut a, &ctx, size, Some(Key::ArrowRight));
+        }
+    }
+    tour_frame(&mut a, &ctx, size, Some(Key::ArrowLeft));
+    tour_frame(&mut a, &ctx, size, Some(Key::ArrowLeft));
+    assert_eq!(a.step, 4);
+    tour_frame(&mut a, &ctx, size, Some(Key::Escape));
+    assert!(a.tour.is_none() && a.screen == Screen::Editor && a.step == 2);
+    assert!(a.song == before && a.txt_path.is_some() && !a.unsaved());
 }

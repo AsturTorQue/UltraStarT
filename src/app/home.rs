@@ -49,11 +49,9 @@ impl App {
                     };
                     let fill = if active { self.th.accent } else { self.th.extreme };
                     let b = ui.add(egui::Button::new(text).fill(fill).min_size(Vec2::new(150.0, 30.0)).corner_radius(15.0));
-                    if i + 1 == STEPS.len() {
-                        self.anchor("save", b.rect);
-                    }
                     if b.clicked() {
                         self.step = i;
+                        self.fold_panel(foldpanels::Side::Left, false);
                     }
                     if i + 1 < STEPS.len() {
                         ui.label(RichText::new("›").size(18.0).color(self.th.dim));
@@ -66,16 +64,19 @@ impl App {
     }
 
     pub(super) fn step_nav(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(10.0);
-        ui.separator();
+        let (back, on) = (self.step > 0, self.step + 1 < STEPS.len());
         ui.horizontal(|ui| {
-            if self.step > 0 && ui.button(t("« Paso anterior")).clicked() {
-                self.step -= 1;
+            // both in the same place in every step
+            let w = if back && on { ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0).floor() } else { ui.available_width() };
+            let size = Vec2::new(w, 30.0);
+            let step = self.step;
+            if back && ui.add_sized(size, egui::Button::new(t("« Paso anterior")).truncate()).clicked() {
+                self.step = step - 1;
             }
-            if self.step + 1 < STEPS.len() {
-                let next = tf("Siguiente: {} »", &[t(STEPS[self.step + 1]).to_string()]);
-                if ui.add(egui::Button::new(RichText::new(next).strong()).fill(self.th.accent.linear_multiply(0.45))).clicked() {
-                    self.step += 1;
+            if on {
+                let next = tf("Siguiente: {} »", &[t(STEPS[step + 1]).to_string()]);
+                if ui.add_sized(size, egui::Button::new(RichText::new(next).strong()).fill(self.th.accent.gamma_multiply(0.22)).stroke(egui::Stroke::new(1.0_f32, self.th.accent.gamma_multiply(0.7))).truncate()).clicked() {
+                    self.step = step + 1;
                 }
             }
         });
@@ -87,15 +88,23 @@ impl App {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(self.th.bg).inner_margin(28.0)).show(ctx, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 // --- header: name and what it does, and the karaoke game on the right
+                // (below it, in a window where both don't fit side by side)
+                let about = t("Crea canciones de karaoke UltraStar a partir de cualquier audio: tonos, ritmo, letra y vídeo.");
+                let about_w = ui.fonts(|f| f.layout_no_wrap(about.to_string(), egui::FontId::proportional(16.0), self.th.dim).size().x);
+                let beside = ui.available_width() > about_w + 460.0;
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(RichText::new("⭐ UltraStarT").size(32.0).strong().color(self.th.accent));
-                        ui.label(RichText::new(t("Crea canciones de karaoke UltraStar a partir de cualquier audio: tonos, ritmo, letra y vídeo.")).size(16.0).color(self.th.dim));
+                        ui.label(RichText::new(about).size(16.0).color(self.th.dim));
                     });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        self.game_banner(ui);
-                    });
+                    if beside {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.game_banner_lit(ui));
+                    }
                 });
+                if !beside {
+                    ui.add_space(8.0);
+                    self.game_banner_lit(ui);
+                }
                 ui.add_space(10.0);
                 self.recovery_banner(ui);
                 self.update_banner(ui);
@@ -104,8 +113,8 @@ impl App {
                 // --- create a song
                 ui.label(RichText::new(t("Crear una canción")).size(20.0).strong());
                 ui.add_space(4.0);
-                let row = ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(t("Al abrir un audio:")).color(self.th.dim));
+                ui.horizontal_wrapped(|ui| {
+                    let mut all = ui.label(RichText::new(t("Al abrir un audio:")).color(self.th.dim)).rect;
                     // 0 = nothing, 1 = only detect the notes, 2 = everything automatically
                     let cur = if self.auto_on_create { 2 } else if self.auto_analyze { 1 } else { 0 };
                     let mut pick = cur;
@@ -114,10 +123,13 @@ impl App {
                         (1, t("🔍 Solo sacar las notas"), t("Analiza el audio para sacar las notas y el ritmo; lo demás lo haces tú")),
                         (2, t("✨ Todo automático"), t("Aísla la voz, quita coros, saca notas y letra y la coloca. Después solo revisas")),
                     ] {
-                        if ui.selectable_label(cur == v, label).on_hover_text(tip).clicked() {
+                        let r = ui.selectable_label(cur == v, label).on_hover_text(tip);
+                        all = all.union(r.rect);
+                        if r.clicked() {
                             pick = v;
                         }
                     }
+                    self.anchor_in_view(ui, "home_auto", all);
                     if pick != cur {
                         self.auto_on_create = pick == 2;
                         self.auto_analyze = pick >= 1;
@@ -128,7 +140,6 @@ impl App {
                         self.open_manual();
                     }
                 });
-                self.anchor("home_auto", row.response.rect);
                 ui.add_space(10.0);
                 let busy = self.busy();
                 let card_w = ((ui.available_width() - 3.0 * 32.0 - 2.0 * 12.0) / 3.0).clamp(220.0, 420.0);
@@ -139,7 +150,7 @@ impl App {
                             app.new_project_from_file();
                         }
                     });
-                    self.anchor("home_file", r);
+                    self.anchor_in_view(ui, "home_file", r);
                     // --- from YouTube
                     let r = self.card(ui, card_w, "▶", t("Nuevo desde YouTube"), t("Pega el enlace: se descargan el audio y el vídeo por separado, más la portada."), |app, ui| {
                         ui.add(egui::TextEdit::singleline(&mut app.yt_url).hint_text("https://www.youtube.com/watch?v=…").desired_width(f32::INFINITY));
@@ -174,7 +185,7 @@ impl App {
                             }
                         }
                     });
-                    self.anchor("home_yt", r);
+                    self.anchor_in_view(ui, "home_yt", r);
                     // --- existing
                     let r = self.card(ui, card_w, "📝", t("Abrir canción existente"), t("Edita un .txt de UltraStar que ya tengas (con su audio y vídeo)."), |app, ui| {
                         if ui.add_enabled(!busy, egui::Button::new(RichText::new(t("Abrir .txt…")).strong()).fill(app.th.accent.linear_multiply(0.5))).clicked() {
@@ -190,7 +201,7 @@ impl App {
                             app.open_midi_dialog();
                         }
                     });
-                    self.anchor("home_open", r);
+                    self.anchor_in_view(ui, "home_open", r);
                 });
                 ui.add_space(6.0);
                 ui.label(
@@ -229,9 +240,12 @@ impl App {
                     self.library_list = Some(crate::project::scan_library(&self.library));
                 }
                 let lib = ui.horizontal(|ui| self.library_header(ui));
-                self.anchor("home_library", lib.response.rect);
                 ui.add_space(4.0);
                 self.panel(ui, |app, ui| app.library_browser(ui, busy));
+                // (its first songs are enough for the tour)
+                let mut r = lib.response.rect.union(ui.min_rect().with_min_y(lib.response.rect.min.y));
+                r.max.y = r.max.y.min(r.min.y + 260.0);
+                self.anchor_in_view(ui, "home_library", r);
             });
         });
     }
@@ -531,6 +545,11 @@ impl App {
     }
 
     /// The «Modo Juego» box at the top right of the start screen.
+    fn game_banner_lit(&mut self, ui: &mut egui::Ui) {
+        let r = ui.scope(|ui| self.game_banner(ui)).response.rect;
+        self.anchor_in_view(ui, "home_game", r);
+    }
+
     fn game_banner(&mut self, ui: &mut egui::Ui) {
         egui::Frame::new()
             .fill(self.th.accent.linear_multiply(0.12))

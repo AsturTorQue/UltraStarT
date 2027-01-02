@@ -8,10 +8,115 @@ Although its goal is creating and editing, UltraStarT is also a karaoke game: up
 The AI helps enormously, but it is far from infallible: test each song by singing it and fix it before uploading it to any song-sharing site.
 
 # Start in 3 steps
-- 1. On the Home screen, create a project: «New from a file» or «New from YouTube».
-- 2. Keep «When creating a project, prepare it automatically» ticked. The app isolates the voice, removes backing vocals, and finds the notes and lyrics by itself. Otherwise press «✨ Start» in step 1.
-- 3. Check the notes marked in orange with the «Next »» button in the right panel and press «💾 Save .txt».
-Then copy the project folder into your UltraStar songs folder and sing!
+- 1. On the Home screen, select «✨ Everything automatic» and choose «New from a file» or «New from YouTube».
+- 2. Wait: the app isolates the voice, removes the backing vocals, finds the notes and places the lyrics by itself. The progress shows at the bottom.
+- 3. Press the J key to go from one doubtful spot to the next, fix them and press «💾 Save .txt».
+Then press «🎮 Game mode» and sing it, or copy the project folder into your UltraStar songs.
+💡 First time? The next chapter explains the same thing slowly and tells you what you should see at each point.
+
+# Your first song, step by step
+A calm guide to finishing your first song without knowing any music. Each part says what to do, what you should see and what to do if it doesn't turn out that way.
+💡 For your first one, choose a slow, short song with a single singer that you know by heart. You'll learn just as much with far less work.
+## 1. Set up the program (only once)
+- 1. Open Help → «⬇ Set up the program».
+- 2. Install ffmpeg, the AI on your computer (Demucs and Whisper) and RMVPE. If you want to download from YouTube, yt-dlp too.
+- 3. They take up several GB and need a while, but they install in the background: you can keep using the program.
+✔ You should see «✔ installed» next to each one.
+- Without a compatible GPU everything still works, only slower.
+## 2. Create the project
+- 1. On the Home screen, next to «When opening an audio:», select «✨ Everything automatic».
+- 2. Choose «New from a file» or «New from YouTube».
+- 3. Wait for it to finish. It can take several minutes, depending on your computer and the models chosen.
+✔ You should see a map full of bars with syllables on them and a thin orange line, the real voice, running through them.
+⚠ If very few notes come out, or notes everywhere, it's almost always because the voice wasn't isolated well. See «How to tell if the voice came out well» in the step 1 chapter.
+## 3. Listen before touching anything
+- 1. Press Space and listen to the whole song once, watching the map. Don't fix anything yet.
+- 2. Look at one thing only: does each bar reach the playback line just when its syllable is sung?
+- Everything is early or late by the same amount: Edit → «🎤 Notes and voice» → «🎯 Adjust the GAP to the voice».
+- It starts well and drifts little by little: the tempo isn't exact. See «Tempo and GAP, slowly» in the step 2 chapter.
+💡 Always fix the timing before the pitches. If you move notes one by one and then change the GAP, you'll have done the work twice.
+## 4. Fix the lyrics
+- 1. Go to step 3 and read the lyrics. The AI mixes words up: the most reliable thing is to paste the real lyrics, one phrase per line.
+- 2. Press «✂ Split syllables». «Morning» becomes «mor-ning»: two syllables, two notes.
+- 3. Look at the count of syllables and notes under the box and press «Put lyrics on the notes».
+- 4. If a syllable is stretched over several notes, add a «~» for each extra note. If two words are sung on a single note, join them with «_».
+✔ On playback, each syllable should light up just when it's sung.
+- If the lyrics go well and suddenly get out of place, select the note where it starts to fail and press Alt+← or Alt+→ until they fit.
+## 5. Go over the notes
+- 1. Press J: the program takes you to the first suspicious spot and tells you what's wrong with it.
+- 2. Listen to it with E. With B you hear the song first, then the note, then both.
+- 3. Press H to apply the fix it suggests, or U if it's fine already. J takes you to the next one.
+- 4. Look at the coloured line under each note: green, matches the voice; yellow, a semitone away; red, doesn't match; grey, no voice is heard there.
+- 5. When you're done, open «🎯 Final check» and listen phrase by phrase.
+💡 Don't look for perfection: a short yellow note is hardly noticeable when singing. Spend your time on the long notes and the chorus.
+## 6. Fill in the details
+- 1. In step 4 write the title, artist, language, year and genre, and choose the cover.
+- 2. Put playback at the start of the chorus and press «📍 Here» in the preview: that's what will play in the game's menu.
+- 3. If you want golden notes, Edit → «📝 Phrases and golden notes» → «⭐ Mark golden notes automatically».
+## 7. Save it and sing it
+- 1. Save with Ctrl+S. If something is missing a list opens; clicking a problem takes you to it.
+- 2. Open «🎮 Game mode» and sing the whole song. Note down where you get lost or miss for no reason.
+- 3. Go back to the editor and fix only that.
+- 4. When you like it, press «🎤 Send to UltraStar» in step 5 to copy it to your game.
+✔ The song is ready when «✔ No problems» shows, almost everything is green and you can sing it from start to end without getting lost.
+
+# Tips and tricks for beginners
+What you learn after making a few songs, so you don't have to find it out on your own.
+## Choose the song well
+- A clear voice at the front: if you can understand the lyrics well, so can the AI.
+- A single singer: backing vocals and second voices cause the most mistakes.
+- Studio version: live recordings have an audience, echo and changes of speed.
+- Steady rhythm: songs played without a metronome drift away from the map and have to be adjusted in parts.
+- Good audio: a quality file gives better notes than a heavily compressed one or a recording of a speaker.
+- Careful with music videos: some have a spoken introduction or a pause the original song doesn't have.
+⚠ Leave very fast rap, very distorted voices and songs with backing vocals from start to end for later.
+## Work less
+- Adjust a single chorus and copy it to the others: mark it and use Edit → «🔁 Clone a block (chorus…)…».
+- With O the phrase repeats over and over; lower the speed to 0.5× to hear where each syllable starts.
+- Ctrl+← and Ctrl+→ move a note and all the ones after it: perfect when something goes out of place from one point on.
+- Drag a box over an empty part of the map to pick many notes; M joins them and A fits them to the voice.
+- Many leftover notes go at once with X: hold the mouse button and pass over them.
+- Ctrl+Z undoes anything you do. Try things without fear.
+## Get the pitch right without knowing music
+- Trust the colour: if the line under the note is green, the pitch is right even if it sounds odd to you on its own.
+- P puts the note on the pitch the voice sings. It's the key you'll use most.
+- If the note and the voice sound «the same, but one higher», they're an octave apart. It almost always scores the same, but it looks better at the height of its neighbours.
+- If the voice slides from one pitch to another, use the one it stays on longest.
+- Vibrato (the voice trembling) is a single note, not many little ones: select them and press M.
+- Put on headphones and tick the stereo split in «🔊 Mix»: the song in one ear and the tones in the other.
+## Lyrics that are easy to read
+- A line is what you sing in one breath. The program warns you above 48 letters, 24 notes or 12 seconds.
+- Write what is sung, not what the booklet says: repeats, «oh, oh» and cut words included.
+- Break the phrases where the singer breathes: Edit → «📝 Phrases and golden notes» puts the breaks at the voice's pauses by itself.
+- If the syllables come out badly split, check the language in «Syllables in».
+- Before finishing, run «🔤 Check spelling»: typos stand out on a big TV.
+## Golden, freestyle and rap notes
+- Golden (G key): worth double. Use few, on long and exciting notes, like the end of the chorus. The program warns you if they're over 20% of what is sung.
+- Freestyle (F key): not scored. Good for shouts, laughs, spoken bits or backing vocals you want people to read.
+- Rap (R key): scored by rhythm, not by pitch. Use them in the recited parts.
+## Typical mistakes at the start
+- Fixing note by note when the whole song is off: check the GAP and the tempo first.
+- Leaving the notes stuck together: 1 or 2 free beats between syllables give time to change note.
+- Making notes too long: a note ends when the voice stops holding the vowel, not when the echo dies away.
+- Accepting the AI's lyrics without reading them.
+- Changing the BPM with the notes already in place and pressing «apply»: they all move. To keep them where they are, use «without moving notes».
+- Renaming the files outside the program: the .txt can't find them any more.
+- Calling it finished without singing it.
+## To sing better and score more
+- Start on Easy: up to 2 semitones away still counts and singing 60% of each note is enough.
+- Hold the note until the bar ends: every little piece gives points.
+- You don't need to sing as high as the artist: go down an octave and you score the same, except on the Strict difficulty.
+- Get close to the microphone and raise its gain if the bar hardly moves; lower it if it's always at the top.
+- If the speakers are very loud, the microphone hears the song instead of you: turn them down, move away from them or use headphones.
+- Is your line always a bit late? Raise the «🎤 Microphone delay» in «🔊 Mix».
+- Tools → «🎓 Voice training» tells you which notes you can reach and which songs suit you.
+⚠ Bluetooth headphones, speakers and microphones usually arrive late. If you can't get anything to line up, try a cable.
+## Before sharing it
+- Ask someone else to sing it: they'll notice things you no longer see.
+- Open «🔎 Check the song» and leave the list with no serious problems.
+- Check that the cover and the video show up, and that the video runs together with the audio.
+- Use «Export folder»: it creates «Artist - Title» with everything needed.
+- The music, the lyrics and the video belong to someone: share them only if you have permission.
 
 # How UltraStar and .txt files work
 If you have never seen this kind of karaoke, start here: it is simpler than it looks.
@@ -74,7 +179,7 @@ All of this is corrected without touching the text by hand: the editor moves the
 These are the ways that give the best results. Pick the one closest to what you want to do.
 ## First of all: set up the program
 - Help → «⬇ Set up the program» (it opens by itself the first time). Always install ffmpeg; to create songs, also Demucs + Whisper and RMVPE; to download from YouTube, yt-dlp.
-- Downloads run in the background, in a queue: press several and keep working; their progress is shown at the bottom. In Tools → AI tools, each AI has a card with its models, the memory each one needs (VRAM of the GPU or RAM of the computer) and a button to download them before you need them.
+- Downloads run in the background, in a queue: press several and keep working; their progress is shown at the bottom. In Tools → AI tools, each AI has a card with its models, the memory each one needs (VRAM of the GPU or RAM of the computer) and a button to download them before you need them. Each card explains what every model is good for, its limits and which one to choose.
 - In step 2, under «How notes are detected», choose RMVPE as «Pitch detection»: with guitars and drums it is far more accurate than the built-in one.
 ## Creating a new song (the most reliable way)
 - 1. Start → «New from a file» or «New from YouTube», with «Fully automatic».
@@ -123,7 +228,6 @@ Each song lives in its own folder inside the library (by default «UltraStar Cre
 - Open existing song: open any UltraStar .txt you already have to fix it.
 - Library: if you choose your UltraStar songs folder as the library, you'll see all your songs and open them with one click.
 - Recent projects: what you opened last.
-
 ## Download formats
 - Video: H.264 (most compatible), HEVC (smaller), VP9 or AV1 (most modern). «No conversion» keeps it as it is.
 - Container: Automatic, MP4, MKV (holds any format) or WebM.
@@ -135,16 +239,25 @@ Each song lives in its own folder inside the library (by default «UltraStar Cre
 Detection works much better with the voice alone, without instruments.
 - Isolate voice — Fast (built-in): takes seconds and needs nothing installed. Good when the voice is in the centre.
 - Isolate voice — AI (Demucs): much better quality. Installed once from Tools.
-- 👻 Ghost instruments (in «Isolate the voice»): splits the song into voice, bass, guitar, piano, drums and the rest, and draws the tone of each one on the map with a faint line in its colour. It shows whether part of the voice (backing vocals, a second voice) went into an instrument; if so, «🎤 Use as voice» turns that track into the isolated voice. It changes nothing in the song.
+- The panel on the left has a block for each thing: the coloured button is the main one, and clicking a block's title folds or unfolds it. «Previous step» and «Next» are always at the bottom. The panel on the right works the same way: choose a note to see its details, how it sounds and everything you can do with it; with none chosen, the review and the summary of the song.
+- 👻 Ghost instruments (in step 1, folded: click its title): splits the song into voice, bass, guitar, piano, drums and the rest, and draws the tone of each one on the map with a faint line in its colour. It shows whether part of the voice (backing vocals, a second voice) went into an instrument; if so, «🎤 Use as voice» turns that track into the isolated voice. It changes nothing in the song.
 - Load vocal track: if you already have the isolated voice from another program, load it.
 - You can save the voice and the instrumental (useful for karaoke tracks or «#VOCALS» / «#INSTRUMENTAL»).
-
 ## Backing vocals and choirs
 If there are choirs, harmonies or a second voice, the app may put notes from them. Press «👥 Separate lead voice and backing vocals».
 - Fast (built-in): follows the main melody and moves away what sings at other pitches. Works on the isolated voice.
 - AI (karaoke model): models trained to separate the lead voice from backing vocals. «Fast» or «Best quality».
 - «▶ Listen to the backing vocals» lets you check what was removed. «Back to the full voice» undoes it.
 - In the Mix window you can raise or lower the backing vocals separately.
+## How to tell if the voice came out well
+- 1. Tick «Listen to vocals only» and play a chorus, which is where most instruments are.
+- 2. Look for three things: the lyrics can be understood, no pieces are missing and no melodies from other instruments are heard.
+✔ A little echo or the odd very faint drum hit is normal: it doesn't get in the way of finding the notes.
+- The voice sounds metallic or has cuts: try another model. RoFormer usually leaves it cleaner than Demucs.
+- You hear guitars or keyboards: use an AI model instead of the fast isolation.
+- You hear two voices at once: use «👥 Separate lead voice and backing vocals».
+- Part of the voice is missing: «Back to the full voice» brings back what was removed as backing vocals.
+💡 This step decides almost everything else. Ten minutes looking for a clean voice save an hour of fixing notes.
 
 # Step 2: Analysis and note editor
 Press «🔍 Analyze audio». Tempo (BPM), start (GAP), key and notes are detected.
@@ -152,7 +265,6 @@ Press «🔍 Analyze audio». Tempo (BPM), start (GAP), key and notes are detect
 - GAP: the moment in the audio (in milliseconds) where beat 0 starts.
 - «↻ Regenerate notes» rebuilds the notes with other settings without analysing again.
 - Advanced settings: voice range, minimum note, pause between phrases… Usually there's no need to touch them.
-
 ## Using the editor
 - Click a note: select it. Drag: move it (time and pitch); holding Shift moves it in a straight line (only in time or only in pitch) with a guide line. Drag the edge: make it longer or shorter.
 - Song map (the thin bar over the editor): the whole song at a glance. Each phrase is a block (green, yellow or red by how well it matches the voice, once the voice has been listened to; dimmer if it has no lyrics), the frame is the part you see and the red line is where it plays. Click or drag on it to go there.
@@ -164,6 +276,19 @@ Press «🔍 Analyze audio». Tempo (BPM), start (GAP), key and notes are detect
 - Keyboard: ← → move the note one beat; ↑ ↓ change the pitch. If you click the edge of a note (it turns yellow), ← → change that edge: the right one, where it ends, and the left one, where it starts. Click the middle: ← → move it again. Shift+← → always change where it ends.
 - Where a note ends: where the voice stops holding the vowel; you see it because the orange pitch line stops or jumps to another pitch, or the wave at the top drops. The final consonant ("-s", "-n") doesn't count. Between two syllables in a row leave 1 or 2 free beats; at the end of a phrase, cut where the sound fades, without the breath or the echo. If in doubt, a bit short is better than long: whoever sings a note longer than the voice loses points.
 - Click the top strip (waveform): move the playback cursor.
+## Tempo and GAP, slowly
+- Imagine a ruler laid over the song. The GAP is where you put the start of the ruler and the BPM is how far apart its marks are.
+- Ruler in the wrong place (GAP): everything is early or late by the same amount, from start to end. Press «🎯 From the voice».
+- Marks wrongly spaced (BPM): it starts well and gets worse and worse. Use «👏 Tap the beat», leave «Fixed tempo» ticked and analyse again.
+- A #BPM of 240, 320 or more isn't a mistake: many songs use a multiple of the real rhythm to place the notes in more detail.
+- If you change the BPM and the notes were already right, use «without moving notes».
+💡 To check it, listen to the first chorus and the last one. If both line up, the tempo is good.
+## Too many notes, or too few?
+- Too many (breaths, instruments, noise): raise «False-note filter». It applies right away.
+- Too few (quiet voice, short phrases): lower it.
+- Wrong pitches with a lot of background music: choose «AI for singing (RMVPE)» in «Pitch detection» and analyse again.
+- The song already had good notes and only the pitches are wrong: use «🎵 Recalculate only the pitches», which respects the lyrics and the timing.
+⚠ «🔍 Analyze audio» and «↻ Regenerate notes» make the notes again. If you had already fixed things by hand, use the review tools instead. If it slips, Ctrl+Z.
 
 # Choosing the right note
 This is the most important part. There are many helpers:
@@ -176,24 +301,28 @@ This is the most important part. There are many helpers:
 - «🔊 Mix» in the right-hand bar: volume of the song, isolated voice, backing vocals, tones and click; tone sound (soft, piano, organ, bright); tone octave; and «Split stereo» to hear the song in one ear and the tones in the other (easiest with headphones).
 - Tip: if the note sounds «the same but higher or lower», it's an octave off: use «+1 octave» or «−1 octave».
 - Keys: E plays the note with the audio, B does the A/B comparison, up/down arrows raise or lower a semitone.
-
 ## Does the note match the voice? (for those without a trained ear)
 - When you open a .txt with its audio, the program listens to the voice (or press «🎤 Listen to the voice» at the top right of the map). Each note gets a coloured line under it: green = matches what the voice sings; yellow = one semitone away; red = doesn't match; grey = no voice heard there. As in UltraStar, the octave doesn't matter.
 - Next to notes that don't match you see how far to move them: «+2» = raise it 2 semitones, «−1» = lower it 1. With the note selected, a dashed box shows where the voice sings.
 - In the note panel, the tuner shows a needle: in the green zone the note is right. «✔ Use the voice's pitch» puts it in place.
 - A note created with a double click is placed on the pitch the voice sings (untick «Matches the voice?» to turn it off).
+## Fixing many notes at once
 - Step 2 → «🎵 Recalculate only the pitches»: keeps the lyrics and timing of a finished .txt and gives each note the voice's pitch (notes without a clear voice are left alone; it can be undone).
 - Step 2 → «🎤 Test score»: the score someone singing exactly like the original voice would get (Easy, Normal or Hard). If it is low, it lists the notes and lines that don't match so you can jump to them.
 - Step 2 → «Pitch chart…»: saves a PNG picture with the voice curve (blue) over the coloured notes.
 - Step 2 → «🔧 Clean notes…»: removes ghost notes (very short, alone, without voice or far from the voice's pitch), fixes notes an octave too high or low and joins a long sung note the AI split into several. Before applying they get a purple border; it can be undone.
 - Notes without voice: once the voice has been listened to, notes where the voice doesn't sing are shown in red (usually false positives that "eat" a syllable and push the rest of the phrase out of place). «🔇 Delete notes without voice» (step 2 or the Edit menu) removes them and their syllable goes to the next note of the phrase. For one note: right click → «Delete and pass its syllable to the next», or Shift+Del.
+## Moving the lyrics
 - Phrase lyrics (note panel): write the phrase with hyphens between syllables («Look-ing for a spark») and press «✏ Spread»; «🎤 Place again with the voice» places the same syllables again in that phrase only, starting a syllable where the voice starts a new sound and using the AI's word times if there are any.
 - Drag a syllable: drag the text above a note (or the note with Alt) onto another note; if that one already has a syllable, they swap.
+## Reviewing fast and selecting
 - 🔎 Quick review (Edit → Quick review, or the J key in the editor): jumps to the next doubtful spot (note without voice, ghost note, overlapping notes, split long note, different octave or pitch…), shows it and lets you listen with E or B. H applies the suggested fix, U marks it as fine and Shift+J goes back. In the note panel, «💡 Tips for fixing» sums up the most useful shortcuts.
 - Selecting many notes: drag a box over an empty place of the map; when you reach the edge the map moves by itself and the box keeps growing, so you can take notes that don't fit on the screen. With Shift (or Ctrl) they are added to the ones already marked instead of replacing them.
+## Copying, pasting and cloning
 - Copy and paste notes: select them and press Ctrl+C (Ctrl+X to cut); click where you want them and press Ctrl+V (the notes in that stretch are replaced). Ctrl+Shift+V pastes only the melody (the pitches, in order) on the selected notes, without changing their times or lyrics: handy for a chorus that repeats. Ctrl+F finds and replaces in the lyrics, even when a word is split over several notes. In Edit you can also split a duet into two songs or add another .txt as singer 2.
 - Paste far away: after copying, click on an empty place of the map (it can be far away, or in the other view if the map is split); a green line «📋 Paste here» appears and Ctrl+V puts the notes right there, as a phrase of their own. If you haven't clicked, they go where the pointer is over the map, or at the play line.
 - 🔁 Clone a block (Edit, right click on the map, or «Clone these lines…» under the lyrics box): takes a chorus already adjusted, marking its notes on the map or its lines in the box, and copies it with its notes, tones, lyrics and phrase ends over another place where it repeats. It finds the places with the same lyrics by itself, or you choose one by hand. Each copied phrase starts where its own phrase started; the ones that don't fit stay as they were and it tells you which. Ctrl+Z undoes it. You can also put it with «📍 Clone from the play line»: the whole block goes from where the line is on the map, even if there are no notes there yet; whatever was in that stretch is replaced. If the copy is longer than the place, the window doesn't close and explains it: with «🔁 Replace what it runs over too» it goes in whole and the notes it covers at the start of the next phrase are removed, so it ends up like the original. The easiest is to clone the whole chorus at once with «Keep the spacing between phrases».
+## Seeing it better
 - ⊟ Two views of the map (⊟ button at the top right of the map, or View → «Split the map into two views»): the map is split in two, top and bottom, each with its own place and zoom, to see two parts of the song at once (a chorus and its repeat). Only the top one follows the playback; drag the line in the middle to change their size. With 📌 a view stays still (it neither follows the playback nor jumps; jumps go to the other one). When you clone a block, the map splits by itself: the original pinned on top and the copy below, to check and fix it. Clicking a line of the lyrics box takes the map and the play line to that phrase; with the map split, the view you clicked last goes there, marked with a coloured border.
 - While playing, next to the cursor you see «Note C5 · voice D5 (+2)»: the written note against what the voice sings at that moment, green when it matches.
 
@@ -210,78 +339,112 @@ This is the most important part. There are many helpers:
 - Tap mode: while the song plays, hold the T key during each syllable and notes are created.
 - A note with «~» continues the previous syllable (for example a held vowel).
 - Tools → «📝 Transcribe audio to text…» (also on the home screen): gets the text from any audio or video without making a song. It isolates the voice with Demucs (optional) and recognises it with Whisper or WhisperX. The result can be copied, saved as .txt, .srt subtitles or .lrc synced lyrics, or used as the open song's lyrics.
+## A complete example
+- 1. Paste the phrase: «I am going home».
+- 2. Press «✂ Split syllables»: it becomes «I am go-ing home».
+- 3. Listen: «I am» is sung in one go. Write it as «I_am go-ing home».
+- 4. «Home» stretches over three notes: end the line with «home ~ ~».
+- 5. Count: 4 syllables and 2 extensions make 6 notes. If the phrase on the map has 6, it fits first time.
+## If the lyrics don't match the notes
+- Too many syllables: a note is probably missing, or two words are sung together and have to be joined with «_».
+- Too many notes: there's a stretched syllable (add «~») or a false note you should delete.
+- Everything is shifted by one note from some point: select the note where it starts and press Alt+← or Alt+→.
+- Only one phrase is wrong: write it in the panel on the right, in the phrase lyrics, without touching the rest.
+💡 Go phrase by phrase and from start to end. One mistake at the beginning shifts everything after it and looks like many.
 
 # Step 4: Song details
-Title, artist, language, genre, year, cover, background and video.
-- The cover shows in the UltraStar menu; the background is used when there's no video.
-- Video offset: if the video runs ahead of or behind the audio.
-- Duet: for songs with two singers. Choose which singer you are editing.
-- Preview and Medley: the part played in the menu and in medleys.
-- ⏱ Song timing: set where the audio starts (#START), where it ends (#END), where the notes begin (#GAP), the preview and the medley. Put playback at the right moment and press “📍 Here”. “Move all notes” fixes everything being early or late.
+Here you enter the title, artist, language, genre, year, cover, background and video. It feels like paperwork, but it's what lets you search, sort and filter your songs later.
+## The details
+- Title and artist: write them as on the record. They're required: without them the song doesn't show properly in the games.
+- Language: saved in English (Spanish, English…), as in the other games. The lyrics recognition, the spelling check and the filters use it.
+- Genre, edition and author: with «▾» you pick one your songs already use; that way you don't end up with «Pop» and «pop» separately.
+- Year: that of the song, not of the compilation you got it from. It's used to filter by decade.
+## Cover, background and video
+- The cover shows in the game's menu. Better square and with a good resolution.
+- The background is used when there's no video. If there's neither, Game mode shows an animated one.
+- Video offset: the seconds it runs ahead of or behind the audio. «🎯 Work it out» works it out by comparing the sounds.
+## The song's timing
+- Put playback at the right moment and press «📍 Here» on whatever you want to set.
+- Where the audio starts (#START) and ends (#END): to skip a long introduction or an ending with applause.
+- Where the notes begin (#GAP): «Move all notes» fixes everything being early or late.
+- Preview and medley: the part that plays in the menu and the part that is sung in medleys.
+💡 Put the preview a few seconds before the chorus: that's what helps people recognise the song.
+## Duets
+- Tick that it's a duet and write each singer's name. Then choose which one you're editing: the notes you create or find will be theirs.
+- «👥 From two tracks…» gets each one's notes from their own voice track.
 
 # Step 5: Save and sing
-- «💾 Save .txt» saves it in the project folder.
-- Classic format: most compatible. Format 1.1: the new one, with vocals and instrumental.
-- «Export folder» creates «Artist - Title» with everything needed.
-- To sing, copy the folder into the «songs» folder of UltraStar Deluxe (or Vocaluxe / Performous) and refresh the song list.
-- If «✔ Ready to sing» shows, there are no errors.
+## Saving
+- «💾 Save .txt» (or Ctrl+S) saves it in the project folder.
+- Classic format: the most compatible; if in doubt, choose this one. Format 1.1.0: the new one, with the vocals and the instrumental apart.
+- «✔ No problems»: there are no errors. If there are, press «🔎 Check» and it takes you to each one.
+- A warning doesn't stop you from saving: you can carry on another day.
+## Singing it right here
+- «🎮 Game mode», on the Home screen: you don't need to install any other program.
+- «⛶ Preview» shows how it will look in full screen without leaving the editor.
+## Taking it to another game
+- «🎤 Send to UltraStar» copies the song with its files to your game's songs folder.
+- «Export folder» creates «Artist - Title» wherever you choose: handy for taking it on a USB stick or to another computer.
+- You can also copy the folder by hand into the «songs» folder of UltraStar Deluxe (or that of Vocaluxe or Performous).
+- If the game was already open, refresh the song list or open it again.
+⚠ Always copy the whole folder. The .txt alone, without its audio, makes no sound.
 
 # MIDI, microphone, preview and sending to UltraStar
 ## Starting from a MIDI file
-- File → “🎹 Import MIDI…” (or the button on the start screen and in step 2). .mid, .midi and .kar karaoke files work.
+- File → «🎹 Import MIDI…» (or the button on the start screen and in step 2). .mid, .midi and .kar karaoke files work.
 - Choose the track with the sung melody: the app marks the one that looks like the voice. With chords, the highest note is kept.
-- “Use the MIDI tempo” places the notes with the file's tempo. Otherwise the audio's BPM and GAP are used; adjust the “Offset” or press “Align with the voice in the audio”.
-- “Transpose” moves everything up or down in semitones. With a .kar you can also use its lyrics.
-- Then edit as usual. File → “Export the notes to MIDI…” saves your notes as MIDI.
+- «Use the MIDI tempo» places the notes with the file's tempo. Otherwise the audio's BPM and GAP are used; adjust the «Offset» or press «Align with the voice in the audio».
+- «Transpose» moves everything up or down in semitones. With a .kar you can also use its lyrics.
+- Then edit as usual. File → «Export the notes to MIDI…» saves your notes as MIDI.
 ## Compare with another .txt (ghost)
-- File → “👻 Compare with another .txt (ghost)…” draws another UltraStar song on the map, see-through, over yours. Useful to re-time a song with similar notes (another version, another author…).
-- In the “Ghost” window you move it in time (seconds) and pitch (semitones or octaves) without touching your song. “✋ Move with the mouse” lets you drag it right on the map.
-- “Match the start” puts its first note where your song starts and “📍 To the cursor” at the playback cursor. You can hide it, hide its lyrics or make it more or less visible.
-- “Pass to your song”: once the ghost fits, “⬇ This phrase” passes the phrase at the cursor (or the next one) to your song and leaves the cursor on the following one, to go phrase by phrase; “⬇ All the notes” passes them all and “🎵 Only the pitches” gives your selected notes (or all of them) the ghost's pitch without changing their times or lyrics. Your notes in that stretch are replaced; Ctrl+Z undoes it.
+- File → «👻 Compare with another .txt (ghost)…» draws another UltraStar song on the map, see-through, over yours. Useful to re-time a song with similar notes (another version, another author…).
+- In the «Ghost» window you move it in time (seconds) and pitch (semitones or octaves) without touching your song. «✋ Move with the mouse» lets you drag it right on the map.
+- «Match the start» puts its first note where your song starts and «📍 To the cursor» at the playback cursor. You can hide it, hide its lyrics or make it more or less visible.
+- «Pass to your song»: once the ghost fits, «⬇ This phrase» passes the phrase at the cursor (or the next one) to your song and leaves the cursor on the following one, to go phrase by phrase; «⬇ All the notes» passes them all and «🎵 Only the pitches» gives your selected notes (or all of them) the ghost's pitch without changing their times or lyrics. Your notes in that stretch are replaced; Ctrl+Z undoes it.
 ## Singing with the microphone
-- Press “🎤 Sing” at the bottom and play the song. Your pitch appears as a green line (in tune) or red line (off) over the notes.
+- Press «🎤 Sing» at the bottom and play the song. Your pitch appears as a green line (in tune) or red line (off) over the notes.
 - The green bar under each note shows how well you hit it, and you get a score out of 10000.
 - The octave doesn't matter: a man can sing a woman's song.
-- In “🔊 Mix” you can adjust the “Microphone delay” if your line is always late, and the “Singing tolerance” (Strict, Normal, Easy).
+- In «🔊 Mix» you can adjust the «Microphone delay» if your line is always late, and the «Singing tolerance» (Strict, Normal, Easy).
 - Several players, as in UltraStar: in Game Mode, up to 6, each with their name, microphone and colour (and in a duet, which singer they are). Each one shows up in their colour over the notes and gets their own score.
 ## Full-screen preview
-- “⛶ Preview” shows the song like a karaoke: background, notes, lyrics that light up and your pitch if you sing.
+- «⛶ Preview» shows the song like a karaoke: background, notes, lyrics that light up and your pitch if you sing.
 - Space: play or pause. Arrows: 5 seconds back or forward. M: microphone. Esc: exit.
 ## Sending to UltraStar
-- In step 5, “🎤 Send to UltraStar” saves and copies the song (txt, audio, video and images) to the UltraStar songs folder.
-- The folder is found automatically; if not, or if you use another one, press “Change…”.
+- In step 5, «🎤 Send to UltraStar» saves and copies the song (txt, audio, video and images) to the UltraStar songs folder.
+- The folder is found automatically; if not, or if you use another one, press «Change…».
 - Then open UltraStar and refresh the song list.
 ## Guided tour
-- A short tour is shown the first time. You can watch it again from Help → “🧭 Take the guided tour”.
+- A short tour is shown the first time. Move with the buttons, with ← and → or by clicking the small bars at the top; in some parts you can try what it explains. Esc leaves the tour. You can watch it again from Help → «🗺 Take the guided tour».
 
 # Undo, checks, automatic GAP, duets and library
 ## Undo and redo
 - Ctrl+Z undoes and Ctrl+Y redoes any change: notes, lyrics, BPM, GAP, timings and song details.
-- Edit → “📜 Change history” shows every step; click one to go back to it. You can go back and forth without losing anything.
+- Edit → «📜 Change history» shows every step; click one to go back to it. You can go back and forth without losing anything.
 ## Checking before saving
-- When you save, if something is wrong “🔎 Check the song” opens: overlapping notes, empty syllables, phrases too long, missing details or files.
-- Click a problem to go to the note. “🔧 Fix” corrects it automatically (and can be undone). You can also “Save anyway”.
+- When you save, if something is wrong «🔎 Check the song» opens: overlapping notes, empty syllables, phrases too long, missing details or files.
+- Click a problem to go to the note. «🔧 Fix» corrects it automatically (and can be undone). You can also «Save anyway».
 ## Automatic GAP
-- “🎯 From the voice” (step 2, Timing or the Edit menu) listens to where the voice sings and moves all the notes so they land right there.
+- «🎯 From the voice» (step 2, Timing or the Edit menu) listens to where the voice sings and moves all the notes so they land right there.
 - If there are no notes yet, it puts the GAP where the voice starts singing.
 ## Duet from two voice tracks
-- Step 4 → “👥 From two tracks…”. Choose where each singer comes from: the lead voice and the separated backing vocals, the original audio or another file.
+- Step 4 → «👥 From two tracks…». Choose where each singer comes from: the lead voice and the separated backing vocals, the original audio or another file.
 - Each singer's notes are taken from their track with the current BPM and GAP.
 ## Checking the whole library
-- Tools → “🔧 Check and fix the library…” checks every song in the folder.
-- Tick the ones you want and press “Fix”: a copy of the original is kept (.txt.bak) and you can restore it.
+- Tools → «🔧 Check and fix the library…» checks every song in the folder.
+- Tick the ones you want and press «Fix»: a copy of the original is kept (.txt.bak) and you can restore it.
 ## Easier editing
-- The mix (volumes, tone sound, stereo, microphone) is in the right-hand bar: the “🔊 Mix” button shows or hides it.
-- On the start screen you choose what happens when you open an audio: “Nothing, I'll do it”, “Only get the notes” or “Everything automatic”.
-- If notes appear where nobody sings, raise the “False-note filter” in step 2; if notes are missing, lower it. It applies right away.
-- If the lyrics start too early, select the note and press “Later ⏵” (Alt+→): that syllable and the following ones move to the next note. “⏴ Earlier” (Alt+←) does the opposite.
-- “✂ Cut here” (K) splits the note at the playback line; “Join” (M) with a single note joins it with the next one.
-- “🔁 Repeat phrase” (key O) plays the phrase of the selected note over and over: ideal for fine-tuning notes or practising.
-- Speed (next to “Repeat phrase”): choose 0.5× or 0.75× to hear each note's pitch slowly, or 1.5×–2× to go through quickly. Only the speed changes, not the pitch.
-- Map height (top right of the note map): “↕ Notes used” enlarges the map to the pitches the song uses and “↕ Whole map” shows C2 to C7. The “Height” slider (or Ctrl + Shift + wheel) sets it by hand and Alt + wheel moves up or down.
+- The mix (volumes, tone sound, stereo, microphone) is in the right-hand bar: the «🔊 Mix» button shows or hides it.
+- Hiding the side panels: press the arrow between each panel and the map, or F7 (left) and F8 (right), to leave more room for the notes. A narrow strip stays at the edge; press it to bring the panel back. It's also in the View menu and is remembered for next time.
+- On the start screen you choose what happens when you open an audio: «Nothing, I'll do it», «Only get the notes» or «Everything automatic».
+- If notes appear where nobody sings, raise the «False-note filter» in step 2; if notes are missing, lower it. It applies right away.
+- If the lyrics start too early, select the note and press «Later ⏵» (Alt+→): that syllable and the following ones move to the next note. «⏴ Earlier» (Alt+←) does the opposite.
+- «✂ Cut here» (K) splits the note at the playback line; «Join» (M) with a single note joins it with the next one.
+- «🔁 Repeat phrase» (key O) plays the phrase of the selected note over and over: ideal for fine-tuning notes or practising.
+- Speed (next to «Repeat phrase»): choose 0.5× or 0.75× to hear each note's pitch slowly, or 1.5×–2× to go through quickly. Only the speed changes, not the pitch.
+- Map height (top right of the note map): «↕ Notes used» enlarges the map to the pitches the song uses and «↕ Whole map» shows C2 to C7. The «Height» slider (or Ctrl + Shift + wheel) sets it by hand and Alt + wheel moves up or down.
 - Every minute a backup of the unsaved changes is kept. If the app closes unexpectedly, it offers to recover the song the next time you open it.
 - If you close the window with unsaved changes, it asks whether to save them.
-
 ## Fixing what the automatic mode got wrong
 - 🎯 Fit to the voice (key A): lengthens, shortens or moves the selected notes so they cover exactly what the voice sings.
 - ✖ Eraser brush (key X, at the bottom): hold the mouse button and move over the extra notes to remove them in one go.
@@ -289,14 +452,12 @@ Title, artist, language, genre, year, cover, background and video.
 - 🔍 Review phrase by phrase (right bar): listen to each phrase and press "Accept and continue" or "Redo this phrase" with another sensitivity; the syllables are kept.
 - Whisper words: the words Whisper recognised are shown over the waveform, so you can see if a syllable is shifted (turn off in Preferences).
 - Phrase +8va / Phrase −8va: moves the whole phrase of the selected note up or down one octave.
-
 ## Lyrics from the internet, dropping files, video and new versions
 - 🌐 Find synced lyrics (step 3): searches LRCLIB, a public lyrics database. If the lyrics have times, each line places itself on the notes sung at that moment. "Align to where the voice starts" corrects audio that starts earlier or later; "Shift" moves all times by hand. It searches by artist and title (nothing else is sent).
 - Drop an audio or video file on the window to create a project, a .txt to open a song or a MIDI to import it.
 - The full-screen preview shows the song's video (needs ffmpeg). At the bottom you can adjust the video delay (#VIDEOGAP) while watching, or with the , and . keys (±0.05 s).
 - «🎯 Work it out» (next to the video delay) compares the video's sound with the song's audio and sets the delay by itself. Very handy with fan-made videos (AMV). If the video has another version of the music, adjust it by hand.
 - On start the app checks GitHub for a newer published version and tells you on the start screen. Turn it off in the Help menu.
-
 ## Library, spelling, difficulty and automatic fixes
 - Library (start screen): filter by genre, language, edition, year, songs with missing files or an old encoding. Tick several and press "🏷 Change data…" to change their genre, language, edition, year or author at once (a .txt.bak copy is kept).
 - Above the list are the search, the order (also by last added), «Filters» and «Pick several». In «⋯ Options» you can change the folder, open it, refresh the list or save the songbook as a PDF.
@@ -317,24 +478,63 @@ Everything is installed inside the app's folder, without admin rights.
 - Extra AI (optional, in Tools → AI tools): CREPE finds the voice's pitch with AI, more accurate with background music; choose it in «Pitch detection» in step 2 (tiny is fast, full is the most accurate). RMVPE does the same with an AI trained on singing: it is usually more accurate with sung voices. WhisperX recognises the lyrics with the exact time of each word; turn it on in step 3 with «Use WhisperX».
 
 # Common problems
-- No sound: check the «Song» volume in the bottom bar or in the Mix window.
-- All notes are shifted in time: check the GAP, or the BPM if they drift little by little.
+Look for what's happening to you: after each problem comes the most usual cause and how to fix it.
+## When creating a song
+- Very few notes come out: the voice was badly isolated or the filter is too strict. Listen to the voice alone in step 1 and lower «False-note filter» in step 2.
+- Notes appear where nobody sings: raise «False-note filter», or delete the red ones with «🔇 Delete notes without voice».
+- Extra notes where there are backing vocals: separate them in step 1 and analyse again.
 - The tempo comes out double or half: use «👏 Tap the beat» or set a «Fixed tempo» and analyse again.
-- Extra notes where there are choirs: separate the backing vocals (step 1) and analyse again.
-- Notes an octave too high or low: select them and use «+1 octave» or «−1 octave».
-- YouTube won't download: in Tools → AI tools go to «Dependencies» and press «Update» on yt-dlp.
-- Updating: in that same window each AI, yt-dlp and ffmpeg have their own «Update» button. AI models don't need updating.
+- The recognised lyrics make no sense: set the song's language in step 4, choose a bigger model or paste the real lyrics.
+- It takes ages: without a GPU that's normal. Try a smaller model, close other programs and leave it working.
+## When listening and editing
+- No sound: check the song volume in the bottom bar or in «🔊 Mix», and that listening to the vocals only isn't ticked.
+- All the notes are early or late: it's the GAP. Edit → «🎤 Notes and voice» → «🎯 Adjust the GAP to the voice».
+- The notes drift little by little: it's the BPM, or you've used another version of the song. Try «🎤 Fit the notes to the voice».
+- Some notes are an octave too high or low: select them and use «+1 octave» or «−1 octave».
+- You can't find a button the manual mentions: you're probably in «Simple» mode. Switch to «Advanced» at the top.
+- You've broken something: Ctrl+Z, as many times as needed. In Edit → «📜 Change history…» you can go back to any moment.
+## When singing
+- The microphone isn't heard: Tools → «🎤 Set up microphones…», choose the microphone and test it. Also check that the system lets the program use it.
+- You sing well and it doesn't score: the microphone probably arrives late. Adjust «🎤 Microphone delay» and avoid Bluetooth.
+- It scores without you singing: the microphone hears the speakers. Lower the volume or the sensitivity.
+- The background video doesn't show: install ffmpeg.
+## Installing and downloading
+- YouTube won't download: in Tools → AI tools go to «Dependencies» and update yt-dlp. YouTube changes often and that nearly always fixes it.
+- The video is private, has an age limit or gives error 403: see the advanced options on the YouTube card.
 - A video won't convert to a format: press «Install full ffmpeg».
+- Updating: in that same window each AI, yt-dlp and ffmpeg have their own button. AI models don't need updating.
+💡 None of this works? Help → «🐞 Debug report» prepares a text with the program's data to report the problem.
 
 # Glossary
+The words used in the program and in this manual, explained in one line.
+## The notes
 - Normal note: sung and scored.
-- Golden note: gives more points. Use it on long or important notes.
+- Golden note: worth double. Use it on long or important notes.
 - Freestyle note: not scored; for shouts or spoken parts.
-- Rap: scored on rhythm, not pitch.
-- Phrase: a group of notes shown together on screen. «End of phrase» breaks the line.
+- Rap: scored by rhythm, not by pitch.
+- Ghost note: a false note the detection put where nobody sings.
+- Pitch: how high or low a note is. On the map, further up is higher.
+- Semitone: the smallest step between two notes (C → C#).
+- Octave: 12 semitones. The same note, higher or lower.
+- Vibrato: when the voice trembles a little around a long note. It's a single note.
+## The rhythm
 - Beat: the time unit of the .txt.
-- BPM and GAP: speed and start, see step 2.
-- Semitone: the smallest step between two notes (C → C#). An octave is 12 semitones.
+- BPM: the speed. The higher it is, the shorter the beats.
+- GAP: the moment of the audio where beat 0 starts.
+- Metronome: the click that marks the rhythm, to check that the tempo is good.
+## The lyrics
+- Syllable: the piece of a word that goes on each note.
+- Phrase: the notes shown together on screen. «End of line» breaks it.
+- Elision: two words sung on a single note, like «I am». They're joined with «_».
+- Extension (~): one more note for the syllable before it.
+## The song
+- Isolated voice: the track with only the voice, without instruments.
+- Instrumental: the opposite, the music without the voice.
+- Backing vocals: the voices in the background that go with the main one.
+- Duet: a song with two singers, each with their own notes.
+- Preview: the part that plays when you go over the song in the menu. Also, the screen that shows how it will look.
+- Medley: a mix; only a part of each song is sung.
+- Kiosk mode: the full screen for parties, made to be used with a gamepad or from a distance.
 
 # For the curious: programs and technical words
 None of this is needed to create songs or sing: it is for anyone who wants to know what is behind it.

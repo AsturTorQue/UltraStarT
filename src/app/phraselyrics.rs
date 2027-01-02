@@ -486,7 +486,7 @@ impl App {
     pub(super) fn phrase_lyric_tools(&mut self, ui: &mut egui::Ui) {
         let dim = self.th.dim;
         let Some(ph) = self.selected_phrase() else { return };
-        ui.add_space(4.0);
+        ui.separator();
         ui.label(RichText::new(t("Letra de la frase")).strong());
         let key = ph.first().map(|&i| (self.song.notes[i].player, self.song.notes[i].start, ph.len())).unwrap_or_default();
         let fresh = phrase_as_text(&ph.iter().map(|&i| self.song.notes[i].text.clone()).collect::<Vec<_>>());
@@ -502,22 +502,17 @@ impl App {
         }
         ui.label(RichText::new(t("Escribe la frase con guiones entre sílabas (si no, se parten solas) y pulsa «Repartir»: cada sílaba va a una nota y la voz decide cuáles alargan con «~».")).small().color(dim));
         let mut replace = false;
-        ui.horizontal_wrapped(|ui| {
-            let changed = self.phrase_text.as_ref().is_some_and(|x| x.1 != fresh);
-            if ui.add(egui::Button::new(t("✏ Repartir"))).on_hover_text(t("Reparte el texto escrito entre las notas de la frase (Ctrl+Intro)")).clicked() {
-                spread_it = true;
-            }
-            if changed && ui.small_button(t("↺")).on_hover_text(t("Volver a la letra que tienen ahora las notas")).clicked() {
-                self.phrase_text = Some((key, fresh.clone()));
-            }
-            if ui
-                .button(t("🎤 Recolocar con la voz"))
-                .on_hover_text(t("Vuelve a colocar las sílabas de esta frase en sus notas: una sílaba nueva donde la voz empieza un sonido nuevo, nunca en notas sin voz, y con los tiempos de las palabras de la IA si los hay. No toca el resto de la canción."))
-                .clicked()
-            {
-                replace = true;
-            }
-        });
+        let changed = self.phrase_text.as_ref().is_some_and(|x| x.1 != fresh);
+        if kit::wide(ui, true, t("✏ Repartir")).on_hover_text(t("Reparte el texto escrito entre las notas de la frase (Ctrl+Intro)")).clicked() {
+            spread_it = true;
+        }
+        if changed && kit::wide(ui, true, t("↺")).on_hover_text(t("Volver a la letra que tienen ahora las notas")).clicked() {
+            self.phrase_text = Some((key, fresh));
+        }
+        let tip = t("Vuelve a colocar las sílabas de esta frase en sus notas: una sílaba nueva donde la voz empieza un sonido nuevo, nunca en notas sin voz, y con los tiempos de las palabras de la IA si los hay. No toca el resto de la canción.");
+        if kit::wide(ui, true, t("🎤 Recolocar con la voz")).on_hover_text(tip).clicked() {
+            replace = true;
+        }
         ui.label(RichText::new(t("También puedes arrastrar una sílaba (el texto encima de la nota, o la nota con Alt) a otra nota.")).small().color(dim));
         if spread_it {
             let txt = self.phrase_text.as_ref().map(|x| x.1.clone()).unwrap_or_default();

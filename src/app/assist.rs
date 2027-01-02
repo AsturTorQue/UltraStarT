@@ -1,6 +1,6 @@
 //! Helpers for people who have never made a karaoke song:
 //! lead voice vs. backing vocals, the one-click automatic mode, the list of notes
-//! worth checking, and the user manual.
+//! worth checking, and the report of problems.
 
 use super::*;
 use egui::RichText;
@@ -120,19 +120,14 @@ impl App {
             Some(t("Si hay coros, armonías o una segunda voz, sepáralos: las notas y la letra saldrán solo de la voz principal.")),
             dim,
             |ui| {
+                kit::segmented(ui, &mut self.lead_ai, &[(false, t("Rápido (integrado)")), (true, t("IA (modelo karaoke)"))]);
                 egui::Grid::new("choir_grid").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
-                    ui.label(t("Método"));
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.lead_ai, false, t("Rápido (integrado)"));
-                        ui.selectable_value(&mut self.lead_ai, true, t("IA (modelo karaoke)"));
-                    });
-                    ui.end_row();
                     if self.lead_ai && self.has_karaoke {
                         ui.label(t("Modelo"));
                         let cur = tools::KARAOKE_MODELS.iter().find(|m| m.0 == self.karaoke_model).map(|m| t(m.1)).unwrap_or(t("Rápido"));
                         kit::choice(ui, "kara", 100.0, cur, tools::KARAOKE_MODELS.iter().map(|m| t(m.1)), |ui| {
                             for (m, d) in tools::KARAOKE_MODELS {
-                                ui.selectable_value(&mut self.karaoke_model, m.to_string(), t(d)).on_hover_text(m);
+                                ui.selectable_value(&mut self.karaoke_model, m.to_string(), t(d)).on_hover_text(aiabout::model("karaoke", m));
                             }
                         });
                         ui.end_row();
@@ -151,7 +146,7 @@ impl App {
                 }
                 let have_voice = self.vocal.is_some() || self.voice_full.is_some();
                 let can = !self.busy() && self.audio.is_some() && (if self.lead_ai { self.has_karaoke } else { have_voice });
-                let r = ui.add_enabled(can, egui::Button::new(RichText::new(t("👥 Separar voz principal y coros")).strong()).fill(self.th.accent.linear_multiply(0.45)));
+                let r = kit::main_button(ui, &self.th, can, t("👥 Separar voz principal y coros"));
                 let r = if !self.lead_ai && !have_voice { r.on_disabled_hover_text(t("Primero aísla la voz (paso de arriba)")) } else { r };
                 if r.clicked() {
                     self.save_config();
@@ -286,10 +281,13 @@ impl App {
     }
 
     pub(super) fn auto_card(&mut self, ui: &mut egui::Ui) {
-        egui::Frame::new().fill(self.th.accent.linear_multiply(0.12)).corner_radius(8.0).inner_margin(10.0).show(ui, |ui| {
-            ui.label(RichText::new(t("✨ Hacerlo todo automáticamente")).strong().size(16.0));
+        let accent = self.th.accent;
+        egui::Frame::new().fill(accent.gamma_multiply(0.1)).stroke(egui::Stroke::new(1.0_f32, accent.gamma_multiply(0.6))).corner_radius(10.0).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(t("✨ Hacerlo todo automáticamente")).strong().size(15.0));
             ui.label(
                 RichText::new(t("Aísla la voz, quita los coros, saca las notas y el ritmo, reconoce la letra y la coloca. Después solo revisas lo marcado."))
+                    .small()
                     .color(self.th.dim),
             );
             ui.checkbox(&mut self.auto_choirs, t("Quitar coros y voces de fondo"));
@@ -300,10 +298,7 @@ impl App {
                 Some(_) => t("Trabajando…"),
                 None => t("✨ Empezar"),
             };
-            if ui
-                .add_enabled(!self.busy() && self.audio.is_some(), egui::Button::new(RichText::new(label).strong()).fill(self.th.accent.linear_multiply(0.6)))
-                .clicked()
-            {
+            if kit::main_button(ui, &self.th, !self.busy() && self.audio.is_some(), label).clicked() {
                 self.start_auto();
             }
             if !self.has_demucs || !self.has_whisper {
@@ -325,7 +320,7 @@ impl App {
     /// «Qué va a usar»: the settings the automatic mode takes from each step, with a way to change them.
     fn auto_summary(&mut self, ui: &mut egui::Ui) {
         let dim = self.th.dim;
-        egui::CollapsingHeader::new(RichText::new(t("Qué va a usar")).small()).id_salt("auto_summary").default_open(true).show(ui, |ui| {
+        egui::CollapsingHeader::new(RichText::new(t("Qué va a usar")).small()).id_salt("auto_summary").default_open(false).show(ui, |ui| {
             let mut go = None;
             {
                 // one row per setting: name on the left, value wrapping in the middle, «cambiar» at the right
@@ -467,27 +462,22 @@ impl App {
             return;
         }
         let list = self.doubtful_notes();
-        ui.add_space(6.0);
-        ui.separator();
-        ui.heading(t("Revisión"));
         if list.is_empty() {
             ui.colored_label(RAP, t("✔ No hay notas sospechosas"));
             self.reviewed_reset_button(ui);
             return;
         }
-        ui.horizontal(|ui| {
-            ui.colored_label(crate::theme::warn(), tf("⚠ {} notas para revisar", &[list.len().to_string()]));
-            if ui.button(t("Siguiente »")).on_hover_text(t("Salta a la siguiente nota marcada y la reproduce")).clicked() {
-                self.next_doubt(&list);
-            }
-        });
+        ui.colored_label(crate::theme::warn(), tf("⚠ {} notas para revisar", &[list.len().to_string()]));
+        if kit::main_button(ui, &self.th, true, t("Siguiente »")).on_hover_text(t("Salta a la siguiente nota marcada y la reproduce")).clicked() {
+            self.next_doubt(&list);
+        }
         ui.label(RichText::new(t("Marcadas en naranja en el editor. Son avisos, no errores seguros: escúchala con «A/B» y, si está bien, pulsa «✔ Está bien así».")).small().color(self.th.dim));
         // the selected note is one of them: why, and a way to say it's fine
         let sel = self.sel_vec();
         if sel.len() == 1 {
             if let Some((i, why)) = list.iter().find(|x| x.0 == sel[0]).cloned() {
                 ui.label(RichText::new(tf("Esta nota: {}", &[why.text()])).color(crate::theme::warn()));
-                if ui.button(t("✔ Está bien así")).on_hover_text(t("Quita la marca naranja de esta nota (se guarda con la canción)")).clicked() {
+                if kit::wide(ui, true, t("✔ Está bien así")).on_hover_text(t("Quita la marca naranja de esta nota (se guarda con la canción)")).clicked() {
                     self.reviewed.insert(fixes::review_key(&self.song.notes[i]));
                     self.dirty = true;
                 }
@@ -501,124 +491,6 @@ impl App {
             self.reviewed.clear();
             self.dirty = true;
         }
-    }
-
-    // ------------------------------------------------------------ manual
-
-    pub(super) fn manual_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_manual;
-        let chapters = manual_chapters(crate::manual::text(crate::i18n::lang()));
-        if chapters.is_empty() {
-            return;
-        }
-        self.manual_chapter = self.manual_chapter.min(chapters.len() - 1);
-        let query: Vec<char> = self.manual_query.trim().chars().map(fold).collect();
-        let searching = query.len() >= 2;
-        let hits: Vec<usize> = chapters.iter().map(|c| if searching { c.lines.iter().filter(|l| !find_all(&strip_marks(l).chars().map(fold).collect::<Vec<_>>(), &query).is_empty()).count() } else { 0 }).collect();
-        let total: usize = hits.iter().sum();
-        let colors = ManualColors { text: self.th.text, dim: self.th.dim, accent: self.th.accent };
-        Win::new(t("📖 Manual de uso"))
-            .open(&mut open)
-            .default_size([900.0, 660.0])
-            .resizable(true)
-            .show(ctx, |ui| {
-                // panels share out the window exactly (search on top, ◀ ▶ at the bottom, chapters
-                // on the left): measuring by hand made the window grow a little on every click
-                let k = self.manual_chapter;
-                let mut go_to: Option<usize> = None;
-                // the search, over every chapter
-                egui::TopBottomPanel::top("manual_search").frame(egui::Frame::default()).show_inside(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.manual_query).hint_text(t("🔍 Buscar en el manual (por ejemplo: GAP, dúo, micrófono)")).desired_width(380.0));
-                    if r.changed() {
-                        ui.ctx().request_repaint();
-                    }
-                    if !self.manual_query.is_empty() && ui.small_button("✖").on_hover_text(t("Borrar la búsqueda")).clicked() {
-                        self.manual_query.clear();
-                    }
-                    if searching {
-                        let found = if total == 0 { t("Nada encontrado").to_string() } else { tf("{} resultados", &[total.to_string()]) };
-                        ui.label(RichText::new(found).color(if total == 0 { crate::theme::warn() } else { colors.dim }));
-                    }
-                });
-                ui.add_space(4.0);
-                });
-                if !searching {
-                    egui::TopBottomPanel::bottom("manual_nav").frame(egui::Frame::default()).show_inside(ui, |ui| {
-                        ui.add_space(4.0);
-                        ui.horizontal(|ui| {
-                            if k > 0 && ui.button(format!("◀ {}", chapters[k - 1].title)).clicked() {
-                                go_to = Some(k - 1);
-                            }
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if k + 1 < chapters.len() && ui.button(format!("{} ▶", chapters[k + 1].title)).clicked() {
-                                    go_to = Some(k + 1);
-                                }
-                                ui.label(RichText::new(tf("Capítulo {} de {}", &[(k + 1).to_string(), chapters.len().to_string()])).small().color(colors.dim));
-                            });
-                        });
-                    });
-                }
-                {
-                    // the chapters (with how many results each has while searching)
-                    egui::SidePanel::left("manual_index").frame(egui::Frame::default()).resizable(false).exact_width(220.0).show_inside(ui, |ui| {
-                        egui::ScrollArea::vertical().id_salt("manual_index").auto_shrink([false, false]).show(ui, |ui| {
-                            for (k, c) in chapters.iter().enumerate() {
-                                if searching && hits[k] == 0 {
-                                    continue;
-                                }
-                                let label = if searching { format!("{}  ({})", c.title, hits[k]) } else { c.title.to_string() };
-                                if ui.selectable_label(!searching && self.manual_chapter == k, label).clicked() {
-                                    go_to = Some(k);
-                                }
-                            }
-                        });
-                    });
-                    egui::CentralPanel::default().frame(egui::Frame::default().inner_margin(egui::Margin { left: 10, ..Default::default() })).show_inside(ui, |ui| {
-                        if searching {
-                            egui::ScrollArea::vertical().id_salt("manual_found").auto_shrink([false, false]).show(ui, |ui| {
-                                ui.set_max_width(640.0);
-                                for (k, c) in chapters.iter().enumerate().filter(|(k, _)| hits[*k] > 0) {
-                                    ui.add_space(8.0);
-                                    if ui.link(RichText::new(c.title).size(19.0).strong().color(colors.accent)).on_hover_text(t("Abrir el capítulo")).clicked() {
-                                        go_to = Some(k);
-                                    }
-                                    let mut section = "";
-                                    for l in &c.lines {
-                                        if let Some(s) = l.strip_prefix("## ") {
-                                            section = s;
-                                        }
-                                        if find_all(&strip_marks(l).chars().map(fold).collect::<Vec<_>>(), &query).is_empty() {
-                                            continue;
-                                        }
-                                        if !section.is_empty() && !l.starts_with("## ") {
-                                            ui.label(RichText::new(format!("› {section}")).small().color(colors.dim));
-                                        }
-                                        manual_line(ui, l, &query, &colors);
-                                        ui.add_space(4.0);
-                                    }
-                                }
-                            });
-                        } else {
-                            // a new scroll for each chapter, so each one opens at its top
-                            egui::ScrollArea::vertical().id_salt(("manual_ch", k)).auto_shrink([false, false]).show(ui, |ui| {
-                                ui.set_max_width(640.0);
-                                ui.label(RichText::new(chapters[k].title).size(26.0).strong().color(colors.accent));
-                                ui.add_space(6.0);
-                                for l in &chapters[k].lines {
-                                    manual_line(ui, l, &[], &colors);
-                                }
-                                ui.add_space(10.0);
-                            });
-                        }
-                    });
-                }
-                if let Some(k) = go_to {
-                    self.manual_chapter = k;
-                    self.manual_query.clear();
-                }
-            });
-        self.show_manual = open;
     }
 }
 
@@ -706,170 +578,5 @@ impl App {
             self.debug_asked = false;
         }
         self.show_debug = open;
-    }
-}
-
-/// One chapter of the manual: its title and its lines.
-struct Chapter<'a> {
-    title: &'a str,
-    lines: Vec<&'a str>,
-}
-
-fn manual_chapters(text: &str) -> Vec<Chapter<'_>> {
-    let mut out: Vec<Chapter> = Vec::new();
-    for line in text.lines() {
-        if let Some(h) = line.strip_prefix("# ") {
-            out.push(Chapter { title: h.trim(), lines: Vec::new() });
-        } else if let Some(c) = out.last_mut() {
-            c.lines.push(line);
-        }
-    }
-    for c in &mut out {
-        while c.lines.last().map(|l| l.trim().is_empty()).unwrap_or(false) {
-            c.lines.pop();
-        }
-    }
-    out
-}
-
-struct ManualColors {
-    text: Color32,
-    dim: Color32,
-    accent: Color32,
-}
-
-/// For searching: lower case and without accents, so «dúo» finds «duo».
-fn fold(c: char) -> char {
-    match c.to_lowercase().next().unwrap_or(c) {
-        'á' | 'à' | 'ä' | 'â' | 'ã' => 'a',
-        'é' | 'è' | 'ë' | 'ê' => 'e',
-        'í' | 'ì' | 'ï' | 'î' => 'i',
-        'ó' | 'ò' | 'ö' | 'ô' | 'õ' => 'o',
-        'ú' | 'ù' | 'ü' | 'û' => 'u',
-        'ñ' => 'n',
-        'ç' => 'c',
-        'ß' => 's',
-        x => x,
-    }
-}
-
-/// Where `q` appears in `text` (both already folded), as char positions.
-fn find_all(text: &[char], q: &[char]) -> Vec<usize> {
-    if q.is_empty() || q.len() > text.len() {
-        return Vec::new();
-    }
-    (0..=text.len() - q.len()).filter(|&i| text[i..i + q.len()] == *q).collect()
-}
-
-/// A line without its «# », «## », «- » or «> » mark.
-fn strip_marks(l: &str) -> &str {
-    l.strip_prefix("## ").or_else(|| l.strip_prefix("- ")).or_else(|| l.strip_prefix("> ")).unwrap_or(l)
-}
-
-/// The text of a line: names of buttons and menus «like this» stand out, and what is being
-/// searched is marked.
-fn manual_job(s: &str, size: f32, base: Color32, colors: &ManualColors, query: &[char]) -> egui::text::LayoutJob {
-    let chars: Vec<char> = s.chars().collect();
-    let folded: Vec<char> = chars.iter().map(|&c| fold(c)).collect();
-    let mut marked = vec![false; chars.len()];
-    for i in find_all(&folded, query) {
-        for m in marked.iter_mut().skip(i).take(query.len()) {
-            *m = true;
-        }
-    }
-    let mut job = egui::text::LayoutJob::default();
-    let mut quoted = false;
-    let mut run = String::new();
-    let mut style: Option<(bool, bool)> = None;
-    let push = |job: &mut egui::text::LayoutJob, run: &mut String, (q, m): (bool, bool)| {
-        if run.is_empty() {
-            return;
-        }
-        let mut f = egui::TextFormat { font_id: egui::FontId::proportional(size), color: if q { colors.accent } else { base }, line_height: Some(size * 1.45), ..Default::default() };
-        if m {
-            f.background = GOLD.gamma_multiply(0.55);
-            f.color = Color32::BLACK;
-        }
-        job.append(run, 0.0, f);
-        run.clear();
-    };
-    for (i, &c) in chars.iter().enumerate() {
-        if c == '«' {
-            quoted = true;
-        }
-        let st = (quoted, marked[i]);
-        if style != Some(st) {
-            if let Some(prev) = style {
-                push(&mut job, &mut run, prev);
-            }
-            style = Some(st);
-        }
-        run.push(c);
-        if c == '»' {
-            quoted = false;
-        }
-    }
-    if let Some(prev) = style {
-        push(&mut job, &mut run, prev);
-    }
-    job
-}
-
-/// Draw one line of the manual: a section title, a point of a list or a paragraph.
-fn manual_line(ui: &mut egui::Ui, l: &str, query: &[char], colors: &ManualColors) {
-    const SIZE: f32 = 15.5;
-    if let Some(h) = l.strip_prefix("## ") {
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(egui::vec2(4.0, 20.0), egui::Sense::hover());
-            ui.painter().rect_filled(r, 2.0, colors.accent);
-            ui.add(egui::Label::new(manual_job(h, 18.0, colors.text, colors, query)).wrap());
-        });
-        ui.add_space(2.0);
-    } else if let Some(b) = l.strip_prefix("- ") {
-        // «- 1. Text»: a numbered step; «- Text»: a point
-        let (mark, rest) = match b.split_once(". ") {
-            Some((n, rest)) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => (format!("{n}."), rest),
-            _ => ("•".to_string(), b),
-        };
-        ui.horizontal_top(|ui| {
-            ui.add_space(10.0);
-            ui.add_sized([18.0, SIZE * 1.45], egui::Label::new(RichText::new(mark).size(SIZE).strong().color(colors.accent)));
-            ui.add(egui::Label::new(manual_job(rest, SIZE, colors.text, colors, query)).wrap());
-        });
-        ui.add_space(3.0);
-    } else if let Some(c) = l.strip_prefix("> ") {
-        // a line of a file, as it is written in it (several in a row make one box)
-        egui::Frame::new().fill(ui.visuals().extreme_bg_color).inner_margin(egui::Margin::symmetric(14, 3)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(RichText::new(c).monospace().size(14.0).color(colors.text)).wrap());
-        });
-        ui.add_space(-ui.spacing().item_spacing.y);
-    } else if l.trim().is_empty() {
-        ui.add_space(6.0);
-    } else {
-        ui.add(egui::Label::new(manual_job(l, SIZE, colors.text, colors, query)).wrap());
-        ui.add_space(5.0);
-    }
-}
-
-#[cfg(test)]
-mod manual_tests {
-    use super::*;
-
-    #[test]
-    fn the_manual_search_ignores_accents_and_capitals() {
-        let q: Vec<char> = "duo".chars().map(fold).collect();
-        let line: Vec<char> = "Un DÚO y otro dúo".chars().map(fold).collect();
-        assert_eq!(find_all(&line, &q), vec![3, 14]);
-        assert!(find_all(&line, &[]).is_empty());
-        let ch = manual_chapters("# Uno\nhola\n\n# Dos\n- a\n## b\n\n");
-        assert_eq!(ch.len(), 2);
-        assert_eq!((ch[0].title, ch[0].lines.clone()), ("Uno", vec!["hola"]));
-        assert_eq!(ch[1].lines, vec!["- a", "## b"]);
-        // every language's manual has chapters to show
-        for lang in 0..crate::i18n::LANGS.len() {
-            assert!(manual_chapters(crate::manual::text(lang)).len() > 5);
-        }
     }
 }

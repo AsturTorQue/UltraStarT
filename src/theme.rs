@@ -13,6 +13,8 @@ pub enum ThemeId {
 }
 
 impl ThemeId {
+    /// The one of who hasn't chosen any.
+    pub const FIRST: ThemeId = ThemeId::Neon;
     pub const ALL: [ThemeId; 6] = [ThemeId::Dark, ThemeId::Light, ThemeId::Neon, ThemeId::Ocean, ThemeId::Sunset, ThemeId::Contrast];
     pub fn key(self) -> &'static str {
         match self {
@@ -25,7 +27,7 @@ impl ThemeId {
         }
     }
     pub fn from_key(s: &str) -> ThemeId {
-        Self::ALL.into_iter().find(|t| t.key() == s).unwrap_or(ThemeId::Dark)
+        Self::ALL.into_iter().find(|t| t.key() == s).unwrap_or(ThemeId::FIRST)
     }
     pub fn name(self) -> &'static str {
         use crate::i18n::t;

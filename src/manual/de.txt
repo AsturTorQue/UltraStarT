@@ -8,10 +8,115 @@ Auch wenn es zum Erstellen und Bearbeiten gedacht ist, ist UltraStarT auch ein K
 Die KI hilft enorm, ist aber weit davon entfernt, unfehlbar zu sein: Teste jeden Song, indem du ihn singst, und korrigiere ihn, bevor du ihn auf einer Plattform zum Teilen von Songs hochlädst.
 
 # In 3 Schritten loslegen
-- 1. Erstelle auf dem Startbildschirm ein Projekt: «Neu aus einer Datei» oder «Neu von YouTube».
-- 2. Lass «Beim Erstellen eines Projekts automatisch vorbereiten» angehakt. Die App isoliert die Stimme, entfernt Chöre und findet Noten und Text selbst. Sonst klicke in Schritt 1 auf «✨ Starten».
-- 3. Prüfe die orange markierten Noten mit «Weiter »» im rechten Bereich und klicke auf «💾 .txt speichern».
-Dann kopiere den Projektordner in den Liederordner von UltraStar – und los geht's!
+- 1. Wähle auf dem Startbildschirm «✨ Alles automatisch» und danach «Neu aus einer Datei» oder «Neu von YouTube».
+- 2. Warte: Die App isoliert die Stimme, entfernt Chöre, findet die Noten und setzt den Text ganz allein. Unten siehst du, wie weit sie ist.
+- 3. Drücke die Taste J, um von einer zweifelhaften Stelle zur nächsten zu springen, korrigiere sie und klicke auf «💾 .txt speichern».
+Klicke dann auf «🎮 Spielmodus» und singe es, oder kopiere den Projektordner zu den Liedern deines UltraStar.
+💡 Dein erstes Mal? Das nächste Kapitel erklärt dasselbe in Ruhe und sagt, was du jeweils sehen solltest.
+
+# Dein erstes Lied, Schritt für Schritt
+Eine ruhige Anleitung, um dein erstes Lied ohne Musikkenntnisse fertigzustellen. Jeder Teil sagt, was zu tun ist, was du sehen solltest und was hilft, wenn es anders aussieht.
+💡 Nimm zum Einstieg ein langsames, kurzes Lied mit nur einer Stimme, das du auswendig kennst. Du lernst genauso viel mit viel weniger Arbeit.
+## 1. Richte das Programm ein (nur einmal)
+- 1. Öffne Hilfe → «⬇ Programm einrichten».
+- 2. Installiere ffmpeg, die KI auf deinem Computer (Demucs und Whisper) und RMVPE. Wenn du von YouTube laden willst, auch yt-dlp.
+- 3. Sie belegen mehrere GB und brauchen eine Weile, werden aber im Hintergrund installiert: Du kannst weiterarbeiten.
+✔ Neben jedem solltest du «✔ installiert» sehen.
+- Ohne passende GPU funktioniert alles genauso, nur langsamer.
+## 2. Erstelle das Projekt
+- 1. Wähle auf dem Startbildschirm neben «Beim Öffnen eines Audios:» die Option «✨ Alles automatisch».
+- 2. Wähle «Neu aus einer Datei» oder «Neu von YouTube».
+- 3. Warte, bis alles fertig ist. Das kann mehrere Minuten dauern, je nach Computer und gewählten Modellen.
+✔ Du solltest eine Karte voller Balken mit Silben sehen und eine dünne orange Linie, die echte Stimme, die hindurchläuft.
+⚠ Kommen sehr wenige Noten oder überall Noten heraus, liegt es fast immer an einer schlecht isolierten Stimme. Siehe «Woran du eine gute Stimmspur erkennst» im Kapitel zu Schritt 1.
+## 3. Erst hören, dann ändern
+- 1. Drücke die Leertaste und höre das ganze Lied einmal an, mit Blick auf die Karte. Korrigiere noch nichts.
+- 2. Achte nur auf eines: Erreicht jeder Balken die Wiedergabelinie genau dann, wenn seine Silbe gesungen wird?
+- Alles ist um gleich viel zu früh oder zu spät: Bearbeiten → «🎤 Noten und Stimme» → «🎯 GAP an die Stimme anpassen».
+- Es beginnt gut und läuft langsam auseinander: Das Tempo ist nicht genau. Siehe «Tempo und GAP in Ruhe» im Kapitel zu Schritt 2.
+💡 Korrigiere immer zuerst die Zeiten, dann die Tonhöhen. Wer Noten einzeln verschiebt und danach den GAP ändert, arbeitet doppelt.
+## 4. Korrigiere den Text
+- 1. Geh zu Schritt 3 und lies den Text. Die KI verwechselt Wörter: Am zuverlässigsten ist es, den echten Text einzufügen, eine Phrase pro Zeile.
+- 2. Klicke auf «✂ Silben trennen». Aus «Morgen» wird «Mor-gen»: zwei Silben, zwei Noten.
+- 3. Sieh dir unter dem Textfeld die Zahl der Silben und Noten an und klicke auf «Text auf die Noten legen».
+- 4. Zieht sich eine Silbe über mehrere Noten, füge für jede weitere Note ein «~» hinzu. Werden zwei Wörter auf einer Note gesungen, verbinde sie mit «_».
+✔ Beim Abspielen sollte jede Silbe genau dann aufleuchten, wenn sie gesungen wird.
+- Stimmt der Text und verrutscht plötzlich, wähle die Note, bei der der Fehler beginnt, und drücke Alt+← oder Alt+→, bis er passt.
+## 5. Geh die Noten durch
+- 1. Drücke J: Das Programm bringt dich zur ersten verdächtigen Stelle und sagt, was nicht stimmt.
+- 2. Höre sie mit E an. Mit B hörst du erst das Lied, dann die Note, dann beides.
+- 3. Drücke H für die vorgeschlagene Korrektur oder U, wenn es schon stimmt. J führt zur nächsten.
+- 4. Achte auf den farbigen Strich unter jeder Note: grün passt zur Stimme; gelb liegt einen Halbton daneben; rot passt nicht; grau heißt, dort ist keine Stimme zu hören.
+- 5. Öffne am Ende «🎯 Endkontrolle» und höre Phrase für Phrase.
+💡 Strebe keine Perfektion an: Eine kurze gelbe Note fällt beim Singen kaum auf. Nimm dir Zeit für lange Noten und den Refrain.
+## 6. Trage die Infos ein
+- 1. Schreibe in Schritt 4 Titel, Interpret, Sprache, Jahr und Genre und wähle das Cover.
+- 2. Setze die Wiedergabe an den Anfang des Refrains und klicke bei der Vorschau auf «📍 Hier»: Das erklingt im Menü des Spiels.
+- 3. Wenn du goldene Noten möchtest: Bearbeiten → «📝 Sätze und goldene Noten» → «⭐ Goldene Noten automatisch markieren».
+## 7. Speichern und singen
+- 1. Speichere mit Strg+S. Fehlt etwas, öffnet sich eine Liste; ein Klick auf ein Problem bringt dich hin.
+- 2. Öffne «🎮 Spielmodus» und singe das ganze Lied. Notiere, wo du rauskommst oder grundlos danebenliegst.
+- 3. Geh zurück in den Editor und korrigiere nur das.
+- 4. Gefällt es dir, klicke in Schritt 5 auf «🎤 An UltraStar senden», um es in dein Spiel zu kopieren.
+✔ Das Lied ist fertig, wenn in Schritt 5 «✔ Keine Probleme» steht, fast alles grün ist und du es von Anfang bis Ende singen kannst, ohne rauszukommen.
+
+# Tipps und Tricks für Einsteiger
+Was man nach ein paar Liedern lernt, damit du es nicht selbst herausfinden musst.
+## Wähle das Lied gut aus
+- Klare Stimme im Vordergrund: Wenn du den Text gut verstehst, versteht ihn auch die KI.
+- Nur eine Stimme: Chöre und Zweitstimmen machen die meisten Fehler.
+- Studioversion: Live gibt es Publikum, Hall und Tempowechsel.
+- Gleichmäßiger Takt: Lieder ohne Metronom laufen von der Karte weg und müssen stückweise angepasst werden.
+- Gutes Audio: Eine gute Datei ergibt bessere Noten als eine stark komprimierte oder vom Lautsprecher aufgenommene.
+- Vorsicht bei Musikvideos: Manchmal haben sie ein gesprochenes Intro oder eine Pause, die das Original nicht hat.
+⚠ Heb dir sehr schnellen Rap, stark verzerrte Stimmen und Lieder mit durchgehenden Chören für später auf.
+## Arbeite weniger
+- Passe einen einzigen Refrain an und kopiere ihn auf die anderen: markieren und Bearbeiten → «🔁 Einen Block klonen (Refrain…)…».
+- Mit O wiederholt sich die Phrase immer weiter; stelle die Geschwindigkeit auf 0,5×, um zu hören, wo jede Silbe beginnt.
+- Strg+← und Strg+→ verschieben eine Note und alle danach: ideal, wenn ab einer Stelle alles verrutscht.
+- Ziehe auf einer leeren Stelle der Karte einen Rahmen, um viele Noten zu greifen; M verbindet sie, A passt sie an die Stimme an.
+- Viele überflüssige Noten entfernst du auf einmal mit X: mit gedrückter Maustaste darüberfahren.
+- Strg+Z macht alles rückgängig. Probiere ohne Angst.
+## Die richtige Tonhöhe ohne Musikkenntnisse
+- Vertraue der Farbe: Ist der Strich unter der Note grün, stimmt die Tonhöhe, auch wenn sie einzeln seltsam klingt.
+- P setzt die Note auf den Ton, den die Stimme singt. Diese Taste wirst du am meisten brauchen.
+- Klingen Note und Stimme «gleich, nur eine höher», liegen sie eine Oktave auseinander. Die Punkte sind fast immer gleich, aber auf Höhe der Nachbarn sieht es besser aus.
+- Gleitet die Stimme von einem Ton zum anderen, nimm den, auf dem sie am längsten bleibt.
+- Vibrato (die Stimme zittert) ist eine einzige Note, nicht viele kleine: auswählen und M drücken.
+- Setze Kopfhörer auf und hake in «🔊 Mischung» die Stereotrennung an: das Lied auf einem Ohr, die Töne auf dem anderen.
+## Ein Text, der sich gut liest
+- Eine Zeile ist, was man in einem Atemzug singt. Das Programm warnt ab mehr als 48 Zeichen, 24 Noten oder 12 Sekunden.
+- Schreibe, was gesungen wird, nicht was im Booklet steht: mit Wiederholungen, «oh, oh» und verkürzten Wörtern.
+- Trenne die Phrasen, wo gesungen und geatmet wird: Bearbeiten → «📝 Sätze und goldene Noten» setzt sie von selbst an die Pausen der Stimme.
+- Werden die Silben falsch getrennt, prüfe die Sprache bei «Silben auf».
+- Starte zum Schluss «🔤 Rechtschreibung prüfen»: Tippfehler fallen auf einem großen Fernseher sehr auf.
+## Goldene, freie und Rap-Noten
+- Goldene (Taste G): zählen doppelt. Setze wenige, auf lange und bewegende Noten wie das Ende des Refrains. Das Programm warnt ab mehr als 20 % des Gesungenen.
+- Freie (Taste F): werden nicht gewertet. Für Rufe, Lachen, Gesprochenes oder Chöre, die man mitlesen soll.
+- Rap (Taste R): zählen nach Rhythmus, nicht nach Tonhöhe. Für gesprochene Teile.
+## Typische Anfängerfehler
+- Note für Note korrigieren, wenn das ganze Lied verschoben ist: Prüfe zuerst GAP und Tempo.
+- Noten aneinanderkleben lassen: 1 oder 2 freie Schläge zwischen Silben geben Zeit für den nächsten Ton.
+- Noten zu lang machen: Eine Note endet, wenn die Stimme den Vokal nicht mehr hält, nicht wenn der Hall verklingt.
+- Den Text der KI ungelesen übernehmen.
+- Das BPM ändern, obwohl die Noten schon sitzen, und auf «anwenden» klicken: Alle verschieben sich. Damit sie bleiben, nimm «ohne Noten zu verschieben».
+- Dateien außerhalb des Programms umbenennen: Die .txt findet sie dann nicht mehr.
+- Es für fertig erklären, ohne es gesungen zu haben.
+## Besser singen, mehr Punkte
+- Beginne mit Leicht: Bis zu 2 Halbtöne daneben zählen noch, und 60 % jeder Note reichen.
+- Halte den Ton, bis der Balken endet: Jedes Stückchen bringt Punkte.
+- Du musst nicht so hoch singen wie das Original: Eine Oktave tiefer zählt genauso, außer im Schwierigkeitsgrad Streng.
+- Geh nah ans Mikrofon und erhöhe die Verstärkung, wenn sich der Balken kaum bewegt; senke sie, wenn er immer am Anschlag ist.
+- Sind die Lautsprecher sehr laut, hört das Mikrofon das Lied statt dich: leiser stellen, weggehen oder Kopfhörer nehmen.
+- Ist deine Linie immer etwas zu spät? Erhöhe «🎤 Mikrofonverzögerung» in «🔊 Mischung».
+- Werkzeuge → «🎓 Stimme trainieren» sagt dir, welche Töne du erreichst und welche Lieder zu dir passen.
+⚠ Kopfhörer, Lautsprecher und Mikrofone mit Bluetooth kommen meist verzögert an. Passt gar nichts zusammen, versuche es mit Kabel.
+## Bevor du es weitergibst
+- Lass es jemand anderen singen: So fallen Dinge auf, die du nicht mehr siehst.
+- Öffne «🔎 Lied prüfen» und lass keine schweren Fehler in der Liste.
+- Prüfe, ob Cover und Video erscheinen und das Video gleichzeitig mit dem Audio läuft.
+- Nutze «Ordner exportieren»: Das erstellt «Interpret - Titel» mit allem Nötigen.
+- Musik, Text und Video gehören jemandem: Gib sie nur weiter, wenn du die Erlaubnis hast.
 
 # Wie UltraStar und die .txt-Dateien funktionieren
 Wenn du so ein Karaoke noch nie gesehen hast, fang hier an: Es ist einfacher, als es aussieht.
@@ -74,7 +179,7 @@ All das lässt sich korrigieren, ohne den Text von Hand anzufassen: Der Editor v
 Das sind die Wege mit den besten Ergebnissen. Wähle den, der zu deinem Vorhaben passt.
 ## Zuerst: das Programm einrichten
 - Hilfe → «⬇ Programm einrichten» (öffnet sich beim ersten Start von selbst). Installiere immer ffmpeg; zum Erstellen von Songs auch Demucs + Whisper und RMVPE; zum Herunterladen von YouTube yt-dlp.
-- Downloads laufen im Hintergrund in einer Warteschlange: mehrere anklicken und weiterarbeiten; der Fortschritt steht unten. Bei den KI-Werkzeugen hat jede KI eine Karte mit ihren Modellen, dem Speicher, den jedes braucht (VRAM der GPU oder RAM des Rechners), und einer Schaltfläche, um sie vorab zu laden.
+- Downloads laufen im Hintergrund in einer Warteschlange: mehrere anklicken und weiterarbeiten; der Fortschritt steht unten. Bei den KI-Werkzeugen hat jede KI eine Karte mit ihren Modellen, dem Speicher, den jedes braucht (VRAM der GPU oder RAM des Rechners), und einer Schaltfläche, um sie vorab zu laden. Jede Karte erklärt, wofür jedes Modell gut ist, wo seine Grenzen liegen und welches man wählt.
 - Wähle in Schritt 2 unter «Wie die Noten erkannt werden» RMVPE als «Tonhöhenerkennung»: bei Gitarren und Schlagzeug ist es viel genauer als die eingebaute.
 ## Einen neuen Song erstellen (am zuverlässigsten)
 - 1. Start → «Neu aus einer Datei» oder «Neu von YouTube», mit «Alles automatisch».
@@ -122,7 +227,7 @@ Jedes Lied hat einen eigenen Ordner in der Bibliothek (standardmäßig «UltraSt
 - Neu von YouTube: Link einfügen. Audio, Video (ohne Ton) und Cover werden getrennt im gewählten Format geladen.
 - Vorhandenes Lied öffnen: jede UltraStar-.txt zum Korrigieren öffnen.
 - Bibliothek: Wählst du den UltraStar-Liederordner, siehst du alle Lieder und öffnest sie mit einem Klick.
-
+- Letzte Projekte: was du zuletzt geöffnet hast.
 ## Download-Formate
 - Video: H.264 (am kompatibelsten), HEVC (kleiner), VP9 oder AV1 (am modernsten). «Ohne Umwandlung» lässt es, wie es ist.
 - Container: Automatisch, MP4, MKV (nimmt alles auf) oder WebM.
@@ -134,22 +239,32 @@ Jedes Lied hat einen eigenen Ordner in der Bibliothek (standardmäßig «UltraSt
 Die Erkennung klappt viel besser mit der Stimme allein, ohne Instrumente.
 - Stimme isolieren — Schnell (eingebaut): dauert Sekunden, nichts zu installieren.
 - Stimme isolieren — KI (Demucs): viel bessere Qualität. Einmal über Werkzeuge installieren.
-- 👻 Geister-Instrumente (in «Stimme isolieren»): trennt das Lied in Stimme, Bass, Gitarre, Klavier, Schlagzeug und Rest und zeichnet die Tonhöhe jedes Teils als zarte Linie in seiner Farbe in die Karte. So siehst du, ob ein Teil der Stimme (Chor, zweite Stimme) in einem Instrument gelandet ist; dann macht «🎤 Als Stimme nutzen» diese Spur zur isolierten Stimme. Am Lied ändert sich nichts.
+- Das Feld links hat einen Block für jede Sache: Der farbige Knopf ist der wichtigste, und ein Klick auf den Titel eines Blocks klappt ihn ein oder aus. «Vorheriger Schritt» und «Weiter» stehen immer unten. Das Feld rechts funktioniert genauso: Wähle eine Note, um ihre Daten, ihren Klang und alles zu sehen, was du mit ihr machen kannst; ohne gewählte Note die Prüfung und die Übersicht des Songs.
+- 👻 Geister-Instrumente (in Schritt 1, eingeklappt: klick auf den Titel): trennt das Lied in Stimme, Bass, Gitarre, Klavier, Schlagzeug und Rest und zeichnet die Tonhöhe jedes Teils als zarte Linie in seiner Farbe in die Karte. So siehst du, ob ein Teil der Stimme (Chor, zweite Stimme) in einem Instrument gelandet ist; dann macht «🎤 Als Stimme nutzen» diese Spur zur isolierten Stimme. Am Lied ändert sich nichts.
 - Gesangsspur laden: falls du die Stimme schon aus einem anderen Programm hast.
-
+- Du kannst Stimme und Instrumental speichern (nützlich für Karaoke-Spuren oder «#VOCALS» / «#INSTRUMENTAL»).
 ## Chöre und Hintergrundstimmen
 Bei Chören, Harmonien oder einer zweiten Stimme kann die App Noten daraus machen. Klicke auf «👥 Hauptstimme und Chöre trennen».
 - Schnell (eingebaut): folgt der Hauptmelodie und trennt ab, was in anderen Tonhöhen singt. Arbeitet auf der isolierten Stimme.
 - KI (Karaoke-Modell): Modelle, die Hauptstimme und Chöre trennen. «Schnell» oder «Beste Qualität».
 - «▶ Chöre anhören» zeigt, was entfernt wurde. «Zurück zur vollen Stimme» macht es rückgängig.
 - Im Mischfenster stellst du die Lautstärke der Chöre getrennt ein.
+## Woran du eine gute Stimmspur erkennst
+- 1. Hake «Nur Gesang anhören» an und spiele einen Refrain ab, dort sind die meisten Instrumente.
+- 2. Achte auf drei Dinge: Der Text ist verständlich, es fehlen keine Stücke und man hört keine Melodien anderer Instrumente.
+✔ Etwas Hall oder ein sehr leiser Trommelschlag ist normal: Das stört beim Finden der Noten nicht.
+- Die Stimme klingt metallisch oder abgehackt: Probiere ein anderes Modell. RoFormer liefert sie meist sauberer als Demucs.
+- Man hört Gitarren oder Keyboards: Nimm ein KI-Modell statt der schnellen Isolierung.
+- Man hört zwei Stimmen zugleich: Nutze «👥 Hauptstimme und Chöre trennen».
+- Ein Teil der Stimme fehlt: «Zurück zur vollen Stimme» holt zurück, was als Chor entfernt wurde.
+💡 Dieser Schritt entscheidet fast alles Weitere. Zehn Minuten für eine saubere Stimme sparen eine Stunde Notenkorrektur.
 
 # Schritt 2: Analyse und Noteneditor
 Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Noten werden erkannt.
 - BPM: das Tempo des Liedes. Ist es doppelt oder halb so schnell, nutze «👏 Takt klopfen» oder «Festes Tempo».
 - GAP: der Zeitpunkt im Audio (in Millisekunden), an dem Schlag 0 beginnt.
 - «↻ Noten neu erzeugen» baut die Noten mit anderen Einstellungen neu, ohne neu zu analysieren.
-
+- Erweiterte Einstellungen: Stimmumfang, kürzeste Note, Pause zwischen Phrasen… Meist musst du sie nicht ändern.
 ## Den Editor benutzen
 - Klick auf eine Note: auswählen. Ziehen: verschieben (Zeit und Ton). Rand ziehen: verlängern oder kürzen.
 - Doppelklick auf eine Lücke: Note erstellen. In leerem Bereich ziehen: mehrere auswählen. Strg+Klick (oder Umschalt+Klick) auf eine Note: zur Auswahl hinzufügen oder daraus entfernen.
@@ -160,9 +275,23 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 - Die dünne orange Linie ist der wirklich gesungene Ton: die Noten sollten darauf liegen.
 - Mausrad: blättern. Strg + Mausrad: Zoom. Alt + Mausrad: hoch oder runter.
 - Tastatur: ← → verschieben die Note um einen Schlag; ↑ ↓ ändern die Tonhöhe. Klickst du auf die Kante einer Note (sie wird gelb), ändern ← → diese Kante: rechts, wo sie endet, links, wo sie beginnt. Klick in die Mitte: ← → verschieben sie wieder. Umschalt+← → ändern immer, wo sie endet.
-- Wo eine Note endet: dort, wo die Stimme den Vokal nicht mehr hält; man sieht es, weil die orange Tonhöhenlinie abbricht oder auf eine andere Tonhöhe springt, oder weil die Welle oben abfällt. Der Endkonsonant („-s“, „-n“) zählt nicht. Zwischen zwei Silben hintereinander 1 oder 2 Schläge frei lassen; am Ende einer Phrase dort schneiden, wo der Klang verklingt, ohne Atem und Hall. Im Zweifel lieber etwas kurz als lang: Wer eine Note länger singt als die Stimme, verliert Punkte.
+- Wo eine Note endet: dort, wo die Stimme den Vokal nicht mehr hält; man sieht es, weil die orange Tonhöhenlinie abbricht oder auf eine andere Tonhöhe springt, oder weil die Welle oben abfällt. Der Endkonsonant («-s», «-n») zählt nicht. Zwischen zwei Silben hintereinander 1 oder 2 Schläge frei lassen; am Ende einer Phrase dort schneiden, wo der Klang verklingt, ohne Atem und Hall. Im Zweifel lieber etwas kurz als lang: Wer eine Note länger singt als die Stimme, verliert Punkte.
+## Tempo und GAP in Ruhe
+- Stell dir ein Lineal vor, das auf dem Lied liegt. Der GAP ist die Stelle, an der das Lineal beginnt, das BPM der Abstand seiner Striche.
+- Lineal falsch angelegt (GAP): Alles ist von Anfang bis Ende gleich viel zu früh oder zu spät. Klicke auf «🎯 Per Stimme».
+- Striche falsch verteilt (BPM): Es beginnt gut und wird immer schlechter. Nutze «👏 Takt klopfen», lass «Festes Tempo» angehakt und analysiere neu.
+- Ein #BPM von 240, 320 oder mehr ist kein Fehler: Viele Lieder nutzen ein Vielfaches des echten Takts, um Noten feiner zu setzen.
+- Änderst du das BPM und die Noten saßen schon richtig, nimm «ohne Noten zu verschieben».
+💡 Zur Kontrolle den ersten und den letzten Refrain anhören. Passen beide, stimmt das Tempo.
+## Zu viele oder zu wenige Noten?
+- Zu viele (Atmen, Instrumente, Rauschen): Erhöhe «Filter für falsche Noten». Es wirkt sofort.
+- Zu wenige (leise Stimme, kurze Phrasen): Senke ihn.
+- Falsche Töne bei viel Begleitmusik: Wähle «KI für Gesang (RMVPE)» bei «Tonhöhenerkennung» und analysiere neu.
+- Das Lied hatte schon gute Noten und nur die Tonhöhen sind falsch: Nutze «🎵 Nur Tonhöhen neu berechnen»; Text und Zeiten bleiben erhalten.
+⚠ «🔍 Audio analysieren» und «↻ Noten neu erzeugen» erzeugen die Noten neu. Hast du schon von Hand korrigiert, nimm lieber die Prüfwerkzeuge. Falls es doch passiert: Strg+Z.
 
 # Die richtige Note finden
+Das ist der wichtigste Teil. Es gibt viele Hilfen:
 - Zweifelhafte Noten haben einen orangen Rand. Rechts springt «Weiter »» zur nächsten und spielt sie ab.
 - «Mit dem Audio vergleichen»: «▶ Note + Audio», «🎹 Nur Ton», «🎤 Nur Audio» und «A/B Vergleichen» (Audio, dann Ton, dann beides).
 - Hake «Wiederholen» an, um in Schleife zu hören, während du Töne ausprobierst.
@@ -172,24 +301,28 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 - «🔊 Mischung» in der rechten Leiste: Lautstärke von Lied, isolierter Stimme, Chören, Tönen und Klick; Klang der Töne; Oktave der Töne; und «Stereo trennen», um das Lied auf einem Ohr und die Töne auf dem anderen zu hören (mit Kopfhörern).
 - Tipp: Klingt die Note «gleich, aber höher oder tiefer», ist sie eine Oktave verschoben: nutze «+1 Oktave» oder «−1 Oktave».
 - Tasten: E spielt die Note mit dem Audio, B macht den A/B-Vergleich, Pfeil hoch/runter verschiebt um einen Halbton.
-
 ## Passt die Note zur Stimme? (für alle ohne geschultes Gehör)
 - Beim Öffnen einer .txt mit Audio hört das Programm die Stimme ab (oder klicke oben rechts auf der Notenkarte auf «🎤 Stimme erfassen»). Jede Note bekommt darunter einen farbigen Strich: grün = passt zum Gesang; gelb = ein Halbton daneben; rot = passt nicht; grau = dort ist keine Stimme zu hören. Wie in UltraStar spielt die Oktave keine Rolle.
 - Neben falschen Noten steht, wie weit sie verschoben werden müssen: «+2» = 2 Halbtöne höher, «−1» = 1 tiefer. Bei ausgewählter Note zeigt ein gestrichelter Rahmen, wo die Stimme singt.
 - Im Notenbereich zeigt das Stimmgerät eine Nadel: im grünen Bereich stimmt die Note. «✔ Tonhöhe der Stimme übernehmen» setzt sie richtig.
 - Eine per Doppelklick erstellte Note bekommt die gesungene Tonhöhe (abschaltbar über «Passt zur Stimme?»).
+## Viele Noten auf einmal korrigieren
 - Schritt 2 → «🎵 Nur Tonhöhen neu berechnen»: behält Text und Timing einer fertigen .txt und gibt jeder Note die Tonhöhe der Stimme (Noten ohne klare Stimme bleiben; rückgängig machbar).
 - Schritt 2 → «🎤 Test-Punktzahl»: die Punktzahl für jemanden, der genau wie die Originalstimme singt (Leicht, Normal, Schwer). Ist sie niedrig, werden die unpassenden Noten und Zeilen aufgelistet.
 - Schritt 2 → «Tonhöhen-Grafik…»: speichert ein PNG-Bild mit der Stimmkurve (blau) über den farbigen Noten.
 - Schritt 2 → «🔧 Noten bereinigen…»: entfernt Geisternoten, korrigiert Noten eine Oktave zu hoch oder tief und verbindet einen langen Ton, den die KI zerteilt hat. Vor dem Anwenden sind sie lila umrandet; rückgängig machbar.
-- Noten ohne Stimme: Nach der Stimmanalyse werden Noten, auf denen die Stimme nicht singt, rot angezeigt (meist falsch erkannte Noten, die eine Silbe „schlucken“ und den Rest der Phrase verschieben). «🔇 Noten ohne Stimme löschen» (Schritt 2 oder Menü Bearbeiten) entfernt sie, und ihre Silbe geht auf die nächste Note der Phrase. Für eine Note: Rechtsklick → «Löschen und Silbe an die nächste geben» oder Umschalt+Entf.
+- Noten ohne Stimme: Nach der Stimmanalyse werden Noten, auf denen die Stimme nicht singt, rot angezeigt (meist falsch erkannte Noten, die eine Silbe «schlucken» und den Rest der Phrase verschieben). «🔇 Noten ohne Stimme löschen» (Schritt 2 oder Menü Bearbeiten) entfernt sie, und ihre Silbe geht auf die nächste Note der Phrase. Für eine Note: Rechtsklick → «Löschen und Silbe an die nächste geben» oder Umschalt+Entf.
+## Den Text verschieben
 - Text der Phrase (Notenbereich): Schreibe die Phrase mit Bindestrichen zwischen den Silben und drücke «✏ Verteilen»; «🎤 Mit der Stimme neu setzen» setzt dieselben Silben nur in dieser Phrase neu, nach der Stimme und den Wortzeiten der KI, falls vorhanden.
 - Silbe ziehen: Ziehe den Text über einer Note (oder die Note mit Alt) auf eine andere Note; hat diese schon eine Silbe, werden sie getauscht.
-- 🔎 Schnellprüfung (Bearbeiten → Schnellprüfung oder Taste J im Editor): springt zur nächsten fraglichen Stelle (Note ohne Stimme, Geisternote, überlappende Noten, geteilter Ton, andere Oktave oder Tonhöhe…), zeigt sie und du kannst sie mit E oder B anhören. H wendet die vorgeschlagene Korrektur an, U markiert sie als gut, Umschalt+J geht zurück. Im Notenbereich fasst „💡 Tipps zum Korrigieren“ die nützlichsten Tasten zusammen.
+## Schnell prüfen und auswählen
+- 🔎 Schnellprüfung (Bearbeiten → Schnellprüfung oder Taste J im Editor): springt zur nächsten fraglichen Stelle (Note ohne Stimme, Geisternote, überlappende Noten, geteilter Ton, andere Oktave oder Tonhöhe…), zeigt sie und du kannst sie mit E oder B anhören. H wendet die vorgeschlagene Korrektur an, U markiert sie als gut, Umschalt+J geht zurück. Im Notenbereich fasst «💡 Tipps zum Korrigieren» die nützlichsten Tasten zusammen.
 - Viele Noten auswählen: ziehe einen Rahmen über eine leere Stelle der Karte; am Rand bewegt sich die Karte von selbst und der Rahmen wächst weiter, so erreichst du auch Noten außerhalb des Bildschirms. Mit Umschalt (oder Strg) kommen sie zu den schon markierten dazu, statt sie zu ersetzen.
+## Kopieren, einfügen und klonen
 - Noten kopieren und einfügen: Markiere sie und drücke Strg+C (Strg+X zum Ausschneiden); klicke, wo sie hin sollen, und drücke Strg+V (Noten in diesem Abschnitt werden ersetzt). Strg+Umschalt+V fügt nur die Melodie (die Tonhöhen der Reihe nach) in die markierten Noten ein, ohne Zeiten oder Text zu ändern: praktisch für einen sich wiederholenden Refrain. Strg+F sucht und ersetzt im Text, auch wenn ein Wort über mehrere Noten verteilt ist. Unter Bearbeiten kannst du auch ein Duett in zwei Lieder aufteilen oder eine andere .txt als Sänger 2 hinzufügen.
 - Weit weg einfügen: nach dem Kopieren auf eine leere Stelle der Karte klicken (auch weit weg oder in der anderen Ansicht, wenn die Karte geteilt ist); eine grüne Linie «📋 Hier einfügen» erscheint und Strg+V setzt die Noten genau dorthin, als eigene Phrase. Ohne Klick kommen sie unter den Mauszeiger über der Karte oder an die Wiedergabelinie.
 - 🔁 Einen Block klonen (Bearbeiten, Rechtsklick in der Karte oder «Diese Zeilen woanders hin klonen…» unter dem Textfeld): nimmt einen bereits angepassten Refrain – seine Noten in der Karte oder seine Zeilen im Feld markiert – und kopiert ihn mit Noten, Tonhöhen, Text und Phrasenenden über eine andere Stelle, an der er sich wiederholt. Stellen mit demselben Text findet es selbst, oder du wählst eine von Hand. Jede kopierte Phrase beginnt dort, wo ihre eigene begann; die nicht passen, bleiben wie sie waren, und es sagt dir welche. Strg+Z macht es rückgängig. Du kannst ihn auch mit «📍 Ab der Wiedergabelinie klonen» setzen: der ganze Block beginnt dort, wo die Linie in der Karte steht, auch wenn dort noch keine Noten sind; was in diesem Abschnitt war, wird ersetzt. Ist die Kopie länger als die Stelle, bleibt das Fenster offen und erklärt es: mit «🔁 Auch das Überdeckte ersetzen» kommt sie ganz hinein und die Noten am Anfang der nächsten Phrase, die sie überdeckt, werden entfernt, damit es wie das Original wird. Am bequemsten klonst du den ganzen Refrain auf einmal mit «Abstände zwischen Phrasen beibehalten».
+## Besser sehen
 - ⊟ Zwei Ansichten der Karte (Knopf ⊟ oben rechts in der Karte oder Ansicht → «Karte in zwei Ansichten teilen»): die Karte wird in oben und unten geteilt, jede mit eigener Stelle und eigenem Zoom, um zwei Teile des Liedes gleichzeitig zu sehen (einen Refrain und seine Wiederholung). Nur die obere folgt der Wiedergabe; ziehe die Linie in der Mitte, um ihre Größe zu ändern. Mit 📌 bleibt eine Ansicht stehen (sie folgt weder der Wiedergabe noch springt sie; Sprünge gehen in die andere). Beim Klonen eines Blocks teilt sich die Karte von selbst: oben das Original fixiert, unten die Kopie, um sie zu prüfen und zu korrigieren. Ein Klick auf eine Zeile im Textfeld bringt Karte und Wiedergabelinie zu dieser Phrase; bei geteilter Karte springt die zuletzt angeklickte Ansicht, mit farbigem Rand markiert.
 - Beim Abspielen steht neben dem Cursor die geschriebene Note gegenüber dem, was die Stimme gerade singt, grün wenn es passt.
 
@@ -206,124 +339,202 @@ Klicke auf «🔍 Audio analysieren». Tempo (BPM), Beginn (GAP), Tonart und Not
 - Klopfmodus: Während das Lied läuft, halte die Taste T bei jeder Silbe gedrückt.
 - Eine Note mit «~» setzt die vorherige Silbe fort.
 - Werkzeuge → «📝 Audio in Text umwandeln…»: holt den Text aus jedem Audio oder Video, ohne ein Lied zu erstellen (Stimme mit Demucs isolieren, mit Whisper erkennen). Kopieren oder als .txt, .srt oder .lrc speichern.
+## Ein vollständiges Beispiel
+- 1. Füge die Phrase ein: «Komm wieder zu uns heim».
+- 2. Klicke auf «✂ Silben trennen» und prüfe die Striche: «Komm wie-der zu uns heim».
+- 3. Hör hin: «zu uns» wird in einem Zug gesungen. Schreibe «Komm wie-der zu_uns heim».
+- 4. «Heim» zieht sich über drei Noten: Beende die Zeile mit «heim ~ ~».
+- 5. Zähle: 5 Silben und 2 Verlängerungen sind 7 Noten. Hat die Phrase auf der Karte 7, passt es auf Anhieb.
+## Wenn Text und Noten nicht zusammenpassen
+- Silben übrig: Wahrscheinlich fehlt eine Note, oder zwei Wörter werden zusammen gesungen und müssen mit «_» verbunden werden.
+- Noten übrig: Eine Silbe ist gedehnt («~» hinzufügen) oder es gibt eine falsche Note, die du löschen solltest.
+- Ab einer Stelle ist alles um eine Note verschoben: Wähle die Note, bei der es beginnt, und drücke Alt+← oder Alt+→.
+- Nur eine Phrase ist falsch: Schreibe sie im rechten Bereich beim Text der Phrase, ohne den Rest anzufassen.
+💡 Geh Phrase für Phrase von Anfang bis Ende vor. Ein Fehler am Anfang verschiebt alles danach und sieht nach vielen aus.
 
 # Schritt 4: Liedinfos
-Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video.
-- Video-Versatz: wenn das Video dem Audio vorauseilt oder hinterherhinkt.
-- Duett: für Lieder mit zwei Sängern.
-- ⏱ Zeiten des Lieds: Lege fest, wo das Audio beginnt (#START), wo es endet (#END), wo die Noten beginnen (#GAP), sowie Vorschau und Medley. Setze die Wiedergabe an die richtige Stelle und drücke „📍 Hier“. „Alle Noten verschieben“ korrigiert, wenn alles zu früh oder zu spät ist.
+Hier trägst du Titel, Interpret, Sprache, Genre, Jahr, Cover, Hintergrund und Video ein. Das wirkt wie Formkram, aber damit kannst du deine Lieder später suchen, sortieren und filtern.
+## Die Infos
+- Titel und Interpret: Schreibe sie wie auf dem Album. Sie sind Pflicht: Ohne sie erscheint das Lied in den Spielen nicht richtig.
+- Sprache: Sie wird auf Englisch gespeichert (Spanish, English…), wie in den anderen Spielen. Texterkennung, Rechtschreibung und Filter verwenden sie.
+- Genre, Edition und Autor: Mit «▾» wählst du einen Wert, den deine Lieder schon nutzen; so entstehen nicht «Pop» und «pop» getrennt.
+- Jahr: das des Liedes, nicht das der Sammlung, aus der es stammt. Damit filterst du nach Jahrzehnten.
+## Cover, Hintergrund und Video
+- Das Cover sieht man im Menü des Spiels. Am besten quadratisch und gut aufgelöst.
+- Der Hintergrund wird ohne Video verwendet. Gibt es keines von beiden, zeigt der Spielmodus einen animierten Hintergrund.
+- Video-Versatz: die Sekunden, die es dem Audio vorauseilt oder hinterherhinkt. «🎯 Selbst berechnen» findet ihn durch Vergleich der Töne.
+## Die Zeiten des Lieds
+- Setze die Wiedergabe an die richtige Stelle und klicke bei dem, was du festlegen willst, auf «📍 Hier».
+- Wo das Audio beginnt (#START) und endet (#END): um ein langes Intro oder Applaus am Ende zu überspringen.
+- Der Beginn der Noten (#GAP): «Alle Noten verschieben» korrigiert, wenn alles zu früh oder zu spät ist.
+- Vorschau und Medley: der Teil, der im Menü erklingt, und der, der in Medleys gesungen wird.
+💡 Setze die Vorschau ein paar Sekunden vor den Refrain: Daran erkennt man das Lied.
+## Duette
+- Hake an, dass es ein Duett ist, und trage beide Namen ein. Wähle dann, wen du bearbeitest: Neu erstellte oder erkannte Noten gehören dieser Stimme.
+- «👥 Aus zwei Spuren…» holt die Noten jeder Person aus ihrer eigenen Stimmspur.
 
 # Schritt 5: Speichern und singen
-- «💾 .txt speichern» speichert im Projektordner.
-- «Ordner exportieren» erstellt «Interpret - Titel» mit allem Nötigen.
-- Zum Singen kopiere den Ordner in den Ordner «songs» von UltraStar Deluxe (oder Vocaluxe / Performous).
+## Speichern
+- «💾 .txt speichern» (oder Strg+S) speichert im Projektordner.
+- Klassisches Format: am kompatibelsten; im Zweifel dieses. Format 1.1.0: das neue, mit getrennter Stimme und Instrumental.
+- «✔ Keine Probleme»: Es gibt keine Fehler. Falls doch, klicke auf «🔎 Prüfen» und du kommst zu jedem einzelnen.
+- Eine Warnung verhindert das Speichern nicht: Du kannst an einem anderen Tag weitermachen.
+## Gleich hier singen
+- «🎮 Spielmodus» auf dem Startbildschirm: Du brauchst kein weiteres Programm.
+- «⛶ Vorschau» zeigt das Ergebnis im Vollbild, ohne den Editor zu verlassen.
+## In ein anderes Spiel bringen
+- «🎤 An UltraStar senden» kopiert das Lied mit seinen Dateien in den Liederordner deines Spiels.
+- «Ordner exportieren» erstellt «Interpret - Titel», wo du möchtest: praktisch für USB-Stick oder einen anderen Computer.
+- Du kannst den Ordner auch von Hand in den Ordner «songs» von UltraStar Deluxe kopieren (oder in den von Vocaluxe oder Performous).
+- War das Spiel schon offen, aktualisiere die Liederliste oder öffne es neu.
+⚠ Kopiere immer den ganzen Ordner. Die .txt allein, ohne ihr Audio, bleibt stumm.
 
 # MIDI, Mikrofon, Vorschau und an UltraStar senden
 ## Mit einer MIDI-Datei beginnen
-- Datei → „🎹 MIDI importieren…“ (oder die Schaltfläche auf dem Startbildschirm und in Schritt 2). .mid, .midi und .kar-Karaokedateien funktionieren.
+- Datei → «🎹 MIDI importieren…» (oder die Schaltfläche auf dem Startbildschirm und in Schritt 2). .mid, .midi und .kar-Karaokedateien funktionieren.
 - Wähle die Spur mit der gesungenen Melodie: Die App markiert die, die nach Stimme aussieht. Bei Akkorden bleibt die höchste Note.
-- „MIDI-Tempo verwenden“ platziert die Noten mit dem Tempo der Datei. Sonst werden BPM und GAP des Audios genutzt; stelle den „Versatz“ ein oder drücke „An der Stimme im Audio ausrichten“.
-- „Transponieren“ verschiebt alles in Halbtönen. Bei einer .kar kannst du auch den Text verwenden.
-- Danach wie gewohnt bearbeiten. Datei → „Noten als MIDI exportieren…“ speichert deine Noten als MIDI.
+- «MIDI-Tempo verwenden» platziert die Noten mit dem Tempo der Datei. Sonst werden BPM und GAP des Audios genutzt; stelle den «Versatz» ein oder drücke «An der Stimme im Audio ausrichten».
+- «Transponieren» verschiebt alles in Halbtönen. Bei einer .kar kannst du auch den Text verwenden.
+- Danach wie gewohnt bearbeiten. Datei → «Noten als MIDI exportieren…» speichert deine Noten als MIDI.
 ## Mit einer anderen .txt vergleichen (Geist)
-- Datei → „👻 Mit einer anderen .txt vergleichen (Geist)…“ zeichnet einen anderen UltraStar-Song durchscheinend über deinen in die Karte. Praktisch, um einen Song mit ähnlichen Noten neu auszurichten (andere Version, anderer Autor…).
-- Im Fenster „Geist“ verschiebst du ihn zeitlich (Sekunden) und in der Tonhöhe (Halbtöne oder Oktaven), ohne deinen Song zu ändern. „✋ Mit der Maus verschieben“ lässt ihn direkt in der Karte ziehen.
-- „Anfang angleichen“ setzt seine erste Note an den Anfang deines Songs, „📍 Zum Cursor“ an den Wiedergabe-Cursor. Du kannst ihn ausblenden, seinen Text ausblenden oder mehr oder weniger sichtbar machen.
-- „In dein Lied übernehmen“: Wenn der Geist passt, übernimmt „⬇ Diese Phrase“ die Phrase am Cursor (oder die nächste) und setzt den Cursor auf die folgende, so geht es Phrase für Phrase; „⬇ Alle Noten“ übernimmt alle und „🎵 Nur die Tonhöhen“ gibt deinen markierten Noten (oder allen) die Tonhöhe des Geists, ohne Zeiten oder Text zu ändern. Deine Noten in diesem Abschnitt werden ersetzt; Strg+Z macht es rückgängig.
+- Datei → «👻 Mit einer anderen .txt vergleichen (Geist)…» zeichnet einen anderen UltraStar-Song durchscheinend über deinen in die Karte. Praktisch, um einen Song mit ähnlichen Noten neu auszurichten (andere Version, anderer Autor…).
+- Im Fenster «Geist» verschiebst du ihn zeitlich (Sekunden) und in der Tonhöhe (Halbtöne oder Oktaven), ohne deinen Song zu ändern. «✋ Mit der Maus verschieben» lässt ihn direkt in der Karte ziehen.
+- «Anfang angleichen» setzt seine erste Note an den Anfang deines Songs, «📍 Zum Cursor» an den Wiedergabe-Cursor. Du kannst ihn ausblenden, seinen Text ausblenden oder mehr oder weniger sichtbar machen.
+- «In dein Lied übernehmen»: Wenn der Geist passt, übernimmt «⬇ Diese Phrase» die Phrase am Cursor (oder die nächste) und setzt den Cursor auf die folgende, so geht es Phrase für Phrase; «⬇ Alle Noten» übernimmt alle und «🎵 Nur die Tonhöhen» gibt deinen markierten Noten (oder allen) die Tonhöhe des Geists, ohne Zeiten oder Text zu ändern. Deine Noten in diesem Abschnitt werden ersetzt; Strg+Z macht es rückgängig.
 ## Mit dem Mikrofon singen
-- Drücke unten „🎤 Singen“ und spiele das Lied ab. Deine Tonhöhe erscheint als grüne (getroffen) oder rote (daneben) Linie über den Noten.
+- Drücke unten «🎤 Singen» und spiele das Lied ab. Deine Tonhöhe erscheint als grüne (getroffen) oder rote (daneben) Linie über den Noten.
 - Der grüne Balken unter jeder Note zeigt, wie gut du sie getroffen hast, dazu eine Punktzahl von 10000.
 - Die Oktave ist egal: Ein Mann kann ein Frauenlied singen.
-- Unter „🔊 Mischung“ stellst du die „Mikrofonverzögerung“ ein, falls deine Linie immer zu spät ist, und die „Toleranz beim Singen“ (Streng, Normal, Leicht).
+- Unter «🔊 Mischung» stellst du die «Mikrofonverzögerung» ein, falls deine Linie immer zu spät ist, und die «Toleranz beim Singen» (Streng, Normal, Leicht).
 - Mehrere Spieler, wie in UltraStar: im Spielmodus bis zu 6, jeder mit Namen, Mikrofon und Farbe (und im Duett, welchen Sänger er singt). Jeder erscheint in seiner Farbe über den Noten und bekommt seine eigene Punktzahl.
 ## Vollbildvorschau
-- „⛶ Vorschau“ zeigt das Lied wie ein Karaoke: Hintergrund, Noten, Text, der sich einfärbt, und deine Tonhöhe, wenn du singst.
+- «⛶ Vorschau» zeigt das Lied wie ein Karaoke: Hintergrund, Noten, Text, der sich einfärbt, und deine Tonhöhe, wenn du singst.
 - Leertaste: Wiedergabe oder Pause. Pfeile: 5 Sekunden zurück oder vor. M: Mikrofon. Esc: beenden.
 ## An UltraStar senden
-- In Schritt 5 speichert „🎤 An UltraStar senden“ das Lied und kopiert es (txt, Audio, Video und Bilder) in den UltraStar-Liederordner.
-- Der Ordner wird automatisch gesucht; falls nicht gefunden oder du einen anderen nutzt, drücke „Ändern…“.
+- In Schritt 5 speichert «🎤 An UltraStar senden» das Lied und kopiert es (txt, Audio, Video und Bilder) in den UltraStar-Liederordner.
+- Der Ordner wird automatisch gesucht; falls nicht gefunden oder du einen anderen nutzt, drücke «Ändern…».
 - Öffne danach UltraStar und aktualisiere die Liederliste.
 ## Geführter Rundgang
-- Beim ersten Start erscheint ein kurzer Rundgang. Unter Hilfe → „🧭 Rundgang ansehen“ kannst du ihn wiederholen.
+- Beim ersten Start erscheint ein kurzer Rundgang. Du blätterst mit den Schaltflächen, mit ← und → oder mit den kleinen Strichen oben; an manchen Stellen kannst du das Erklärte gleich ausprobieren. Esc beendet ihn. Unter Hilfe → «🗺 Rundgang ansehen» kannst du ihn wiederholen.
 
 # Rückgängig, Prüfen, automatischer GAP, Duette und Bibliothek
 ## Rückgängig und Wiederholen
 - Strg+Z macht jede Änderung rückgängig, Strg+Y stellt sie wieder her: Noten, Text, BPM, GAP, Zeiten und Liedangaben.
-- Bearbeiten → „📜 Änderungsverlauf“ zeigt jeden Schritt; klicke einen an, um dorthin zurückzukehren. Du kannst hin und her wechseln, ohne etwas zu verlieren.
+- Bearbeiten → «📜 Änderungsverlauf» zeigt jeden Schritt; klicke einen an, um dorthin zurückzukehren. Du kannst hin und her wechseln, ohne etwas zu verlieren.
 ## Prüfen vor dem Speichern
-- Beim Speichern öffnet sich „🔎 Lied prüfen“, wenn etwas nicht stimmt: überlappende Noten, leere Silben, zu lange Zeilen, fehlende Angaben oder Dateien.
-- Klicke auf ein Problem, um zur Note zu springen. „🔧 Beheben“ korrigiert es automatisch (rückgängig machbar). Du kannst auch „Trotzdem speichern“.
+- Beim Speichern öffnet sich «🔎 Lied prüfen», wenn etwas nicht stimmt: überlappende Noten, leere Silben, zu lange Zeilen, fehlende Angaben oder Dateien.
+- Klicke auf ein Problem, um zur Note zu springen. «🔧 Beheben» korrigiert es automatisch (rückgängig machbar). Du kannst auch «Trotzdem speichern».
 ## Automatischer GAP
-- „🎯 Per Stimme“ (Schritt 2, Zeiten oder Menü Bearbeiten) hört, wo die Stimme singt, und verschiebt alle Noten genau dorthin.
+- «🎯 Per Stimme» (Schritt 2, Zeiten oder Menü Bearbeiten) hört, wo die Stimme singt, und verschiebt alle Noten genau dorthin.
 - Gibt es noch keine Noten, wird der GAP dort gesetzt, wo die Stimme zu singen beginnt.
 ## Duett aus zwei Stimmspuren
-- Schritt 4 → „👥 Aus zwei Spuren…“. Wähle, woher jeder Sänger kommt: Hauptstimme und getrennter Chor, Original-Audio oder eine andere Datei.
+- Schritt 4 → «👥 Aus zwei Spuren…». Wähle, woher jeder Sänger kommt: Hauptstimme und getrennter Chor, Original-Audio oder eine andere Datei.
 - Die Noten jedes Sängers werden mit den aktuellen BPM und GAP aus seiner Spur gewonnen.
 ## Die ganze Bibliothek prüfen
-- Werkzeuge → „🔧 Bibliothek prüfen und reparieren…“ prüft alle Lieder im Ordner.
-- Wähle die gewünschten aus und drücke „Reparieren“: Eine Kopie des Originals (.txt.bak) bleibt erhalten und lässt sich wiederherstellen.
+- Werkzeuge → «🔧 Bibliothek prüfen und reparieren…» prüft alle Lieder im Ordner.
+- Wähle die gewünschten aus und drücke «Reparieren»: Eine Kopie des Originals (.txt.bak) bleibt erhalten und lässt sich wiederherstellen.
 ## Bequemeres Bearbeiten
-- Die Mischung (Lautstärken, Klang der Töne, Stereo, Mikrofon) ist in der rechten Leiste: Die Schaltfläche „🔊 Mischung“ blendet sie ein oder aus.
-- Auf dem Startbildschirm wählst du, was beim Öffnen eines Audios passiert: „Nichts, ich mache es selbst“, „Nur Noten erkennen“ oder „Alles automatisch“.
-- Erscheinen Noten, wo nicht gesungen wird, erhöhe in Schritt 2 den „Filter für falsche Noten“; fehlen Noten, senke ihn. Wirkt sofort.
-- Beginnt der Text zu früh, wähle die Note und drücke „Später ⏵“ (Alt+→): Diese und die folgenden Silben rücken eine Note weiter. „⏴ Früher“ (Alt+←) macht das Gegenteil.
-- „✂ Hier teilen“ (K) teilt die Note an der Wiedergabelinie; „Verbinden“ (M) mit nur einer Note verbindet sie mit der nächsten.
-- „🔁 Zeile wiederholen“ (Taste O) spielt die Zeile der ausgewählten Note immer wieder ab: ideal zum Feinabstimmen oder Üben.
-- Tempo (neben „Zeile wiederholen“): 0,5× oder 0,75× zum langsamen Anhören der Tonhöhe jeder Note, 1,5×–2× zum schnellen Durchgehen. Nur das Tempo ändert sich, nicht die Tonhöhe.
-- Kartenhöhe (oben rechts in der Notenkarte): „↕ Benutzte Noten“ vergrößert die Karte auf die Tonhöhen des Lieds, „↕ Ganze Karte“ zeigt C2 bis C7. Der Regler „Höhe“ (oder Strg + Umschalt + Mausrad) stellt sie von Hand ein, Alt + Mausrad verschiebt nach oben oder unten.
+- Die Mischung (Lautstärken, Klang der Töne, Stereo, Mikrofon) ist in der rechten Leiste: Die Schaltfläche «🔊 Mischung» blendet sie ein oder aus.
+- Seitenbereiche ausblenden: Klicke auf den Pfeil zwischen Bereich und Karte oder drücke F7 (links) und F8 (rechts), um mehr Platz für die Noten zu haben. Am Rand bleibt ein schmaler Streifen; ein Klick darauf holt den Bereich zurück. Es steht auch im Menü Ansicht und bleibt für das nächste Mal gespeichert.
+- Auf dem Startbildschirm wählst du, was beim Öffnen eines Audios passiert: «Nichts, ich mache es selbst», «Nur Noten erkennen» oder «Alles automatisch».
+- Erscheinen Noten, wo nicht gesungen wird, erhöhe in Schritt 2 den «Filter für falsche Noten»; fehlen Noten, senke ihn. Wirkt sofort.
+- Beginnt der Text zu früh, wähle die Note und drücke «Später ⏵» (Alt+→): Diese und die folgenden Silben rücken eine Note weiter. «⏴ Früher» (Alt+←) macht das Gegenteil.
+- «✂ Hier teilen» (K) teilt die Note an der Wiedergabelinie; «Verbinden» (M) mit nur einer Note verbindet sie mit der nächsten.
+- «🔁 Zeile wiederholen» (Taste O) spielt die Zeile der ausgewählten Note immer wieder ab: ideal zum Feinabstimmen oder Üben.
+- Tempo (neben «Zeile wiederholen»): 0,5× oder 0,75× zum langsamen Anhören der Tonhöhe jeder Note, 1,5×–2× zum schnellen Durchgehen. Nur das Tempo ändert sich, nicht die Tonhöhe.
+- Kartenhöhe (oben rechts in der Notenkarte): «↕ Benutzte Noten» vergrößert die Karte auf die Tonhöhen des Lieds, «↕ Ganze Karte» zeigt C2 bis C7. Der Regler «Höhe» (oder Strg + Umschalt + Mausrad) stellt sie von Hand ein, Alt + Mausrad verschiebt nach oben oder unten.
 - Jede Minute wird eine Sicherungskopie ungespeicherter Änderungen angelegt. Schließt sich die App unerwartet, bietet sie beim nächsten Start an, das Lied wiederherzustellen.
 - Schließt du das Fenster mit ungespeicherten Änderungen, fragt sie, ob gespeichert werden soll.
-
 ## Korrigieren, was der Automatikmodus ergeben hat
 - 🎯 An Stimme anpassen (Taste A): verlängert, kürzt oder verschiebt die ausgewählten Noten, damit sie genau das abdecken, was die Stimme singt.
 - ✖ Radierpinsel (Taste X, unten): Maustaste gedrückt halten und über überflüssige Noten fahren, um sie auf einmal zu löschen.
 - Vibrato verbinden: verbindet kurze aufeinanderfolgende Noten gleicher Tonhöhe, die beim Vibrato entstehen, zu einer (mit mehreren ausgewählten Noten oder für das ganze Lied im Menü Bearbeiten).
-- 🔍 Zeile für Zeile prüfen (rechte Leiste): jede Zeile anhören und „Annehmen und weiter“ oder „Zeile neu erstellen“ mit anderer Empfindlichkeit drücken; die Silben bleiben erhalten.
+- 🔍 Zeile für Zeile prüfen (rechte Leiste): jede Zeile anhören und «Annehmen und weiter» oder «Zeile neu erstellen» mit anderer Empfindlichkeit drücken; die Silben bleiben erhalten.
 - Whisper-Wörter: Die von Whisper erkannten Wörter erscheinen über der Wellenform, damit man sieht, ob eine Silbe verschoben ist (in den Einstellungen abschaltbar).
 - Zeile +8va / Zeile −8va: hebt oder senkt die ganze Zeile der ausgewählten Note um eine Oktave.
-
 ## Text aus dem Internet, Dateien ablegen, Video und neue Versionen
-- 🌐 Synchronisierten Text suchen (Schritt 3): sucht in LRCLIB, einer öffentlichen Textdatenbank. Hat der Text Zeiten, legt sich jede Zeile von selbst auf die Noten, die in diesem Moment gesungen werden. „An den Stimmeinsatz anpassen“ korrigiert Audio, das früher oder später beginnt; „Verschieben“ verschiebt alle Zeiten von Hand. Gesucht wird nach Künstler und Titel (sonst wird nichts gesendet).
+- 🌐 Synchronisierten Text suchen (Schritt 3): sucht in LRCLIB, einer öffentlichen Textdatenbank. Hat der Text Zeiten, legt sich jede Zeile von selbst auf die Noten, die in diesem Moment gesungen werden. «An den Stimmeinsatz anpassen» korrigiert Audio, das früher oder später beginnt; «Verschieben» verschiebt alle Zeiten von Hand. Gesucht wird nach Künstler und Titel (sonst wird nichts gesendet).
 - Lege eine Audio- oder Videodatei auf das Fenster, um ein Projekt anzulegen, eine .txt, um ein Lied zu öffnen, oder eine MIDI, um sie zu importieren.
 - Die Vollbild-Vorschau zeigt das Video des Liedes (braucht ffmpeg). Unten stellst du den Video-Versatz (#VIDEOGAP) beim Zuschauen ein, oder mit den Tasten , und . (±0,05 s).
 - «🎯 Selbst berechnen» (neben dem Video-Versatz) vergleicht den Ton des Videos mit dem Audio des Liedes und stellt den Versatz selbst ein. Sehr praktisch bei Fan-Videos (AMV). Hat das Video eine andere Version der Musik, stelle es von Hand ein.
 - Beim Start prüft die App auf GitHub, ob es eine neuere Version gibt, und zeigt es auf dem Startbildschirm. Abschaltbar im Menü Hilfe.
-
 ## Bibliothek, Rechtschreibung, Schwierigkeit und automatische Korrekturen
-- Bibliothek (Startseite): nach Genre, Sprache, Edition, Jahr, Liedern mit fehlenden Dateien oder alter Kodierung filtern. Mehrere anhaken und „🏷 Daten ändern…“ drücken, um Genre, Sprache, Edition, Jahr oder Autor auf einmal zu ändern (eine .txt.bak-Kopie bleibt erhalten).
-- Über der Liste stehen die Suche, die Sortierung (auch nach zuletzt hinzugefügt), „Filter“ und „Mehrere auswählen“. Unter „⋯ Optionen“ kannst du den Ordner wechseln oder öffnen, die Liste aktualisieren oder das Liederbuch als PDF speichern.
-- „📄 Liederbuch als PDF…“ speichert die angezeigten Lieder nach Künstler sortiert zum Drucken oder Teilen.
-- Das ✖ neben einem Lied (in der Bibliothek oder unter „Letzte Projekte“) entfernt es aus der Liste oder löscht seine Dateien, wie du willst. Gelöschtes kommt in den Papierkorb des Systems, wo du es wiederherstellen kannst; enthält ein Ordner nur dieses Lied, wird der ganze Ordner verschoben. „Die entfernten wieder zeigen“ holt sie zurück in die Liste.
-- Alte .txt in Windows-1252/Latin-1 oder mit kaputten Umlauten („canciÃ³n“) werden richtig gelesen und in UTF-8 gespeichert.
-- Öffnest du eine .txt ohne Audio oder Video, aber mit YouTube-Links im Text (zum Beispiel „#VIDEO:4U1aaTW8rzE“, ein vollständiger Link oder „v=…,co=…“), wird «⬇ Fehlendes herunterladen» mit yt-dlp angeboten. Es wird neben dem Song gespeichert; speichere danach die .txt. Schließt du das Fenster, findest du es in Schritt 1 wieder. Enthält der Text einen Hintergrund („bg=“) oder Zuschnitte („co-crop“, „bg-resize“…), kannst du auch den Hintergrund herunterladen und die Bilder zuschneiden lassen (optional, mit ffmpeg).
-- 🔤 Rechtschreibung prüfen (Schritt 3 oder Menü Bearbeiten): unterstreicht rot die Wörter, die nicht im Wörterbuch der Liedsprache stehen. Das Wörterbuch wird beim ersten Mal heruntergeladen. „➕ Ist richtig“ fügt es deinen Wörtern hinzu.
+- Bibliothek (Startseite): nach Genre, Sprache, Edition, Jahr, Liedern mit fehlenden Dateien oder alter Kodierung filtern. Mehrere anhaken und «🏷 Daten ändern…» drücken, um Genre, Sprache, Edition, Jahr oder Autor auf einmal zu ändern (eine .txt.bak-Kopie bleibt erhalten).
+- Über der Liste stehen die Suche, die Sortierung (auch nach zuletzt hinzugefügt), «Filter» und «Mehrere auswählen». Unter «⋯ Optionen» kannst du den Ordner wechseln oder öffnen, die Liste aktualisieren oder das Liederbuch als PDF speichern.
+- «📄 Liederbuch als PDF…» speichert die angezeigten Lieder nach Künstler sortiert zum Drucken oder Teilen.
+- Das ✖ neben einem Lied (in der Bibliothek oder unter «Letzte Projekte») entfernt es aus der Liste oder löscht seine Dateien, wie du willst. Gelöschtes kommt in den Papierkorb des Systems, wo du es wiederherstellen kannst; enthält ein Ordner nur dieses Lied, wird der ganze Ordner verschoben. «Die entfernten wieder zeigen» holt sie zurück in die Liste.
+- Alte .txt in Windows-1252/Latin-1 oder mit kaputten Umlauten («canciÃ³n») werden richtig gelesen und in UTF-8 gespeichert.
+- Öffnest du eine .txt ohne Audio oder Video, aber mit YouTube-Links im Text (zum Beispiel «#VIDEO:4U1aaTW8rzE», ein vollständiger Link oder «v=…,co=…»), wird «⬇ Fehlendes herunterladen» mit yt-dlp angeboten. Es wird neben dem Song gespeichert; speichere danach die .txt. Schließt du das Fenster, findest du es in Schritt 1 wieder. Enthält der Text einen Hintergrund («bg=») oder Zuschnitte («co-crop», «bg-resize»…), kannst du auch den Hintergrund herunterladen und die Bilder zuschneiden lassen (optional, mit ffmpeg).
+- 🔤 Rechtschreibung prüfen (Schritt 3 oder Menü Bearbeiten): unterstreicht rot die Wörter, die nicht im Wörterbuch der Liedsprache stehen. Das Wörterbuch wird beim ersten Mal heruntergeladen. «➕ Ist richtig» fügt es deinen Wörtern hinzu.
 - 🔎 Prüfen zeigt die Schwierigkeit (Silben pro Sekunde, Umfang und Sprünge) und warnt vor fast unsingbaren Zeilen, falsch gesetzten Leerzeichen, langen Pausen in einer Zeile und zu vielen goldenen Noten; fast alles lässt sich mit einem Klick beheben.
-- Menü Bearbeiten: „Zeilenumbrüche an die Pausen der Stimme setzen“ und „⭐ Goldene Noten automatisch markieren“.
+- Menü Bearbeiten: «Zeilenumbrüche an die Pausen der Stimme setzen» und «⭐ Goldene Noten automatisch markieren».
 
 # Installierte Werkzeuge
 Alles wird im Ordner der App installiert, ohne Administratorrechte.
 - KI-Werkzeuge (Demucs, Whisper und der Chor-Trenner): mehrere GB.
 - yt-dlp: zum Herunterladen von YouTube (etwa 35 MB).
 - ffmpeg: zum Umwandeln von Video und Audio (etwa 80 MB).
-- Zusätzliche KI (optional, unter Werkzeuge → KI-Werkzeuge): CREPE erkennt die Tonhöhe der Stimme mit KI, genauer bei Begleitmusik; wähle es in Schritt 2 unter „Tonhöhenerkennung“ (tiny ist schnell, full am genauesten). RMVPE macht dasselbe mit einer auf Gesang trainierten KI und trifft gesungene Stimmen meist besser. WhisperX erkennt den Text mit dem genauen Zeitpunkt jedes Wortes; aktiviere es in Schritt 3 mit „WhisperX verwenden“.
+- Whisper hat Modelle in verschiedenen Größen: «small» ist ein guter Mittelweg; «medium» und «large» sind genauer, aber langsamer.
+- Zusätzliche KI (optional, unter Werkzeuge → KI-Werkzeuge): CREPE erkennt die Tonhöhe der Stimme mit KI, genauer bei Begleitmusik; wähle es in Schritt 2 unter «Tonhöhenerkennung» (tiny ist schnell, full am genauesten). RMVPE macht dasselbe mit einer auf Gesang trainierten KI und trifft gesungene Stimmen meist besser. WhisperX erkennt den Text mit dem genauen Zeitpunkt jedes Wortes; aktiviere es in Schritt 3 mit «WhisperX verwenden».
 
 # Häufige Probleme
-- Kein Ton: prüfe die Lautstärke «Lied» unten oder im Mischfenster.
-- Alle Noten sind zeitlich verschoben: prüfe den GAP, oder das BPM, wenn sie langsam auseinanderlaufen.
-- Tempo doppelt oder halb: nutze «👏 Takt klopfen» oder ein «Festes Tempo».
-- Zusätzliche Noten bei Chören: Chöre trennen (Schritt 1) und neu analysieren.
-- Noten eine Oktave zu hoch oder tief: auswählen und «+1 Oktave» oder «−1 Oktave».
-- YouTube lädt nicht: unter Werkzeuge → KI-Werkzeuge «Abhängigkeiten» öffnen und bei yt-dlp auf «Aktualisieren» klicken.
-- Aktualisieren: im selben Fenster haben jede KI, yt-dlp und ffmpeg ihre Schaltfläche «Aktualisieren». KI-Modelle müssen nicht aktualisiert werden.
+Such dir dein Problem: Dahinter stehen jeweils die häufigste Ursache und die Lösung.
+## Beim Erstellen eines Lieds
+- Es kommen sehr wenige Noten: Die Stimme ist schlecht isoliert oder der Filter zu streng. Höre in Schritt 1 nur die Stimme an und senke in Schritt 2 «Filter für falsche Noten».
+- Noten, wo niemand singt: Erhöhe «Filter für falsche Noten» oder lösche die roten mit «🔇 Noten ohne Stimme löschen».
+- Zusätzliche Noten bei Chören: Trenne die Chöre in Schritt 1 und analysiere neu.
+- Das Tempo ist doppelt oder halb so hoch: Nutze «👏 Takt klopfen» oder ein «Festes Tempo» und analysiere neu.
+- Der erkannte Text ergibt keinen Sinn: Stelle in Schritt 4 die Sprache ein, wähle ein größeres Modell oder füge den echten Text ein.
+- Es dauert ewig: Ohne GPU ist das normal. Probiere ein kleineres Modell, schließe andere Programme und lass es arbeiten.
+## Beim Hören und Bearbeiten
+- Kein Ton: Prüfe die Lautstärke des Lieds unten oder in «🔊 Mischung» und ob «nur Gesang» nicht angehakt ist.
+- Alle Noten sind zu früh oder zu spät: Das ist der GAP. Bearbeiten → «🎤 Noten und Stimme» → «🎯 GAP an die Stimme anpassen».
+- Die Noten laufen langsam auseinander: Das ist das BPM, oder du nutzt eine andere Version des Lieds. Probiere «🎤 Noten an die Stimme anpassen».
+- Noten liegen eine Oktave zu hoch oder zu tief: auswählen und «+1 Oktave» oder «−1 Oktave» nutzen.
+- Du findest eine Schaltfläche aus dem Handbuch nicht: Wahrscheinlich bist du im Modus «Einfach». Wechsle oben zu «Erweitert».
+- Du hast etwas kaputt gemacht: Strg+Z, so oft wie nötig. Unter Bearbeiten → «📜 Änderungsverlauf…» kehrst du zu jedem Zeitpunkt zurück.
+## Beim Singen
+- Das Mikrofon ist nicht zu hören: Werkzeuge → «🎤 Mikrofone einrichten…», wähle das Mikrofon und teste es. Prüfe auch, ob das System es dem Programm erlaubt.
+- Du singst richtig und bekommst keine Punkte: Das Mikrofon kommt wohl verzögert an. Stelle «🎤 Mikrofonverzögerung» ein und meide Bluetooth.
+- Punkte ohne zu singen: Das Mikrofon hört die Lautsprecher. Senke Lautstärke oder Empfindlichkeit.
+- Das Hintergrundvideo fehlt: Installiere ffmpeg.
+## Installieren und Herunterladen
+- YouTube lädt nicht: Öffne unter Werkzeuge → KI-Werkzeuge «Abhängigkeiten» und aktualisiere yt-dlp. YouTube ändert sich oft, und das hilft fast immer.
+- Das Video ist privat, hat eine Altersgrenze oder meldet Fehler 403: Siehe die erweiterten Optionen auf der YouTube-Karte.
+- Ein Video lässt sich nicht in ein Format umwandeln: Klicke auf «Vollständiges ffmpeg installieren».
+- Aktualisieren: Im selben Fenster haben jede KI, yt-dlp und ffmpeg ihre eigene Schaltfläche. KI-Modelle müssen nicht aktualisiert werden.
+💡 Nichts davon hilft? Hilfe → «🐞 Fehlerbericht» erstellt einen Text mit den Daten des Programms, um das Problem zu melden.
 
 # Glossar
-- Normale Note: wird gesungen und bewertet.
-- Goldene Note: gibt mehr Punkte.
-- Freie Note (Freestyle): wird nicht bewertet.
-- Rap: wird nach Rhythmus bewertet, nicht nach Tonhöhe.
-- Phrase: eine Gruppe von Noten, die zusammen angezeigt wird.
+Die Wörter aus dem Programm und diesem Handbuch, in einer Zeile erklärt.
+## Die Noten
+- Normale Note: wird gesungen und gewertet.
+- Goldene Note: zählt doppelt. Für lange oder wichtige Noten.
+- Freie Note (Freestyle): wird nicht gewertet; für Rufe oder Gesprochenes.
+- Rap: zählt nach Rhythmus, nicht nach Tonhöhe.
+- Geisternote: eine falsche Note, die die Erkennung gesetzt hat, wo niemand singt.
+- Tonhöhe: wie hoch oder tief eine Note ist. Auf der Karte heißt weiter oben höher.
+- Halbton: der kleinste Schritt zwischen zwei Noten (C → C#).
+- Oktave: 12 Halbtöne. Dieselbe Note, höher oder tiefer.
+- Vibrato: wenn die Stimme um eine lange Note etwas zittert. Es ist eine einzige Note.
+## Der Rhythmus
 - Schlag (Beat): die Zeiteinheit der .txt.
-- Halbton: der kleinste Schritt zwischen zwei Noten. Eine Oktave hat 12 Halbtöne.
+- BPM: die Geschwindigkeit. Je höher, desto kürzer die Schläge.
+- GAP: der Zeitpunkt im Audio, an dem Schlag 0 beginnt.
+- Metronom: der Klick, der den Takt angibt, um das Tempo zu prüfen.
+## Der Text
+- Silbe: das Stück eines Wortes, das auf jeder Note steht.
+- Phrase: die Noten, die zusammen auf dem Bildschirm stehen. «Zeilenende» trennt die Zeile.
+- Verbindung: zwei Wörter auf einer einzigen Note, wie «zu uns». Man verbindet sie mit «_».
+- Verlängerung (~): eine weitere Note für die Silbe davor.
+## Das Lied
+- Isolierte Stimme: die Spur nur mit der Stimme, ohne Instrumente.
+- Instrumental: das Gegenteil, die Musik ohne Stimme.
+- Chöre: die Hintergrundstimmen, die die Hauptstimme begleiten.
+- Duett: ein Lied mit zwei Stimmen, jede mit eigenen Noten.
+- Vorschau: der Teil, der im Menü erklingt. Auch der Bildschirm, der das Ergebnis zeigt.
+- Medley: ein Mix; von jedem Lied wird nur ein Teil gesungen.
+- Kioskmodus: das Vollbild für Partys, gedacht für Gamepad oder Bedienung aus der Ferne.
 
 # Für Neugierige: Programme und Fachbegriffe
 Nichts davon braucht man, um Songs zu erstellen oder zu singen: Es ist für alle, die wissen wollen, was dahintersteckt.

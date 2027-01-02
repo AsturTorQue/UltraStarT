@@ -2,7 +2,6 @@
 //! when the syllables start too early (or too late), push them to the next (or previous) note.
 
 use super::*;
-use egui::RichText;
 
 /// Put two pieces of text on one note ("~" means "continues the previous syllable").
 fn join(a: &str, b: &str) -> String {
@@ -119,20 +118,16 @@ impl App {
 
     /// Buttons for the note inspector.
     pub(super) fn lyric_tools(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.label(RichText::new(t("Letra en las notas")).strong());
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(t("⏴ Antes")).on_hover_text(t("Mueve esta sílaba y las siguientes una nota antes (Alt+←)")).clicked() {
-                self.shift_lyrics(-1);
-            }
-            if ui.button(t("Después ⏵")).on_hover_text(t("Mueve esta sílaba y las siguientes una nota más tarde (Alt+→). Útil si la letra empieza antes de tiempo")).clicked() {
-                self.shift_lyrics(1);
-            }
-        });
+        let list = [
+            kit::Tile::new(-1, t("⏴ Antes"), t("Mueve esta sílaba y las siguientes una nota antes (Alt+←)")),
+            kit::Tile::new(1, t("Después ⏵"), t("Mueve esta sílaba y las siguientes una nota más tarde (Alt+→). Útil si la letra empieza antes de tiempo")),
+        ];
+        if let Some(d) = kit::tiles(ui, &self.th, &list) {
+            self.shift_lyrics(d);
+        }
         ui.checkbox(&mut self.lyric_shift_phrase, t("Solo dentro de esta frase"))
             .on_hover_text(t("Si está marcado, solo se mueven las sílabas hasta el final de la frase; si no, hasta el final de la canción"));
-        if ui
-            .button(t("🗑 Borrar y pasar su sílaba"))
+        if kit::wide(ui, true, t("🗑 Borrar y pasar su sílaba"))
             .on_hover_text(t("Borra la nota (si es un falso positivo) y su sílaba pasa a la nota siguiente; el resto de la frase se corre una nota (Mayús+Supr)"))
             .clicked()
         {

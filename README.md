@@ -25,23 +25,56 @@ practise with exercises.
 
 ![The note editor with the built-in example song](docs/en/editor.png)
 
+## First steps
+
+1. **Download it** from [Releases](#download) and open it: there is nothing to install.
+2. **Set up the program.** The first time it offers the free programs that help it (ffmpeg, the AIs and yt-dlp),
+   each with its own button. You can go on without them and install them whenever you like.
+3. **Take the guided tour**, which shows each part, or skip it: it can be repeated from **Help**.
+4. **Make a song:** choose **«✨ Everything automatic»** on the start screen and open an audio file, a video or a
+   YouTube link. Just looking around? Press **«Try the sample»**.
+5. **Review** what it found (**J** key), save, and **sing it** in **🎮 Game mode**.
+
+The manual (F1) explains it calmly in *Your first song, step by step*.
+
 ## Screenshots
+
+*Taken with the program just installed and its default options, with nothing customised.*
 
 | | |
 |:---:|:---:|
-| ![Start screen](docs/en/home.png) | ![Game mode: songs, players and difficulty](docs/en/game.png) |
-| **Start:** make a song or go and sing | **Game mode:** songs, players and difficulty |
-| ![Kiosk mode](docs/en/kiosk.png) | ![Two players, one lane each, with effects](docs/en/sing.png) |
-| **Kiosk mode:** cover grid, favourites ★, preview and details | **Singing:** one lane per player, flashes, sparks and a rating for each phrase |
-| ![Lyrics on a dark band in gold](docs/en/sing2.png) | ![Singing screen look](docs/en/look.png) |
-| **Shared notes**, lyrics on a dark band in gold, and the 🔥 streak | **Screen look**, to your taste |
-| ![User manual with search](docs/en/manual.png) | ![Separate instruments](docs/en/stems.png) |
-| **User manual** with search, how UltraStar works and recommended ways to work | **Separate instruments:** voice, drums, bass, guitar… into separate files |
+| ![Set up the program](docs/en/setup.png) | ![Guided tour](docs/en/tour.png) |
+| **The first time:** which free programs are worth installing | **Guided tour:** what everything is, and try it on the spot |
+| ![Start screen](docs/en/home.png) | ![User manual with search](docs/en/manual.png) |
+| **Start:** make a song or go and sing | **User manual** with search, your first song step by step and tips for beginners |
+| ![Game mode: songs to choose from](docs/en/game.png) | ![Kiosk mode](docs/en/kiosk.png) |
+| **Game mode:** songs, players and difficulty | **Kiosk mode:** cover grid, preview and details of each song |
+| ![Singing: one player](docs/en/sing.png) | ![Singing: two players, one lane each](docs/en/sing2.png) |
+| **Singing:** notes light up when you hit them and the lyrics are coloured | **With two players:** a lane and a score for each one |
+| ![Singing screen look](docs/en/look.png) | ![Separate instruments](docs/en/stems.png) |
+| **Screen look:** everything you can change later | **Separate instruments:** voice, drums, bass, guitar… into separate files |
 | ![Voice training: the test](docs/en/voice.png) | ![Voice training: an exercise](docs/en/train.png) |
 | **Voice training:** your range, breath, steadiness and tuning | **Exercises** scored note by note |
 
-*The songs in the screenshots are made up and their covers generated for the example; the editor
-shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
+*The songs in the screenshots are made up and their covers generated for the example; the one in the editor and
+being sung is «Asturias, patria querida», a traditional song, with a synthetic voice. In «Separate instruments»
+the AI is already installed, and the «Voice training» results are sample ones.*
+
+### How it comes
+
+| | When you first open it | Where to change it |
+|---|---|---|
+| Language | Your system's on Linux; Spanish on Windows and macOS | ⚙ Preferencias → *Idioma* (`Ctrl+,`) |
+| Interface size | Automatic, to suit your screen | Preferences |
+| Theme | Neon | Preferences |
+| Mode | Advanced (every tool) | *Simple / Advanced*, in the top bar |
+| When opening an audio | «✋ Nothing, I'll do it» | Start screen |
+| AIs | None installed; the built-in methods are used | Help → *Set up the program* |
+| YouTube downloads | H.264 video up to 1080p in MP4, and MP3 audio | *Formats*, on the start screen |
+| Game | One player, Normal difficulty, from the beginning of the song | Game mode |
+| Singing screen | One lane per player, lyrics at 125 % (170 % in the kiosk) | Game mode → *Screen look* |
+
+To go back to this: **File → 👤 Export or import the profile…** → restore the default settings.
 
 ## What it does
 
@@ -81,6 +114,8 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   fits, can be heard with the voice or as A/B, have its pitch recalculated and, if it is sung earlier
   or later, **«↔ Move the phrase»** puts it in place.
 - Real **undo/redo** for every change (notes, lyrics, BPM, GAP, song data).
+- **Folding side panels** (F7 the left one, F8 the right one, or the arrow on their edge) to leave more
+  room for the map; next time they open the way you left them.
 - The map can **follow playback** page by page or continuously, or stay still.
 - **Compare note and audio:** graph of the voice's pitch over the notes, a pitch check that marks
   doubtful notes to review one by one (and remembers the ones already reviewed), and adjustable
@@ -278,12 +313,15 @@ shows «Asturias, patria querida», a traditional song, with a synthetic voice.*
   If the input arrives in mono (both sides the same) it warns you and explains how to change it; on
   Windows, with a button that opens its recording settings. It also warns you if one of the sides
   receives nothing.
-- Six colour themes: dark, light, neon, ocean, sunset and high contrast.
-- Built-in user manual (F1) with a chapter explaining **how UltraStar and the `.txt` files work**,
+- Six colour themes: neon (the default), dark, light, ocean, sunset and high contrast.
+- Built-in user manual (F1), with search: **your first song step by step**, **tips and tricks for
+  beginners**, a chapter explaining **how UltraStar and the `.txt` files work**,
   another on **recommended ways to work** (creating a song, fixing a
-  `.txt`, switching the audio to another version…), help with every shortcut and a short guided tour
-  the first time, plus a glossary **for the curious** explaining what ffmpeg, yt-dlp, the CPU and
-  GPU, local AI models, etc. are.
+  `.txt`, switching the audio to another version…), help with every shortcut and a glossary **for the
+  curious** explaining what ffmpeg, yt-dlp, the CPU and GPU, local AI models, etc. are.
+- **Guided tour** the first time (and always in **Help**): it points at each part of the program, explains
+  what it is for and lets you try some of them right there with a sample song.
+- **Every AI model explained** where you choose it: what it does well, its limits and when to use it.
 - Tells you when a new version is available.
 - An example song (the traditional «Asturias, patria querida», public domain) to try everything
   without any file of your own.
